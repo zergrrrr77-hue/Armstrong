@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>사라진 황금 족발</title>
+<meta name="claude:search" content="여섯 명이 휴대폰 한 대를 돌려 가며 즐기는 웃긴 추리극 파티 게임. 이름을 넣으면 배역이 무작위로 정해지고, 비밀 카드 확인, 3라운드 단서 공개, 타이머, 비밀 투표, 진상 공개까지 진행자 없이 이어진다. 분홍 바탕에 족발 접시 그림이 있는 포스터풍 화면. 머더 미스터리, 마피아 비슷한 모임 게임.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light;--pink:#ff9db0;--ink:#2d0f22;--paper:#fff6f1;--yel:#ffdb4a;--plum:#4a1638}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--pink);color:var(--ink);font:17px/1.6 "Noto Sans KR",sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:760px;margin:auto;padding:20px 16px 56px}
+h1,h2,h3{font-family:"Black Han Sans","Noto Sans KR",sans-serif;font-weight:400;line-height:1.1;margin:0;outline:0}
+h1{font-size:clamp(44px,13vw,82px)}h2{font-size:clamp(32px,8vw,46px);margin-bottom:12px}h3{font-size:22px;margin-bottom:6px}
+p{margin:0 0 12px}
+svg{display:block;width:100%;height:auto}
+.scene{margin:8px -16px 20px}
+@media(min-width:760px){.scene{margin-inline:0}}
+button{font:700 17px/1.3 "Noto Sans KR",sans-serif;color:var(--ink);background:var(--paper);border:0;border-radius:14px;min-height:52px;padding:12px 18px;cursor:pointer}
+button.go{background:var(--ink);color:#fff;width:100%;font-size:19px;min-height:60px;margin-top:18px}
+button.yel{background:var(--yel)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+input{font:16px "Noto Sans KR",sans-serif;width:100%;min-height:48px;border:2px solid var(--ink);border-radius:12px;padding:8px 12px;background:#fff;color:var(--ink)}
+.names{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.names label{font-weight:700;font-size:15px}
+.card{background:var(--paper);border-radius:20px;padding:20px;margin-bottom:14px}
+.dark{background:var(--plum);color:#fff}
+.who{display:flex;gap:16px;align-items:center;margin-bottom:14px}
+.who svg{width:104px;flex:none}
+dl{margin:0}dt{font-weight:700;margin-top:14px}dd{margin:2px 0 0}
+.secret{background:var(--yel);border-radius:14px;padding:14px 16px;margin-top:14px}
+.clue{width:100%;text-align:left;background:var(--ink);color:#fff;border-radius:20px;padding:22px 20px;margin-bottom:14px;font-size:19px}
+.time{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.time b{font:400 52px/1 "Black Han Sans",sans-serif;flex:1 1 140px;font-variant-numeric:tabular-nums}
+.sus{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+.sus>div{display:flex;gap:12px;background:var(--paper);border-radius:18px;padding:14px}
+.sus svg{width:68px;flex:none;align-self:start}
+.sus p{font-size:15px;line-height:1.5;margin:0}
+.pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pick button{display:flex;align-items:center;gap:8px;text-align:left;padding:8px 10px;font-size:16px}
+.pick svg{width:50px;flex:none}.pick [aria-pressed=true]{background:var(--ink);color:#fff}
+.bar{display:grid;grid-template-columns:6em 1fr 2.6em;gap:10px;align-items:center;margin:8px 0}
+.bar i{display:block;height:22px;border-radius:6px;background:var(--yel);min-width:3px}
+ol,ul{margin:0;padding-left:1.3em}li{margin-bottom:8px}
+section{margin-top:28px}
+footer{margin-top:36px;display:flex;gap:10px;flex-wrap:wrap}
+footer button{font-size:15px;min-height:44px;background:none;border:2px solid var(--ink)}
+.pop{animation:pop .35s ease-out}@keyframes pop{from{transform:scale(.94)}}
+@media(prefers-reduced-motion:reduce){.pop{animation:none}}
+</style></head><body><main id="app"></main>
+<script>
+{
+const R=[
+{n:"마대풍",j:"자칭 명탐정. 해결한 사건 0건",hand:"왼손",slip:"분홍",al:"없음",
+ say:"나는 정전 내내 거실 소파에 앉아 눈을 감고 추리하고 있었소.",
+ act:"말끝마다 “…라고 볼 수 있지”를 붙입니다.",
+ sec:"당신이 범인입니다! 정전되자마자 ‘현장 보존’을 하러 부엌에 갔다가, 증거를 맛만 본다는 게 그만 전부 먹어 버렸습니다. 끝까지 거짓말해도 됩니다.",
+ know:"정전 직전, 한입만이 뜨거운 물을 들고 살금살금 2층으로 올라가는 걸 봤습니다. 의심을 돌릴 때 쓰세요.",
+ goal:"들키지 않기. 그리고 수사를 지휘하는 척하며 다른 사람을 최소 두 명 의심하기."},
+{n:"한입만",j:"다이어트 유튜버. 채널명 ‘오늘부터 샐러드’",hand:"오른손",slip:"분홍",al:"없음",
+ say:"저는 2층에서 조용히 명상하고 있었어요. 공복 명상이요.",
+ act:"음식 이야기가 나올 때마다 침을 꿀꺽 삼킵니다.",
+ sec:"범인은 아닙니다. 하지만 2층 화장실에서 불 꺼진 채로 컵라면을 먹었습니다. 그것도 큰 컵으로. 구독자가 알면 끝장입니다.",
+ know:"정전 조금 전, 천기술이 혼자 베란다로 나가는 걸 봤습니다.",
+ goal:"컵라면을 들키지 않고 범인 찾기."},
+{n:"오단백",j:"헬스 트레이너. 무서운 것이 없다고 주장함",hand:"왼손",slip:"분홍",al:"없음",
+ say:"거실에서 스쿼트했습니다. 어둠이요? 근육은 어둠을 모릅니다.",
+ act:"대답하기 전에 팔 근육을 한 번 자랑합니다.",
+ sec:"범인은 아닙니다. 하지만 어둠을 몹시 무서워합니다. 정전 때 거실에서 “엄마!”를 외치며 쿠션을 끌어안고 있었습니다.",
+ know:"불이 켜진 직후 마대풍의 입술이 유난히 번들거렸습니다. 본인은 립밤이라고 했습니다.",
+ goal:"겁쟁이인 걸 들키지 않고 범인 찾기."},
+{n:"구성진",j:"데뷔 20년 차 신인 트로트 가수",hand:"오른손",slip:"파랑",al:"새우",
+ say:"거실에서 노래로 여러분의 불안을 달래 드렸습니다. 앙코르는 없었지만요.",
+ act:"억울할 때마다 대답을 트로트처럼 꺾어 부릅니다.",
+ sec:"범인은 아닙니다. 하지만 지금까지 모든 무대가 립싱크였습니다. 정전으로 스피커가 꺼지자 노래도 뚝 끊겼습니다.",
+ know:"어두울 때 소파를 더듬어 앉았는데, 소파에는 아무도 없었습니다.",
+ goal:"립싱크를 들키지 않고 범인 찾기."},
+{n:"나몰라",j:"산장 아르바이트생. 근무 첫날이자 마지막 날",hand:"오른손",slip:"파랑",al:"없음",
+ say:"저는 지하에서 두꺼비집을 찾고 있었는데요. 저한테 왜 그러세요.",
+ act:"모든 대답을 “저 오늘 처음이라…”로 시작합니다.",
+ sec:"범인은 아닙니다. 하지만 정전은 당신 탓입니다. 전기장판, 에어프라이어, 족욕기를 한 콘센트에 꽂았습니다.",
+ know:"9시 10분에 베란다 문을 열어 주니 천기술이 꽁꽁 언 채로 들어왔습니다.",
+ goal:"정전의 원인을 들키지 않고 범인 찾기."},
+{n:"천기술",j:"점술가. 적중률은 본인도 모름",hand:"왼손",slip:"분홍",al:"없음",
+ say:"베란다에서 별의 기운을 받고 있었느니라. 내 발로 나간 것이니라.",
+ act:"누가 말할 때마다 “그럴 줄 알았느니라”라고 합니다.",
+ sec:"범인은 아닙니다. 하지만 베란다에 갇혀 덜덜 떨고 있었습니다. 갇힐 운명은 전혀 예언하지 못했습니다.",
+ know:"창문 너머로 부엌에서 모자 쓴 그림자가 어른거리는 걸 봤습니다. 모자를 쓴 사람은 마대풍, 구성진, 나몰라입니다.",
+ goal:"예언 실패를 들키지 않고 범인 찾기."}];
+const C=[
+ ["텅 빈 새우젓 종지","접시 옆 새우젓 종지가 핥은 듯이 깨끗합니다. 범인은 족발을 새우젓에 듬뿍 찍어 먹었습니다. 매너는 없어도 먹을 줄은 아는 사람입니다."],
+ ["기름진 발자국","거실에서 부엌까지 분홍 슬리퍼 자국이 이어집니다. 슬리퍼에는 이름표가 붙어 있고, 밤새 바꿔 신은 사람은 없습니다."],
+ ["뼈 탑과 젓가락","뼈가 예술적으로 쌓여 있습니다. 젓가락 놓인 방향과 손자국을 보니 범인은 왼손잡이입니다. 균형 감각도 훌륭합니다."],
+ ["2층 화장실의 큰 컵라면","국물 한 방울 없는 컵라면 용기가 휴지통 깊숙이 숨겨져 있습니다. 족발 도둑이 라면까지 먹었을까요, 아니면 다른 사람의 슬픈 사연일까요?"],
+ ["부엌에 있던 휴대폰 녹음","9시 5분. 바로 앞에서 “쩝쩝… 음, 콜라겐…” 소리가 납니다. 같은 순간 멀리 거실에서 오단백의 목소리가 울립니다. “엄마!!”"],
+ ["베란다 유리창","베란다 걸쇠는 8시 57분부터 9시 10분까지 안쪽에서 잠겨 있었습니다. 김 서린 유리에는 천기술의 글씨로 ‘살려줘’라고 적혀 있습니다."]];
+const RT=[["첫 번째 수사","각자 정전 때 어디 있었는지 자기소개와 함께 말해 주세요.",["정전 때 누구와 같이 있었나요?","새우젓을 좋아하나요?","족발을 마지막으로 본 게 언제인가요?"]],
+["두 번째 수사","말이 수상한 사람에게 같은 질문을 두 번 해 보세요.",["옆 사람의 말 중에 이상한 점이 있었나요?","지금 숨기고 있는 게 있나요?","불이 켜졌을 때 누가 가장 이상했나요?"]],
+["마지막 수사","한 사람씩 돌아가며 누가 왜 범인인지 30초씩 말해 주세요.",["단서로 용의자를 한 명씩 지워 보세요.","끝까지 알리바이가 확인되지 않은 사람은 누구인가요?"]]];
+const skin=["#f3c39b","#ffd6b3","#e0a273","#f7cba4","#ffd9ba","#efbd93"],coat=["#b98242","#7cb648","#e5433f","#7d3fc4","#2f7fd1","#33285e"];
+const top_=[
+ `<path d="M22 42q4-30 30-30t28 30z" fill="#8a5a28"/><path d="M50 40h42q-4-9-18-9z" fill="#6d4419"/><circle cx="64" cy="52" r="11" fill="#fff6" stroke="#2d0f22" stroke-width="3"/><path d="M72 60l10 12" stroke="#2d0f22" stroke-width="4"/>`,
+ `<path d="M20 56q-2-42 30-42t30 42q-6-20-18-24-22 6-42 24z" fill="#5a2b16"/><path d="M50 16q-16-14-20-4 8 10 20 4 14-16 20-4-6 10-20 4" fill="#7cb648"/>`,
+ `<path d="M24 40q4-24 26-24t26 24z" fill="#2d0f22"/><path d="M23 34h54v9H23z" fill="#ffdb4a"/>`,
+ `<path d="M28 34l4-24h36l4 24z" fill="#ffdb4a"/><path d="M12 38q38-14 76 0-38 8-76 0z" fill="#e0b016"/><path d="M29 27h42v6H29z" fill="#7d3fc4"/>`,
+ `<path d="M23 42q2-28 27-28t27 28q-27-12-54 0z" fill="#fff"/><path d="M76 34l14-6-4 14z" fill="#fff"/><g fill="#2f7fd1"><circle cx="38" cy="25" r="3"/><circle cx="52" cy="21" r="3"/><circle cx="64" cy="28" r="3"/></g>`,
+ `<path d="M20 78q-6-66 30-66t30 66l-10-4q4-34-20-40-24 6-20 40z" fill="#8b86a8"/><circle cx="50" cy="28" r="6" fill="#ff5d8f"/>`];
+const mouth=["M42 67q8 5 17-2","M44 68q6-6 12 0","M40 66h20","M40 64q10 14 20 0z","M43 69q7-5 14 0","M42 67q8 3 16 0"];
+const face=i=>`<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#ffc2cd"/><clipPath id="k"><circle cx="50" cy="50" r="50"/></clipPath><g clip-path="url(#k)"><path d="M8 104q4-24 42-24t42 24z" fill="${coat[i]}"/><path d="M42 70h16v14q-8 6-16 0z" fill="${skin[i]}"/><ellipse cx="50" cy="52" rx="26" ry="28" fill="${skin[i]}"/><path d="M62 28q14 10 14 26-2 24-24 26 18-18 10-52z" fill="#8a2b2b" opacity=".13"/><circle cx="40" cy="52" r="3.5" fill="#2d0f22"/><circle cx="62" cy="52" r="3.5" fill="#2d0f22"/><path d="${mouth[i]}" fill="${i==3?"#a3253b":"none"}" stroke="#2d0f22" stroke-width="3" stroke-linecap="round"/>${top_[i]}</g></svg>`;
+const bone=(x,y,r,s=1)=>`<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})"><path d="M-62-10q-8-22-24-14-14 8-4 24-10 16 4 24 16 8 24-14H62q8 22 24 14 14-8 4-24 10-16-4-24-16-8-24 14z" fill="#fff6e3"/><path d="M-62 10H62q8 22 24 14 14-8 4-24-4 8-24 4H-66q-18 2-24-4-10 16 4 24 16 8 24-14z" fill="#e6c79f"/></g>`;
+const slip=(x,y,r)=>`<g transform="translate(${x} ${y}) rotate(${r})" opacity=".85"><ellipse cx="0" cy="-12" rx="12" ry="18" fill="#e8567a"/><ellipse cx="0" cy="18" rx="9" ry="10" fill="#e8567a"/></g>`;
+const scene=`<svg viewBox="0 0 760 400" role="img" aria-label="족발은 사라지고 뼈만 남은 커다란 접시"><rect width="760" height="400" fill="#4a1638"/><path d="M300 0h160l210 400H90z" fill="#6b2450"/><path d="M340 0h80l150 400H190z" fill="#86305f"/><path d="M0 250h760v150H0z" fill="#ffdb4a"/><path d="M0 250h760v18H0z" fill="#fff0a3"/><path d="M0 330h760v70H0z" fill="#f4c21f"/><ellipse cx="392" cy="318" rx="272" ry="58" fill="#c98f10"/><ellipse cx="380" cy="292" rx="272" ry="66" fill="#fff"/><path d="M108 292a272 66 0 0 0 544 0 272 54 0 0 1-544 0" fill="#d9d3e4"/><ellipse cx="380" cy="286" rx="206" ry="42" fill="#eee8f3"/><path d="M196 282q-26-34 8-44 10-34 44-14 36-22 48 12 30 10 6 40-54 24-106 6z" fill="#6fae3c"/><path d="M212 276q36-16 78-30M240 268l-6-28" stroke="#b5dc82" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M290 300q90 26 190-4 20-10-10-14-90 20-170 2-26 4-10 16z" fill="#a4501c" opacity=".55"/>${bone(400,268,-8,1.15)}${bone(414,226,14)}${bone(388,184,-20,.9)}<path d="M388 170V62" stroke="#fff6e3" stroke-width="5"/><path d="M390 60l92 20-92 26z" fill="#e8567a"/><text x="398" y="89" font-family="Black Han Sans,sans-serif" font-size="19" fill="#fff">잘 먹었음</text><ellipse cx="596" cy="322" rx="50" ry="20" fill="#c98f10"/><path d="M540 288q6 40 50 40t50-40z" fill="#8fb8d8"/><ellipse cx="590" cy="288" rx="50" ry="15" fill="#d5e8f5"/><ellipse cx="590" cy="290" rx="38" ry="9" fill="#a9cde4"/>${slip(60,372,70)}${slip(112,344,76)}${slip(676,366,100)}${slip(724,340,96)}</svg>`;
+const $=document.getElementById("app"),E=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const fresh=()=>({s:"home",names:Array(6).fill(""),map:[],i:0,r:0,open:[],votes:[],best:[],end:0,left:480});
+let S,show=false,peek=-1,pv=-1,pb=-1,ask=false,last="",ring="";
+const nm=p=>E(S.names[p].trim()||p+1+"번 손님"),pOf=r=>S.map.indexOf(r);
+const save=()=>{try{localStorage.setItem("jokbal1",JSON.stringify(S))}catch{}};
+const mmss=()=>{const t=Math.max(0,S.end?Math.ceil((S.end-Date.now())/1e3):S.left);return(t/60|0)+":"+String(t%60).padStart(2,"0")};
+const roleCard=p=>{const r=S.map[p],x=R[r];return`<div class="card pop"><div class="who">${face(r)}<div><h2 style="margin:0">${x.n}</h2>${x.j}</div></div>
+<dl><dt>모두에게 말할 알리바이</dt><dd>${x.say}</dd><dt>연기 지침</dt><dd>${x.act}</dd></dl><div class="secret"><b>나만 아는 비밀</b><br>${x.sec}</div>
+<dl><dt>내가 목격한 것</dt><dd>${x.know}</dd><dt>목표</dt><dd>${x.goal}</dd></dl></div>`};
+const board=()=>`<section><h3>용의자 여섯 명</h3><div class="sus">${R.map((x,r)=>`<div>${face(r)}<p><b>${x.n}</b> (${nm(pOf(r))})<br>${x.hand}잡이, ${x.slip} 슬리퍼, 알레르기 ${x.al}<br>“${x.say}”</p></div>`).join("")}</div></section>`;
+const V={
+home:()=>`<h1 tabindex="-1">사라진 황금 족발</h1><div class="scene">${scene}</div><p>깊은 산속 산장의 송년회. 10분의 정전. 그리고 뼈만 남은 족발. 여섯 명 중 한 명이 먹었습니다.</p>
+<div class="card"><h3>누가 모였나요?</h3><div class="names">${S.names.map((n,i)=>`<label for="n${i}">${i+1}번 손님<input id="n${i}" data-n="${i}" maxlength="8" autocomplete="off" value="${E(n)}" placeholder="이름"></label>`).join("")}</div></div>
+<ul><li>여섯 명, 40분 안팎, 휴대폰 한 대면 됩니다.</li><li>배역은 무작위로 정해집니다. 진행은 화면이 맡습니다.</li></ul><button class="go" data-a="begin">배역 섞고 시작하기</button>`,
+story:()=>`<h2 tabindex="-1">그날 밤 9시</h2><div class="card"><p>족발 대회 우승작 ‘황금 족발’이 산장 부엌에 모셔져 있었습니다. 산장 주인은 9시 30분에 다 같이 먹자고 신신당부했습니다.</p><p>9시 정각, 퍽 하고 모든 불이 꺼졌습니다. 9시 10분에 불이 돌아왔을 때 접시에는 뼈와 ‘잘 먹었음’ 깃발만 남아 있었습니다.</p><p style="margin:0">산장 주인이 울면서 말했습니다. “범인이 나올 때까지 아무도 못 나가요. 설거지도 해야 하고요.”</p></div>
+<h3>딱 네 가지 규칙</h3><ol><li>범인은 한 명이고, 본인은 자기가 범인인 걸 압니다.</li><li>비밀 카드는 혼자만 봅니다. 화면을 그대로 보여 주면 반칙입니다.</li><li>범인이 아닌 사람은 부끄러운 비밀을 얼버무려도 됩니다. 단, 같은 질문을 두 번 받으면 사실대로 말해야 합니다.</li><li>범인은 끝까지 거짓말해도 됩니다.</li></ol><button class="go" data-a="deal">비밀 카드 나눠 주기</button>`,
+cards:()=>show?roleCard(S.i)+`<button class="go" data-a="next">${S.i<5?"덮고 다음 사람에게 넘기기":"덮고 수사 시작하기"}</button>`:
+`<div class="card dark" style="text-align:center;padding:48px 20px"><p>휴대폰을 건네주세요</p><h2 tabindex="-1">${nm(S.i)}님</h2><p>다른 사람은 천장을 봐 주세요. ${S.i+1}/6</p><button class="yel" data-a="show">내 비밀 카드 보기</button></div>`,
+round:()=>{const t=RT[S.r];if(peek>=0)return show?roleCard(peek)+`<button class="go" data-a="unpeek">덮고 돌아가기</button>`:`<h2 tabindex="-1">내 카드 다시 보기</h2><p>본인 이름만 누르기. 양심을 믿습니다.</p><div class="pick">${S.names.map((_,p)=>`<button data-a="peekp" data-v="${p}">${nm(p)}</button>`).join("")}</div><button class="go" data-a="unpeek">돌아가기</button>`;
+return`<h2 tabindex="-1">${t[0]}</h2><p>${t[1]}</p>${[S.r*2,S.r*2+1].map(c=>S.open.includes(c)?`<div class="card pop"><h3>${C[c][0]}</h3>${C[c][1]}</div>`:`<button class="clue" data-a="clue" data-v="${c}">단서 ${c+1} 열기</button>`).join("")}
+<div class="card"><div class="time"><b id="tm" role="timer">${mmss()}</b><button class="yel" data-a="time">${S.end?"멈추기":"토론 시작"}</button><button class="yel" data-a="plus">1분 추가</button></div><p id="ring" aria-live="polite" style="font-weight:700">${ring}</p><b>이렇게 물어보세요</b><ul>${t[2].map(q=>`<li>${q}</li>`).join("")}</ul></div>
+${S.r?`<section><h3>지난 단서</h3><ul>${C.slice(0,S.r*2).map(c=>`<li><b>${c[0]}</b>: ${c[1]}</li>`).join("")}</ul></section>`:""}${board()}
+<button class="go" data-a="nextr" ${S.open.includes(S.r*2)&&S.open.includes(S.r*2+1)?"":"disabled"}>${S.r<2?"다음 수사로":"범인 투표하기"}</button><footer><button data-a="peek">내 카드 다시 보기</button></footer>`},
+vote:()=>show?`<h2 tabindex="-1">${nm(S.i)}님의 한 표</h2>${[["족발을 먹은 범인은?","pv",pv],["오늘의 연기상은?","pb",pb]].map(([q,k,v])=>`<div class="card"><h3>${q}</h3><div class="pick">${R.map((x,r)=>r==S.map[S.i]?"":`<button data-a="${k}" data-v="${r}" aria-pressed="${v==r}">${face(r)}<span>${x.n}<br>${nm(pOf(r))}</span></button>`).join("")}</div></div>`).join("")}<button class="go" data-a="cast" ${pv<0||pb<0?"disabled":""}>투표하고 덮기</button>`:
+`<div class="card dark" style="text-align:center;padding:48px 20px"><p>비밀 투표</p><h2 tabindex="-1">${nm(S.i)}님</h2><p>휴대폰을 받고 혼자 눌러 주세요. ${S.i+1}/6</p><button class="yel" data-a="show">투표하기</button></div>`,
+drum:()=>`<div class="card dark" style="text-align:center;padding:48px 20px"><h2 tabindex="-1">투표가 끝났습니다</h2><p>모두 화면을 볼 수 있게 가운데에 놓고, 식탁을 두두두두 두드려 주세요.</p><button class="yel" data-a="reveal">진상 공개</button></div>`,
+end:()=>{const cnt=a=>R.map((_,r)=>a.filter(v=>v===r).length),v=cnt(S.votes),b=cnt(S.best),m=Math.max(...v),win=v[0]===m&&v.filter(x=>x===m).length===1,bm=Math.max(...b),star=R.map((x,r)=>b[r]===bm?`${x.n} (${nm(pOf(r))})`:"").filter(Boolean).join(", ");
+return`<div class="card dark pop"><div class="who">${face(0)}<div>범인은<h2 style="margin:0" tabindex="-1">${R[0].n}</h2>${nm(pOf(0))}님이었습니다</div></div><p style="margin:0">${win?"검거 성공! 범인은 오늘 설거지 담당입니다.":"범인 도주 성공! 나머지 다섯 명이 설거지를 하고, 범인은 앉아서 구경합니다."}</p></div>
+<div class="card"><h3>그날의 진상</h3><p>마대풍은 불이 꺼지자 현장을 보존하겠다며 부엌으로 갔습니다. 아직 아무 사건도 일어나지 않았는데 말입니다. 독이 들었는지 확인하려고 한 점, 확인이 덜 된 것 같아 또 한 점. 정신을 차리니 사건 현장이 완성되어 있었습니다.</p><p style="margin:0">이로써 마대풍은 자기가 저지른 사건조차 해결하지 못한 탐정이 되었습니다. 해결 실적은 여전히 0건입니다.</p></div>
+<div class="card"><h3>이렇게 풀 수 있었습니다</h3><ol><li>새우젓을 먹었으니 새우 알레르기인 구성진은 아닙니다.</li><li>분홍 슬리퍼 자국이니 파란 슬리퍼인 나몰라도 아닙니다.</li><li>왼손잡이였으니 오른손잡이인 한입만은 빠집니다. 컵라면은 한입만의 것이었습니다.</li><li>쩝쩝 소리가 날 때 거실에서 엄마를 찾던 오단백도 빠집니다.</li><li>베란다에 갇힌 천기술도 빠지고, 마대풍만 남습니다. 앉아 있었다던 소파도 비어 있었습니다.</li></ol></div>
+<div class="card"><h3>투표 결과</h3>${R.map((x,r)=>`<div class="bar"><span>${x.n}</span><i style="width:${v[r]/6*100}%"></i><span>${v[r]}표</span></div>`).join("")}<p style="margin:14px 0 0"><b>오늘의 연기상:</b> ${star}</p></div>
+<div class="card"><h3>모두의 부끄러운 비밀</h3><ul>${R.slice(1).map((x,i)=>`<li><b>${x.n}</b> (${nm(pOf(i+1))}): ${x.sec.replace("범인은 아닙니다. 하지만 ","")}</li>`).join("")}</ul></div>`}};
+const draw=()=>{const k=[S.s,S.r,S.i,show,peek].join();
+$.innerHTML=V[S.s]()+(S.s==="home"?"":`<footer>${ask?`<span>정말 처음부터 할까요?</span><button data-a="reset">네, 처음부터</button><button data-a="noask">아니요</button>`:`<button data-a="ask">처음부터 다시</button>`}</footer>`);
+if(k!==last){scrollTo(0,0);if(last)$.querySelector("[tabindex]")?.focus({preventScroll:true});last=k}save()};
+const stop=()=>{S.left=480;S.end=0;ring=""};
+const A={
+begin(){S.map=[0,1,2,3,4,5];for(let i=5;i>0;i--){const j=Math.random()*(i+1)|0;[S.map[i],S.map[j]]=[S.map[j],S.map[i]]}S.s="story"},
+deal(){S.s="cards";S.i=0;show=false},show(){show=true},
+next(){show=false;if(++S.i>5){S.s="round";S.i=0;S.r=0;stop()}},
+clue(v){if(!S.open.includes(v))S.open.push(v)},
+time(){if(S.end){S.left=Math.max(0,Math.ceil((S.end-Date.now())/1e3));S.end=0}else{ring="";S.end=Date.now()+(S.left||480)*1e3}},
+plus(){ring="";S.end?S.end+=6e4:S.left+=60},
+nextr(){stop();if(++S.r>2){S.r=2;S.s="vote";S.i=0;S.votes=[];S.best=[];show=false}},
+peek(){peek=9;show=false},peekp(v){peek=v;show=true},unpeek(){peek=-1;show=false},
+pv(v){pv=v},pb(v){pb=v},
+cast(){S.votes[S.i]=pv;S.best[S.i]=pb;pv=pb=-1;show=false;if(++S.i>5){S.s="drum";S.i=0}},
+reveal(){S.s="end"},ask(){ask=true},noask(){ask=false},
+reset(){const n=S.names;S=fresh();S.names=n;show=ask=false;peek=pv=pb=-1;ring=""}};
+$.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b||b.disabled)return;const a=b.dataset.a,v=b.dataset.v;A[a](v===undefined?v:+v);draw();
+if(v!==undefined)$.querySelector(`[data-a="${a}"][data-v="${v}"]`)?.focus({preventScroll:true})});
+$.addEventListener("input",e=>{if(e.target.dataset.n){S.names[e.target.dataset.n]=e.target.value;save()}});
+setInterval(()=>{if(!S?.end)return;if(Date.now()>=S.end){S.end=0;S.left=0;ring="시간 끝! 더 이야기하려면 1분 추가를 누르세요.";if(S.s==="round"&&peek<0)draw();return}const t=document.getElementById("tm");if(t)t.textContent=mmss()},500);
+const start=d=>{if(!d?.names)try{d=JSON.parse(localStorage.getItem("jokbal1"))}catch{}S=d?.names&&V[d.s]?{...fresh(),...d}:fresh();draw()};
+const h=window.claude?.hot;h?.snapshot?.(()=>S);h?.ready?h.ready(start):start(h?.data??{});
+}
+</script></body></html>
