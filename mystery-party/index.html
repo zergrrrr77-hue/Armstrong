@@ -113,7 +113,7 @@ const scene=`<svg viewBox="0 0 760 400" role="img" aria-label="족발은 사라�
 const $=document.getElementById("app"),E=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const fresh=()=>({s:"home",names:Array(6).fill(""),map:[],i:0,r:0,open:[],votes:[],best:[],end:0,left:480});
 let S,show=false,peek=-1,pv=-1,pb=-1,ask=false,last="",ring="";
-const nm=p=>E(S.names[p].trim()||p+1+"번 손님"),pOf=r=>S.map.indexOf(r);
+const nm=p=>E(S.names[p].trim()||p+1+"번 손님"),pOf=r=>S.map.indexOf(r),nim=p=>S.names[p].trim()?nm(p)+"님":nm(p);
 const save=()=>{try{localStorage.setItem("jokbal1",JSON.stringify(S))}catch{}};
 const mmss=()=>{const t=Math.max(0,S.end?Math.ceil((S.end-Date.now())/1e3):S.left);return(t/60|0)+":"+String(t%60).padStart(2,"0")};
 const roleCard=p=>{const r=S.map[p],x=R[r];return`<div class="card pop"><div class="who">${face(r)}<div><h2 style="margin:0">${x.n}</h2>${x.j}</div></div>
@@ -127,21 +127,21 @@ home:()=>`<h1 tabindex="-1">사라진 황금 족발</h1><div class="scene">${sce
 story:()=>`<h2 tabindex="-1">그날 밤 9시</h2><div class="card"><p>족발 대회 우승작 ‘황금 족발’이 산장 부엌에 모셔져 있었습니다. 산장 주인은 9시 30분에 다 같이 먹자고 신신당부했습니다.</p><p>9시 정각, 퍽 하고 모든 불이 꺼졌습니다. 9시 10분에 불이 돌아왔을 때 접시에는 뼈와 ‘잘 먹었음’ 깃발만 남아 있었습니다.</p><p style="margin:0">산장 주인이 울면서 말했습니다. “범인이 나올 때까지 아무도 못 나가요. 설거지도 해야 하고요.”</p></div>
 <h3>딱 네 가지 규칙</h3><ol><li>범인은 한 명이고, 본인은 자기가 범인인 걸 압니다.</li><li>비밀 카드는 혼자만 봅니다. 화면을 그대로 보여 주면 반칙입니다.</li><li>범인이 아닌 사람은 부끄러운 비밀을 얼버무려도 됩니다. 단, 같은 질문을 두 번 받으면 사실대로 말해야 합니다.</li><li>범인은 끝까지 거짓말해도 됩니다.</li></ol><button class="go" data-a="deal">비밀 카드 나눠 주기</button>`,
 cards:()=>show?roleCard(S.i)+`<button class="go" data-a="next">${S.i<5?"덮고 다음 사람에게 넘기기":"덮고 수사 시작하기"}</button>`:
-`<div class="card dark" style="text-align:center;padding:48px 20px"><p>휴대폰을 건네주세요</p><h2 tabindex="-1">${nm(S.i)}님</h2><p>다른 사람은 천장을 봐 주세요. ${S.i+1}/6</p><button class="yel" data-a="show">내 비밀 카드 보기</button></div>`,
+`<div class="card dark" style="text-align:center;padding:48px 20px"><p>휴대폰을 건네주세요</p><h2 tabindex="-1">${nim(S.i)}</h2><p>다른 사람은 천장을 봐 주세요. ${S.i+1}/6</p><button class="yel" data-a="show">내 비밀 카드 보기</button></div>`,
 round:()=>{const t=RT[S.r];if(peek>=0)return show?roleCard(peek)+`<button class="go" data-a="unpeek">덮고 돌아가기</button>`:`<h2 tabindex="-1">내 카드 다시 보기</h2><p>본인 이름만 누르기. 양심을 믿습니다.</p><div class="pick">${S.names.map((_,p)=>`<button data-a="peekp" data-v="${p}">${nm(p)}</button>`).join("")}</div><button class="go" data-a="unpeek">돌아가기</button>`;
 return`<h2 tabindex="-1">${t[0]}</h2><p>${t[1]}</p>${[S.r*2,S.r*2+1].map(c=>S.open.includes(c)?`<div class="card pop"><h3>${C[c][0]}</h3>${C[c][1]}</div>`:`<button class="clue" data-a="clue" data-v="${c}">단서 ${c+1} 열기</button>`).join("")}
 <div class="card"><div class="time"><b id="tm" role="timer">${mmss()}</b><button class="yel" data-a="time">${S.end?"멈추기":"토론 시작"}</button><button class="yel" data-a="plus">1분 추가</button></div><p id="ring" aria-live="polite" style="font-weight:700">${ring}</p><b>이렇게 물어보세요</b><ul>${t[2].map(q=>`<li>${q}</li>`).join("")}</ul></div>
 ${S.r?`<section><h3>지난 단서</h3><ul>${C.slice(0,S.r*2).map(c=>`<li><b>${c[0]}</b>: ${c[1]}</li>`).join("")}</ul></section>`:""}${board()}
 <button class="go" data-a="nextr" ${S.open.includes(S.r*2)&&S.open.includes(S.r*2+1)?"":"disabled"}>${S.r<2?"다음 수사로":"범인 투표하기"}</button><footer><button data-a="peek">내 카드 다시 보기</button></footer>`},
-vote:()=>show?`<h2 tabindex="-1">${nm(S.i)}님의 한 표</h2>${[["족발을 먹은 범인은?","pv",pv],["오늘의 연기상은?","pb",pb]].map(([q,k,v])=>`<div class="card"><h3>${q}</h3><div class="pick">${R.map((x,r)=>r==S.map[S.i]?"":`<button data-a="${k}" data-v="${r}" aria-pressed="${v==r}">${face(r)}<span>${x.n}<br>${nm(pOf(r))}</span></button>`).join("")}</div></div>`).join("")}<button class="go" data-a="cast" ${pv<0||pb<0?"disabled":""}>투표하고 덮기</button>`:
-`<div class="card dark" style="text-align:center;padding:48px 20px"><p>비밀 투표</p><h2 tabindex="-1">${nm(S.i)}님</h2><p>휴대폰을 받고 혼자 눌러 주세요. ${S.i+1}/6</p><button class="yel" data-a="show">투표하기</button></div>`,
+vote:()=>show?`<h2 tabindex="-1">${nim(S.i)}의 한 표</h2>${[["족발을 먹은 범인은?","pv",pv],["오늘의 연기상은?","pb",pb]].map(([q,k,v])=>`<div class="card"><h3>${q}</h3><div class="pick">${R.map((x,r)=>r==S.map[S.i]?"":`<button data-a="${k}" data-v="${r}" aria-pressed="${v==r}">${face(r)}<span>${x.n}<br>${nm(pOf(r))}</span></button>`).join("")}</div></div>`).join("")}<button class="go" data-a="cast" ${pv<0||pb<0?"disabled":""}>투표하고 덮기</button>`:
+`<div class="card dark" style="text-align:center;padding:48px 20px"><p>비밀 투표</p><h2 tabindex="-1">${nim(S.i)}</h2><p>휴대폰을 받고 혼자 눌러 주세요. ${S.i+1}/6</p><button class="yel" data-a="show">투표하기</button></div>`,
 drum:()=>`<div class="card dark" style="text-align:center;padding:48px 20px"><h2 tabindex="-1">투표가 끝났습니다</h2><p>모두 화면을 볼 수 있게 가운데에 놓고, 식탁을 두두두두 두드려 주세요.</p><button class="yel" data-a="reveal">진상 공개</button></div>`,
 end:()=>{const cnt=a=>R.map((_,r)=>a.filter(v=>v===r).length),v=cnt(S.votes),b=cnt(S.best),m=Math.max(...v),win=v[0]===m&&v.filter(x=>x===m).length===1,bm=Math.max(...b),star=R.map((x,r)=>b[r]===bm?`${x.n} (${nm(pOf(r))})`:"").filter(Boolean).join(", ");
-return`<div class="card dark pop"><div class="who">${face(0)}<div>범인은<h2 style="margin:0" tabindex="-1">${R[0].n}</h2>${nm(pOf(0))}님이었습니다</div></div><p style="margin:0">${win?"검거 성공! 범인은 오늘 설거지 담당입니다.":"범인 도주 성공! 나머지 다섯 명이 설거지를 하고, 범인은 앉아서 구경합니다."}</p></div>
+return`<div class="card dark pop"><div class="who">${face(0)}<div>범인은<h2 style="margin:0" tabindex="-1">${R[0].n}</h2>${nim(pOf(0))}이었습니다</div></div><p style="margin:0">${win?"검거 성공! 범인은 오늘 설거지 담당입니다.":"범인 도주 성공! 나머지 다섯 명이 설거지를 하고, 범인은 앉아서 구경합니다."}</p></div>
 <div class="card"><h3>그날의 진상</h3><p>마대풍은 불이 꺼지자 현장을 보존하겠다며 부엌으로 갔습니다. 아직 아무 사건도 일어나지 않았는데 말입니다. 독이 들었는지 확인하려고 한 점, 확인이 덜 된 것 같아 또 한 점. 정신을 차리니 사건 현장이 완성되어 있었습니다.</p><p style="margin:0">이로써 마대풍은 자기가 저지른 사건조차 해결하지 못한 탐정이 되었습니다. 해결 실적은 여전히 0건입니다.</p></div>
 <div class="card"><h3>이렇게 풀 수 있었습니다</h3><ol><li>새우젓을 먹었으니 새우 알레르기인 구성진은 아닙니다.</li><li>분홍 슬리퍼 자국이니 파란 슬리퍼인 나몰라도 아닙니다.</li><li>왼손잡이였으니 오른손잡이인 한입만은 빠집니다. 컵라면은 한입만의 것이었습니다.</li><li>쩝쩝 소리가 날 때 거실에서 엄마를 찾던 오단백도 빠집니다.</li><li>베란다에 갇힌 천기술도 빠지고, 마대풍만 남습니다. 앉아 있었다던 소파도 비어 있었습니다.</li></ol></div>
 <div class="card"><h3>투표 결과</h3>${R.map((x,r)=>`<div class="bar"><span>${x.n}</span><i style="width:${v[r]/6*100}%"></i><span>${v[r]}표</span></div>`).join("")}<p style="margin:14px 0 0"><b>오늘의 연기상:</b> ${star}</p></div>
-<div class="card"><h3>모두의 부끄러운 비밀</h3><ul>${R.slice(1).map((x,i)=>`<li><b>${x.n}</b> (${nm(pOf(i+1))}): ${x.sec.replace("범인은 아닙니다. 하지만 ","")}</li>`).join("")}</ul></div>`}};
+<div class="card"><h3>모두의 부끄러운 비밀</h3><ul>${R.slice(1).map((x,i)=>`<li><b>${x.n}</b> (${nm(pOf(i+1))}): ${x.sec.replace("범인은 아닙니다. 하지만 ","").replace("당신 탓","본인 탓")}</li>`).join("")}</ul></div>`}};
 const draw=()=>{const k=[S.s,S.r,S.i,show,peek].join();
 $.innerHTML=V[S.s]()+(S.s==="home"?"":`<footer>${ask?`<span>정말 처음부터 할까요?</span><button data-a="reset">네, 처음부터</button><button data-a="noask">아니요</button>`:`<button data-a="ask">처음부터 다시</button>`}</footer>`);
 if(k!==last){scrollTo(0,0);if(last)$.querySelector("[tabindex]")?.focus({preventScroll:true});last=k}save()};
