@@ -1,0 +1,37 @@
+<!doctype html><meta charset="utf-8"><style>
+@font-face{font-family:P;font-weight:500;src:url(node_modules/@fontsource/ibm-plex-sans-kr/files/ibm-plex-sans-kr-korean-500-normal.woff2)}
+@font-face{font-family:P;font-weight:700;src:url(node_modules/@fontsource/ibm-plex-sans-kr/files/ibm-plex-sans-kr-korean-700-normal.woff2)}
+@font-face{font-family:P;font-weight:500;src:url(node_modules/@fontsource/ibm-plex-sans-kr/files/ibm-plex-sans-kr-latin-500-normal.woff2);unicode-range:U+0-FF}
+@font-face{font-family:P;font-weight:700;src:url(node_modules/@fontsource/ibm-plex-sans-kr/files/ibm-plex-sans-kr-latin-700-normal.woff2);unicode-range:U+0-FF}
+</style><canvas id="cv" width="1080" height="1920"></canvas><script>
+// 렌더된 프레임 위에 빛 번짐, 색 보정, 자막을 얹는다
+const W=1080,H=1920,FPS=24,cv=document.getElementById('cv'),c=cv.getContext('2d');
+const mk=(w,h)=>{const k=document.createElement('canvas');k.width=w;k.height=h;return k.getContext('2d')},sm=mk(270,480),sb=mk(270,480);
+const cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),sm3=(a,b,x)=>{const t=cl((x-a)/(b-a));return t*t*(3-2*t)},win=(t,a,b,i=.3,o=.3)=>sm3(a,a+i,t)*(1-sm3(b-o,b,t));
+const ready=Promise.all([500,700].flatMap(w=>['가','0'].map(s=>document.fonts.load(w+' 20px P',s)))).then(r=>{if(r.some(x=>!x.length))throw Error('폰트 없음: npm install')});
+function T(s,x,y,size,w,col,a,ls=0){if(a<.004)return 0;c.save();c.globalAlpha=a;c.font=`${w} ${size}px P`;c.letterSpacing=ls+'px';c.fillStyle=col;c.shadowColor='rgba(8,12,20,.6)';c.shadowBlur=26;c.fillText(s,x,y);c.shadowBlur=5;c.fillText(s,x,y);const m=c.measureText(s).width;c.restore();return m}
+// 연월: 확인된 시점을 고정점으로 보간
+const YM=[[0,2004.0],[2.7,2004.12],[5.8,2005.2],[18.45,2007.54],[23.4,2009.04],[26,2010.0],[30,2010.01]];
+const ym=t=>{for(let i=1;i<YM.length;i++)if(t<=YM[i][0]){const[a,p]=YM[i-1],[b,q]=YM[i];return p+(q-p)*(t-a)/(b-a)}return 2010.01};
+const X=76,WH='#fff',AM='#ffc24d';
+function cap(t,a,b,l1,l2){const k=win(t,a,b),k2=win(t,a+.15,b);T(l1,X,520+(1-k)*22,64,700,WH,k,-2);if(l2)T(l2,X,586+(1-k2)*22,42,500,WH,k2,-1)}
+async function post(url,i,h){
+  await ready;const t=i/FPS,im=new Image();im.src=url;await im.decode();c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.globalCompositeOperation='source-over';
+  c.filter='saturate(1.18) contrast(1.05)';c.drawImage(im,0,0,W,H);c.filter='none';
+  sm.globalCompositeOperation='source-over';sm.filter='brightness(.62) contrast(2.6)';sm.drawImage(cv,0,0,270,480);sm.filter='none';               // 밝은 부분만 남겨 번지게
+  for(const[r,a]of[[3,.42],[12,.40]]){sb.filter=`blur(${r}px)`;sb.globalCompositeOperation='copy';sb.drawImage(sm.canvas,0,0);c.globalCompositeOperation='screen';c.globalAlpha=a;c.drawImage(sb.canvas,0,0,W,H)}
+  c.globalCompositeOperation='source-over';c.globalAlpha=1;
+  let g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'rgba(8,14,28,.5)');g.addColorStop(.33,'rgba(8,14,28,.12)');g.addColorStop(.42,'rgba(8,14,28,0)');g.addColorStop(.8,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.35)');c.fillStyle=g;c.fillRect(0,0,W,H);
+  // 도입
+  let k=win(t,-1,3.05,.1,.3);T('이 구덩이가',X,330,92,700,WH,k,-3);k=win(t,.7,3.05,.3,.3);T('세계 최고층 빌딩이',X,446,100,700,AM,k,-4);T('된다',X,562,100,700,AM,k,-4);
+  // 계기판: 날짜와 높이
+  k=win(t,3.0,26.0,.35,.4);const y=ym(t),yr=Math.floor(y),mo=Math.min(12,Math.floor((y-yr)*12)+1);T(`${yr}년 ${mo}월`,X,268,44,500,WH,k,-1);
+  if(t<5.8){cap(t,3.1,4.35,'말뚝 194개','땅속 깊이 박아 무게를 받친다');cap(t,4.4,5.95,'두께 3.7m 기초','콘크리트 판을 그 위에 붓는다')}
+  const kh=win(t,5.75,26.0,.3,.4);if(kh>0){const s=String(Math.round(h));let px=X-6;c.font='700 176px P';for(const ch of s){T(ch,px,418,176,700,WH,kh,0);px+=103}T('m',px+12,418,76,700,WH,kh)}
+  cap(t,6.3,9.2,'Y자로 뻗은 세 날개','서로를 떠받쳐 바람을 견딘다');cap(t,9.5,12.6,'골조가 먼저, 유리는 나중에','아래층부터 외벽을 입힌다');cap(t,12.9,16.2,'올라갈수록 좁아진다','나선형으로 물러나 바람을 흩뜨린다');
+  k=win(t,18.4,20.5,.2,.3);T('세계에서 가장 높은 건물',X,520,68,700,AM,k,-2);T('2007년 7월, 141층에서 기록을 넘다',X,586,42,500,WH,k,-1);
+  cap(t,20.7,23.5,'강철 첨탑 4,000톤','건물 안에서 조립해 위로 밀어 올린다');cap(t,23.6,25.9,'최고 높이에 닿다','');
+  // 마무리
+  k=win(t,26.5,31,.5);T('부르즈 할리파',X,330+(1-k)*24,116,700,WH,k,-4);k=win(t,27.0,31,.5);T('828m, 163층',X,430+(1-k)*24,68,700,AM,k,-2);k=win(t,27.5,31,.5);T('2010년 1월 4일 개장, 두바이',X,500+(1-k)*24,42,500,WH,k,-1);
+  return cv.toDataURL('image/jpeg',.96).slice(23)}
+</script>
