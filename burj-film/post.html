@@ -17,11 +17,11 @@ const X=76,WH='#fff',AM='#ffc24d';
 function cap(t,a,b,l1,l2){const k=win(t,a,b),k2=win(t,a+.15,b);T(l1,X,520+(1-k)*22,64,700,WH,k,-2);if(l2)T(l2,X,586+(1-k2)*22,42,500,WH,k2,-1)}
 async function post(url,i,h){
   await ready;const t=i/FPS,im=new Image();im.src=url;await im.decode();c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.globalCompositeOperation='source-over';
-  c.filter='saturate(1.18) contrast(1.05)';c.drawImage(im,0,0,W,H);c.filter='none';
+  c.filter='saturate(1.16) contrast(1.09)';c.drawImage(im,0,0,W,H);c.filter='none';
   sm.globalCompositeOperation='source-over';sm.filter='brightness(.62) contrast(2.6)';sm.drawImage(cv,0,0,270,480);sm.filter='none';               // 밝은 부분만 남겨 번지게
   for(const[r,a]of[[3,.42],[12,.40]]){sb.filter=`blur(${r}px)`;sb.globalCompositeOperation='copy';sb.drawImage(sm.canvas,0,0);c.globalCompositeOperation='screen';c.globalAlpha=a;c.drawImage(sb.canvas,0,0,W,H)}
   c.globalCompositeOperation='source-over';c.globalAlpha=1;
-  let g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'rgba(8,14,28,.5)');g.addColorStop(.33,'rgba(8,14,28,.12)');g.addColorStop(.42,'rgba(8,14,28,0)');g.addColorStop(.8,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.35)');c.fillStyle=g;c.fillRect(0,0,W,H);
+  let g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'rgba(8,14,28,.42)');g.addColorStop(.33,'rgba(8,14,28,.12)');g.addColorStop(.42,'rgba(8,14,28,0)');g.addColorStop(.8,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.35)');c.fillStyle=g;c.fillRect(0,0,W,H);
   // 도입
   let k=win(t,-1,3.05,.1,.3);T('이 구덩이가',X,330,92,700,WH,k,-3);k=win(t,.7,3.05,.3,.3);T('세계 최고층 빌딩이',X,446,100,700,AM,k,-4);T('된다',X,562,100,700,AM,k,-4);
   // 계기판: 날짜와 높이

@@ -92,6 +92,29 @@ class Mesh:
         for i in range(n):
             p0, p1 = a+d*L*i/n, a+d*L*(i+1)/n
             for k in range(4): s.beam(p0+q[(k+i)%4 if k%2 else k], p1+q[(k+1)%4], r*.6, m)
+    def ext(s, pts, y0, y1, m=0, c=0.):
+        """xz 윤곽을 y 방향으로 밀어낸다"""
+        for i in range(len(pts)):
+            p, q = pts[i], pts[(i+1) % len(pts)]; s.face([(p[0],y0,p[1]), (q[0],y0,q[1]), (q[0],y1,q[1]), (p[0],y1,p[1])], None, m, c)
+        s.face([(x, y0, z) for x, z in pts], None, m, c); s.face([(x, y1, z) for x, z in pts[::-1]], None, m, c)
+    def wheel(s, x, z, r, y0, y1, m=0, n=12): s.ext([(x+r*math.cos(TAU*i/n), z+r*math.sin(TAU*i/n)) for i in range(n)], y0, y1, m)
+    def track(s, L, r, y0, y1, m, m2):
+        """무한궤도: 둥근 양끝과 바퀴"""
+        s.ext([(L+r*math.cos(a), r+r*math.sin(a)) for a in np.linspace(-math.pi/2, math.pi/2, 7)] + [(-L+r*math.cos(a), r+r*math.sin(a)) for a in np.linspace(math.pi/2, 1.5*math.pi, 7)], y0, y1, m)
+        for x in np.linspace(-L, L, 6): s.wheel(x, r*.9, r*.55, y0-.07, y1+.07, m2, 9)
+        for x in np.arange(-L, L+.01, .42): s.box(x-.08, y0-.04, 2*r, x+.08, y1+.04, 2*r+.07, m)
+    def blob(s, x, y, z, r, m=0, c=0., rnd=None, sq=.8, n=7):
+        """울퉁불퉁한 구: 나무와 흙더미"""
+        rows = []
+        for k in range(1, 4):
+            a = math.pi*k/4 - math.pi/2; rows.append([(x+r*math.cos(a)*math.cos(TAU*i/n+k)*(q:=rnd.uniform(.8, 1.15) if rnd else 1), y+r*math.cos(a)*math.sin(TAU*i/n+k)*q, z+r*sq*math.sin(a)*q) for i in range(n)])
+        for i in range(n):
+            j = (i+1) % n; s.face([(x, y, z-r*sq), rows[0][j], rows[0][i]], None, m, c); s.face([(x, y, z+r*sq), rows[2][i], rows[2][j]], None, m, c)
+            for k in (0, 1): s.face([rows[k][i], rows[k][j], rows[k+1][j], rows[k+1][i]], None, m, c)
+    def add(s, o, x=0, y=0, z=0, rot=0., sc=1., c=None):
+        """다른 메시를 옮겨 붙인다"""
+        cr, sr, i = math.cos(rot)*sc, math.sin(rot)*sc, len(s.v)
+        s.v += [(x+p[0]*cr-p[1]*sr, y+p[0]*sr+p[1]*cr, z+p[2]*sc) for p in o.v]; s.f += [tuple(k+i for k in q) for q in o.f]; s.uv += o.uv; s.m += o.m; s.c += o.c if c is None else [c]*len(o.c)
     def build(s, name, mats):
         me = bpy.data.meshes.new(name); me.from_pydata([tuple(p) for p in s.v], [], s.f)
         uv = me.uv_layers.new(name='UVMap'); uv.data.foreach_set('uv', np.array(s.uv, np.float32).ravel())
@@ -101,6 +124,7 @@ class Mesh:
 def obj(name, me, loc=(0, 0, 0)):
     o = bpy.data.objects.new(name, me); o.location = loc; bpy.context.scene.collection.objects.link(o); return o
 
+BX, BY = 155., 128.                       # 시가지 한 블록
 # ───── 재질 ─────  모든 재질은 같은 대기 안개(거리 기반)를 거친다
 class Mats:
     def __init__(s):
@@ -156,6 +180,16 @@ class NT:
         n = s.N.new('ShaderNodeCombineXYZ'); [s.put(q, n.inputs[i]) for i, q in enumerate((x, y, z))]; return n.outputs[0]
     def white(s, x, y, z=0.): n = s.N.new('ShaderNodeTexWhiteNoise'); s.L.new(s.vec(x, y, z), n.inputs['Vector']); return n.outputs['Value']
     def noise(s, v, scale, det=4., rough=.55): n = s.N.new('ShaderNodeTexNoise'); s.L.new(v, n.inputs['Vector']); n.inputs['Scale'].default_value = scale; n.inputs['Detail'].default_value = det; n.inputs['Roughness'].default_value = rough; return n.outputs[0]
+    def opos(s): return s.N.new('ShaderNodeTexCoord').outputs['Object']
+    def cl(s, x): return s.m('MINIMUM', s.m('MAXIMUM', x, 0.), 1.)
+    def rmp(s, x, a, b): return s.cl(s.m('DIVIDE', s.m('SUBTRACT', x, a), b-a))
+    def bump(s, b, h, k, d):
+        q = s.N.new('ShaderNodeBump'); q.inputs['Strength'].default_value = k; q.inputs['Distance'].default_value = d; s.L.new(h, q.inputs['Height']); s.L.new(q.outputs[0], b.inputs['Normal'])
+    def tilt(s, b, cell, k):
+        """유리판마다 조금씩 다른 각도: 반사가 판 단위로 갈라진다"""
+        ns = s.N.new('ShaderNodeTexWhiteNoise'); s.L.new(cell, ns.inputs['Vector']); a = s.N.new('ShaderNodeVectorMath'); a.operation = 'SUBTRACT'; s.L.new(ns.outputs['Color'], a.inputs[0]); a.inputs[1].default_value = (.5,.5,.5)
+        q = s.N.new('ShaderNodeVectorMath'); q.operation = 'SCALE'; s.L.new(a.outputs[0], q.inputs[0]); q.inputs['Scale'].default_value = k
+        w = s.N.new('ShaderNodeVectorMath'); s.L.new(q.outputs[0], w.inputs[0]); s.L.new(s.N.new('ShaderNodeNewGeometry').outputs['Normal'], w.inputs[1]); z = s.N.new('ShaderNodeVectorMath'); z.operation = 'NORMALIZE'; s.L.new(w.outputs[0], z.inputs[0]); s.L.new(z.outputs[0], b.inputs['Normal'])
     def attr(s): n = s.N.new('ShaderNodeAttribute'); n.attribute_name = 'rnd'; return n.outputs['Fac']
     def step(s, a, b): return s.m('GREATER_THAN', a, b)
     def band(s, x, per, w): return s.m('LESS_THAN', s.m('FRACT', s.m('DIVIDE', x, per)), w)          # 주기 per마다 비율 w의 띠
@@ -164,63 +198,115 @@ def materials(M):
     m = {}
     def glass(n, b, louver=False):
         u, z = n.uv()[0], n.pos()[2]; cell = n.white(n.m('FLOOR', n.m('DIVIDE', u, 1.45)), n.m('FLOOR', n.m('DIVIDE', z, FH)))
-        fin = n.band(u, 1.45, .17); sp = n.band(z, FH, .24); fr = n.m('MAXIMUM', fin, sp)
-        base = n.mix(cell, (.16,.23,.30), (.27,.35,.42)) if not louver else (.10,.11,.12)
-        n.put(n.mix(fr, base, (.62,.65,.68) if not louver else (.30,.31,.32)), b.inputs['Base Color']); n.put(n.m('ADD', .10 if not louver else .4, n.m('MULTIPLY', fr, .22)), b.inputs['Roughness']); b.inputs['Metallic'].default_value = .88
+        fin = n.band(u, 1.45, .13); sp = n.band(z, FH, .19); fr = n.m('MAXIMUM', fin, sp)
+        n.tilt(b, n.vec(n.m('FLOOR', n.m('DIVIDE', u, 1.45)), n.m('FLOOR', n.m('DIVIDE', z, FH))), .028)
+        blind = n.step(n.white(n.m('FLOOR', n.m('DIVIDE', u, 1.45)), n.m('FLOOR', n.m('DIVIDE', z, FH)), 9.), .90)
+        base = n.mix(n.m('MULTIPLY', blind, .45), n.mix(cell, (.10,.17,.245), (.17,.255,.335)), (.36,.37,.36)) if not louver else (.10,.11,.12)
+        n.put(n.mix(fr, base, (.50,.54,.58) if not louver else (.30,.31,.32)), b.inputs['Base Color']); n.put(n.m('ADD', .10 if not louver else .4, n.m('MULTIPLY', fr, .22)), b.inputs['Roughness']); b.inputs['Metallic'].default_value = .88
         if not louver:                                        # 밤에 켜지는 창 + 완공 후 외벽 조명 연출
-            lit = n.m('MULTIPLY', n.step(n.val('lit', .0), n.white(n.m('FLOOR', n.m('DIVIDE', u, 4.35)), n.m('FLOOR', n.m('DIVIDE', z, FH)), 3.)), n.m('SUBTRACT', 1, fr))
+            lit = n.m('MULTIPLY', n.step(n.val('lit', .0), n.white(n.m('FLOOR', n.m('DIVIDE', u, 2.9)), n.m('FLOOR', n.m('DIVIDE', z, FH)), 3.)), n.m('SUBTRACT', 1, fr))
             wave = n.m('POWER', n.m('ADD', .5, n.m('MULTIPLY', .5, n.m('SINE', n.m('ADD', n.m('MULTIPLY', z, .021), n.val('wave'))))), 3.)
             show = n.m('MULTIPLY', n.m('MULTIPLY', n.val('show'), fin), n.m('ADD', .35, n.m('MULTIPLY', wave, 2.4)))
             tw = n.m('MULTIPLY', n.val('show'), n.m('MULTIPLY', n.step(n.white(n.m('FLOOR', n.m('DIVIDE', u, 2.9)), n.m('FLOOR', n.m('DIVIDE', z, FH*1.5)), n.val('tick')), .985), 5.))
             n.put(n.mix(n.m('MINIMUM', n.m('ADD', show, tw), 1.), (1.,.56,.22), (.62,.80,1.)), b.inputs['Emission Color'])
-            n.put(n.m('ADD', n.m('MULTIPLY', n.m('MULTIPLY', lit, n.m('MULTIPLY', n.m('ADD', .12, cell), .30)), n.val('night')), n.m('ADD', show, tw)), b.inputs['Emission Strength'])
+            n.put(n.m('ADD', n.m('MULTIPLY', n.m('MULTIPLY', lit, n.m('MULTIPLY', n.m('ADD', .55, n.m('MULTIPLY', cell, .45)), .17)), n.val('night')), n.m('ADD', show, tw)), b.inputs['Emission Strength'])
     m['glass'] = M.new('glass', fn=glass); m['louver'] = M.new('louver', fn=lambda n, b: glass(n, b, True))
     def concrete(n, b):
-        p = n.pos(); v = n.vec(p[0], p[1], p[2]); n.put(n.mix(n.noise(v, .35), (.30,.285,.26), (.50,.475,.43)), b.inputs['Base Color'])
-        # 작업등: 공사 중인 층을 따라 켜진 따뜻한 불빛
-        lamp = n.step(n.white(n.m('FLOOR', n.m('DIVIDE', p[0], 4.)), n.m('FLOOR', n.m('DIVIDE', p[1], 4.)), n.m('FLOOR', n.m('DIVIDE', p[2], FH))), .87)
-        b.inputs['Emission Color'].default_value = (1., .66, .32, 1); n.put(n.m('MULTIPLY', n.m('ADD', .012, n.m('MULTIPLY', lamp, .24)), n.val('night')), b.inputs['Emission Strength'])
+        p = n.pos(); v = n.vec(p[0], p[1], p[2]); u = n.uv()[0]
+        base = n.mix(n.rmp(n.noise(v, .22, 5.), .35, .65), (.25,.235,.215), (.47,.445,.405))
+        base = n.mix(n.m('MULTIPLY', n.rmp(n.noise(n.vec(p[0], p[1], n.m('MULTIPLY', p[2], .10)), .9, 4.), .52, .72), .55), base, (.13,.12,.11))       # 흘러내린 물자국
+        joint = n.m('MAXIMUM', n.band(u, 2.44, .035), n.band(p[2], FH/3, .035)); n.put(n.mix(n.m('MULTIPLY', joint, .45), base, (.12,.11,.10)), b.inputs['Base Color'])
+        n.bump(b, n.noise(v, 2.2, 3.), .25, .12)
+        # 작업등: 층마다 매달린 등이 둥글게 번진다
+        q = 7.; c = [n.m('MULTIPLY', n.m('SUBTRACT', n.m('FRACT', n.m('DIVIDE', p[k], q)), .5), q) for k in (0, 1)]; r2 = n.m('ADD', n.m('MULTIPLY', c[0], c[0]), n.m('MULTIPLY', c[1], c[1]))
+        on = n.step(n.white(n.m('FLOOR', n.m('DIVIDE', p[0], q)), n.m('FLOOR', n.m('DIVIDE', p[1], q)), n.m('FLOOR', n.m('DIVIDE', p[2], FH))), .66)
+        glow = n.m('MULTIPLY', on, n.m('POWER', 2.718, n.m('MULTIPLY', r2, -.20))); b.inputs['Emission Color'].default_value = (1., .62, .28, 1)
+        n.put(n.m('MULTIPLY', n.m('ADD', .008, n.m('MULTIPLY', glow, .30)), n.val('night')), b.inputs['Emission Strength'])
+    def raftm(n, b):
+        p = n.pos(); v = n.vec(p[0], p[1], p[2]); wet = n.rmp(n.noise(v, .05, 4.), .42, .60); c = n.mix(n.noise(v, .4, 6.), (.27,.255,.23), (.50,.475,.43)); n.put(n.mix(n.m('MULTIPLY', wet, .5), c, (.17,.16,.145)), b.inputs['Base Color']); n.put(n.m('SUBTRACT', .9, n.m('MULTIPLY', wet, .45)), b.inputs['Roughness']); n.bump(b, n.noise(v, 1.1, 4.), .4, .25)
+    def paint(col, dust=.8, metal=0.):
+        """흙먼지가 앉고 색이 바랜 도장면"""
+        def f(n, b):
+            o = n.opos(); k = n.noise(o, 1.3, 5., .65); up = n.m('MAXIMUM', n.nrm()[2], 0.); d = n.m('MULTIPLY', n.rmp(k, .40, .68), n.m('MULTIPLY', dust, n.m('ADD', .35, n.m('MULTIPLY', up, .65))))
+            n.put(n.mix(d, n.mix(n.noise(o, .35, 3.), tuple(x*.68 for x in col), tuple(min(1, x*1.12) for x in col)), (.30,.215,.135)), b.inputs['Base Color']); n.put(n.m('ADD', .38, n.m('MULTIPLY', d, .55)), b.inputs['Roughness']); b.inputs['Metallic'].default_value = metal
+        return f
     m['conc'] = M.new('conc', rough=.85, fn=concrete)
-    m['raft'] = M.new('raft', (.42,.40,.37), .85); m['rebar'] = M.new('rebar', (.30,.12,.05), .7, .5)
+    m['raft'] = M.new('raft', rough=.8, fn=raftm); m['rebar'] = M.new('rebar', (.30,.12,.05), .7, .5)
     def screen(n, b):
         u, z = n.uv()[:2]; fr = n.m('MAXIMUM', n.band(u, 3.6, .07), n.band(n.pos()[2], 3.66, .08)); n.put(n.mix(fr, n.mix(n.white(n.m('FLOOR', n.m('DIVIDE', u, 3.6)), 1.), (.80,.36,.02), (.92,.50,.05)), (.12,.11,.10)), b.inputs['Base Color'])
         b.inputs['Emission Color'].default_value = (1., .55, .15, 1); n.put(n.m('MULTIPLY', n.val('night'), .16), b.inputs['Emission Strength'])
     m['screen'] = M.new('screen', rough=.6, fn=screen)
-    m['steel'] = M.new('steel', (.60,.63,.66), .24, .95); m['yellow'] = M.new('yellow', (.85,.48,.03), .45); m['red'] = M.new('red', (.62,.05,.03), .5); m['white'] = M.new('white', (.75,.75,.73), .5); m['dark'] = M.new('dark', (.03,.03,.035), .7)
-    m['blue'] = M.new('blue', (.05,.16,.40), .5)
-    m['lamp'] = M.new('lamp', (1,1,1), emit=(1.,.86,.65), fn=lambda n, b: n.put(n.m('MULTIPLY', n.val('night'), 7.), b.inputs['Emission Strength']))
+    m['steel'] = M.new('steel', (.60,.63,.66), .24, .95); m['yellow'] = M.new('yellow', fn=paint((.72,.37,.025))); m['red'] = M.new('red', fn=paint((.46,.045,.025), .5)); m['white'] = M.new('white', fn=paint((.62,.61,.58), .6)); m['dark'] = M.new('dark', fn=paint((.028,.028,.03), .55))
+    m['cab'] = M.new('cab', (.02,.035,.045), .08, spec=.8); m['skin'] = M.new('skin', (.30,.17,.10), .7); m['vest'] = M.new('vest', (.95,.30,.02), .7); m['vest2'] = M.new('vest2', (.55,.80,.05), .7); m['tarp'] = M.new('tarp', fn=lambda n, b: n.put(n.mix(n.step(n.attr(), .66), n.mix(n.step(n.attr(), .33), (.03,.14,.10), (.07,.16,.30)), (.62,.60,.55)), b.inputs['Base Color'])); m['wood'] = M.new('wood', (.33,.20,.095), .8)
+    m['dirt'] = M.new('dirt', rough=.95, spec=.1, fn=lambda n, b: n.put(n.mix(n.noise(n.opos(), 1.2, 5.), (.17,.105,.06), (.36,.235,.135)), b.inputs['Base Color']))
+    def cont(n, b):
+        r = n.attr(); pal = [(.34,.075,.04), (.05,.11,.21), (.42,.41,.38), (.42,.22,.05), (.05,.17,.16), (.52,.50,.46)]; c = pal[0]
+        for k, q in enumerate(pal[1:]): c = n.mix(n.step(r, (k+1)/6), c, q)
+        o = n.pos(); d = n.m('MULTIPLY', n.rmp(n.noise(n.vec(o[0], o[1], o[2]), .8, 5.), .42, .7), .6); n.put(n.mix(d, n.mix(n.m('MULTIPLY', n.band(n.uv()[0], .75, .5), .38), c, (.03,.03,.03)), (.32,.23,.15)), b.inputs['Base Color'])
+    m['cont'] = M.new('cont', rough=.6, fn=cont)
+    m['blue'] = M.new('blue', fn=paint((.045,.12,.28), .6))
+    m['lamp'] = M.new('lamp', (.45,.45,.43), .25, emit=(1.,.86,.65), fn=lambda n, b: n.put(n.m('MULTIPLY', n.val('night'), 7.), b.inputs['Emission Strength']))
     m['beacon'] = M.new('beacon', (.5,.02,.02), emit=(1.,.05,.03), fn=lambda n, b: n.put(n.val('beacon'), b.inputs['Emission Strength']))
     def spire(n, b):
         z = n.pos()[2]; fr = n.band(n.uv()[0], 1.3, .3); n.put(n.mix(fr, (.42,.46,.50), (.72,.74,.76)), b.inputs['Base Color']); n.put(n.m('MULTIPLY', n.val('show'), n.m('ADD', .25, n.m('MULTIPLY', fr, .9))), b.inputs['Emission Strength']); b.inputs['Emission Color'].default_value = (.85,.92,1.,1)
     m['spire'] = M.new('spire', rough=.22, metal=.95, fn=spire)
     def ground(n, b):
-        p = n.pos(); v = n.vec(p[0], p[1]); d = n.m('SQRT', n.m('ADD', n.m('MULTIPLY', p[0], p[0]), n.m('MULTIPLY', p[1], p[1])))
-        sand = n.mix(n.noise(v, .004, 6.), (.25,.150,.078), (.42,.275,.155)); tr = n.noise(v, .06, 5., .65)
-        site = n.mix(n.m('MULTIPLY', n.m('SUBTRACT', 1, n.m('MINIMUM', n.m('DIVIDE', d, 420), 1)), n.m('MULTIPLY', tr, 1.3)), sand, (.135,.082,.045))
-        blk = n.white(n.m('FLOOR', n.m('DIVIDE', p[0], 155.)), n.m('FLOOR', n.m('DIVIDE', p[1], 128.))); urb = n.m('MULTIPLY', n.step(d, 560.), n.m('LESS_THAN', d, 6500.)); site = n.mix(n.m('MULTIPLY', urb, n.step(blk, .45)), site, n.mix(n.step(blk, .72), (.20,.17,.14), (.075,.105,.040)))
-        n.put(site, b.inputs['Base Color']); bm = n.N.new('ShaderNodeBump'); bm.inputs['Strength'].default_value = .5; bm.inputs['Distance'].default_value = 2.5; n.L.new(tr, bm.inputs['Height']); n.L.new(bm.outputs[0], b.inputs['Normal'])
-        # 지층: 구덩이 벽
-        cut = n.m('MULTIPLY', n.step(-.6, p[2]), 1.); n.put(n.mix(n.m('MULTIPLY', cut, .8), site, n.mix(n.noise(n.vec(0., 0., p[2]), .7), (.20,.115,.06), (.42,.29,.18))), b.inputs['Base Color'])
+        p = n.pos(); v = n.vec(p[0], p[1]); d = n.m('SQRT', n.m('ADD', n.m('MULTIPLY', p[0], p[0]), n.m('MULTIPLY', p[1], p[1]))); an = n.m('ARCTAN2', p[1], p[0])
+        big = n.noise(v, .0045, 6.); mid = n.noise(v, .045, 6., .65); fine = n.noise(v, .75, 5., .7)
+        sand = n.mix(n.rmp(big, .35, .65), (.235,.140,.072), (.43,.285,.160)); sand = n.mix(n.m('MULTIPLY', n.rmp(fine, .40, .66), .38), sand, (.16,.098,.055))
+        # 공사장 바닥: 다져진 흙, 바퀴 자국, 젖은 얼룩
+        near = n.m('SUBTRACT', 1, n.rmp(d, 260., 430.)); wob = n.noise(v, .011, 2.)
+        def lane(x, per):                                     # 두 줄 바퀴 자국
+            q = n.m('MULTIPLY', n.m('FRACT', n.m('DIVIDE', x, per)), per); return n.m('MAXIMUM', n.m('LESS_THAN', n.m('ABSOLUTE', n.m('SUBTRACT', q, 5.)), .42), n.m('LESS_THAN', n.m('ABSOLUTE', n.m('SUBTRACT', q, 7.7)), .42))
+        t1 = lane(n.m('ADD', d, n.m('MULTIPLY', wob, 60.)), 17.); t2 = lane(n.m('ADD', n.m('ADD', n.m('MULTIPLY', p[0], .8), n.m('MULTIPLY', p[1], .6)), n.m('MULTIPLY', wob, 130.)), 29.)
+        ruts = n.m('MULTIPLY', n.m('MAXIMUM', t1, t2), n.rmp(n.noise(v, .035, 3.), .44, .62)); site = n.mix(n.m('MULTIPLY', near, n.m('MULTIPLY', ruts, .50)), sand, (.12,.075,.044))
+        site = n.mix(n.m('MULTIPLY', near, n.m('MULTIPLY', n.rmp(mid, .56, .70), .65)), site, (.095,.062,.040))
+        cut = n.step(-.6, p[2]); strata = n.mix(n.noise(n.vec(n.m('MULTIPLY', an, 3.), 0., n.m('MULTIPLY', p[2], 2.2)), .8, 5., .7), (.15,.088,.048), (.46,.32,.195)); steep = n.m('SUBTRACT', 1, n.rmp(n.nrm()[2], .75, .97))
+        site = n.mix(n.m('MULTIPLY', n.m('MULTIPLY', cut, steep), .85), site, strata)
+        # 시가지: 가로망, 보도, 주차장, 잔디, 빈터
+        fx, fy = n.m('DIVIDE', p[0], BX), n.m('DIVIDE', p[1], BY); ex = n.m('MULTIPLY', n.m('SUBTRACT', .5, n.m('ABSOLUTE', n.m('SUBTRACT', n.m('FRACT', fx), .5))), BX); ey = n.m('MULTIPLY', n.m('SUBTRACT', .5, n.m('ABSOLUTE', n.m('SUBTRACT', n.m('FRACT', fy), .5))), BY); e = n.m('MINIMUM', ex, ey)
+        ix, iy = n.m('FLOOR', fx), n.m('FLOOR', fy); blk = n.white(ix, iy); lots = n.white(n.m('FLOOR', n.m('MULTIPLY', fx, 3.)), n.m('FLOOR', n.m('MULTIPLY', fy, 2.)), 2.)
+        urb = n.m('MULTIPLY', n.step(d, 545.), n.m('LESS_THAN', d, 7200.)); c = n.mix(n.m('MULTIPLY', lots, .7), sand, (.33,.27,.205))
+        c = n.mix(n.step(lots, .62), c, n.mix(fine, (.085,.080,.075), (.13,.12,.11)))                                                                # 아스팔트 마당
+        cars = n.m('MULTIPLY', n.m('MULTIPLY', n.step(n.white(n.m('FLOOR', n.m('DIVIDE', p[0], 3.)), n.m('FLOOR', n.m('DIVIDE', p[1], 9.)), 4.), .5), n.m('MULTIPLY', n.band(p[1], 9., .5), n.band(p[0], 3., .66))), n.step(lots, .74))
+        c = n.mix(cars, c, n.mix(n.white(n.m('FLOOR', n.m('DIVIDE', p[0], 3.)), n.m('FLOOR', n.m('DIVIDE', p[1], 9.)), 6.), (.03,.03,.035), (.62,.61,.58)))
+        c = n.mix(n.m('MULTIPLY', n.step(lots, .90), .9), c, n.mix(n.noise(v, .12, 5.), (.035,.055,.018), (.12,.125,.050)))                                      # 잔디
+        c = n.mix(n.m('LESS_THAN', e, 9.5), c, (.36,.32,.27)); c = n.mix(n.m('LESS_THAN', e, 7.), c, n.mix(fine, (.055,.052,.05), (.085,.080,.075)))
+        site = n.mix(urb, site, c); n.put(site, b.inputs['Base Color'])
+        n.bump(b, n.m('ADD', n.m('MULTIPLY', n.noise(v, .045, 2., .5), .9), n.m('ADD', n.m('MULTIPLY', fine, .10), n.m('MULTIPLY', ruts, -.05))), .55, 1.6)
+        # 밤: 골목 가로등
+        lp = n.m('MULTIPLY', urb, n.m('MULTIPLY', n.m('LESS_THAN', e, 9.5), n.m('MULTIPLY', n.m('MAXIMUM', n.m('MULTIPLY', n.m('LESS_THAN', ey, 9.5), n.band(p[0], 32., .11)), n.m('MULTIPLY', n.m('LESS_THAN', ex, 9.5), n.band(p[1], 32., .11))), n.val('night')))); b.inputs['Emission Color'].default_value = (1.,.55,.22,1); n.put(n.m('MULTIPLY', lp, .16), b.inputs['Emission Strength'])
     m['ground'] = M.new('ground', rough=.95, spec=.15, fn=ground)
     m['sea'] = M.new('sea', (.015,.06,.075), .16); 
     def lake(n, b):
         p = n.pos(); bm = n.N.new('ShaderNodeBump'); bm.inputs['Strength'].default_value = .10; bm.inputs['Distance'].default_value = .6; n.L.new(n.noise(n.vec(p[0], p[1], n.val('time')), .16, 3.), bm.inputs['Height']); n.L.new(bm.outputs[0], b.inputs['Normal'])
     m['lake'] = M.new('lake', (.01,.07,.085), .06, fn=lake)
-    m['green'] = M.new('green', (.05,.10,.03), .9); m['pave'] = M.new('pave', (.42,.37,.30), .7)
+    m['green'] = M.new('green', rough=.9, spec=.15, fn=lambda n, b: n.put(n.mix(n.noise(n.vec(*n.pos()), .5, 4.), (.018,.034,.010), (.085,.115,.038)), b.inputs['Base Color'])); m['pave'] = M.new('pave', (.42,.37,.30), .7)
     def road(n, b):
         u, v = n.uv()[:2]; w = n.m('ABSOLUTE', u)                 # u: -1..1 폭, v: 길이(m)
         ln = n.m('FLOOR', n.m('MULTIPLY', n.m('ADD', u, 1), 4.)); far = n.step(u, 0.)
         flow = n.m('MULTIPLY', n.m('SUBTRACT', n.m('MULTIPLY', far, 2.), 1.), n.val('traffic'))
         car = n.step(n.white(n.m('FLOOR', n.m('DIVIDE', n.m('ADD', v, flow), 26.)), ln, 5.), .52); mid = n.m('LESS_THAN', n.m('ABSOLUTE', n.m('SUBTRACT', n.m('FRACT', n.m('MULTIPLY', n.m('ADD', u, 1), 4.)), .5)), .2)
-        n.put(n.mix(n.m('MULTIPLY', n.m('MULTIPLY', n.m('LESS_THAN', n.m('ABSOLUTE', n.m('SUBTRACT', n.m('FRACT', n.m('MULTIPLY', n.m('ADD', u, 1), 4.)), .0)), .05), n.band(v, 12., .4)), .8), (.055,.053,.052), (.6,.6,.58)), b.inputs['Base Color'])
+        n.put(n.mix(n.m('MULTIPLY', n.m('MULTIPLY', n.m('LESS_THAN', n.m('ABSOLUTE', n.m('SUBTRACT', n.m('FRACT', n.m('MULTIPLY', n.m('ADD', u, 1), 4.)), .0)), .05), n.band(v, 12., .4)), .8), (.055,.053,.052), (.6,.6,.58)), b.inputs['Base Color']) if 0 else None
+        cell = n.m('DIVIDE', n.m('ADD', v, flow), 26.); body = n.m('MULTIPLY', n.m('MULTIPLY', car, mid), n.band(n.m('ADD', v, flow), 26., .2)); shade = n.white(n.m('FLOOR', cell), ln, 8.)
+        dash = n.m('MULTIPLY', n.m('LESS_THAN', n.m('ABSOLUTE', n.m('SUBTRACT', n.m('FRACT', n.m('MULTIPLY', n.m('ADD', u, 1), 4.)), .0)), .05), n.band(v, 12., .4)); edge = n.step(w, .95)
+        asp = n.mix(n.noise(n.vec(n.m('MULTIPLY', u, 14.), n.m('MULTIPLY', v, .05)), 1., 4.), (.040,.038,.037), (.085,.081,.077)); asp = n.mix(n.m('MULTIPLY', dash, .75), asp, (.6,.6,.58)); asp = n.mix(edge, asp, (.34,.30,.25))
+        n.put(n.mix(body, asp, n.mix(shade, (.03,.03,.035), (.70,.69,.66))), b.inputs['Base Color'])
         n.put(n.mix(far, (1.,.10,.04), (1.,.86,.62)), b.inputs['Emission Color']); n.put(n.m('MULTIPLY', n.val('night'), n.m('ADD', .05, n.m('MULTIPLY', n.m('MULTIPLY', car, mid), 1.7))), b.inputs['Emission Strength'])
     m['road'] = M.new('road', rough=.8, fn=road)
     def city(n, b):
-        p, q = n.pos(), n.nrm(); r = n.attr(); u = n.m('SUBTRACT', n.m('MULTIPLY', p[0], q[1]), n.m('MULTIPLY', p[1], q[0])); side = n.m('LESS_THAN', q[2], .5)
-        win = n.m('MULTIPLY', n.m('MULTIPLY', n.m('SUBTRACT', 1, n.band(u, 3.4, .30)), n.m('SUBTRACT', 1, n.band(p[2], 3.7, .36))), side)
-        wall = n.mix(n.m('FRACT', n.m('MULTIPLY', r, 7.)), n.mix(r, (.50,.36,.22), (.62,.56,.47)), n.mix(r, (.24,.27,.31), (.46,.40,.33))); n.put(n.mix(win, wall, n.mix(r, (.09,.12,.15), (.16,.23,.29))), b.inputs['Base Color']); n.put(n.m('SUBTRACT', .75, n.m('MULTIPLY', win, .6)), b.inputs['Roughness']); n.put(n.m('MULTIPLY', win, .6), b.inputs['Metallic'])
-        c = n.white(n.m('FLOOR', n.m('DIVIDE', u, 3.4)), n.m('FLOOR', n.m('DIVIDE', p[2], 3.7)), r); n.put(n.mix(n.m('FRACT', n.m('MULTIPLY', c, 13.)), (1.,.50,.17), (1.,.80,.52)), b.inputs['Emission Color'])
-        n.put(n.m('MULTIPLY', n.m('MULTIPLY', n.m('MULTIPLY', win, n.step(c, .74)), .30), n.val('night')), b.inputs['Emission Strength'])
+        p, q = n.pos(), n.nrm(); r = n.attr(); u = n.m('SUBTRACT', n.m('MULTIPLY', p[0], q[1]), n.m('MULTIPLY', p[1], q[0])); side = n.m('LESS_THAN', n.m('ABSOLUTE', q[2]), .5)
+        st = n.m('FRACT', n.m('MULTIPLY', r, 11.)); ww = n.m('ADD', 2.6, n.m('MULTIPLY', n.m('FRACT', n.m('MULTIPLY', r, 5.)), 2.2))                       # 건물마다 다른 창 간격
+        fu = n.m('FRACT', n.m('DIVIDE', u, ww)); fin = n.m('MULTIPLY', n.m('LESS_THAN', fu, n.m('ADD', .10, n.m('MULTIPLY', st, .45))), n.step(st, .22)); sp = n.m('MULTIPLY', n.band(p[2], 3.7, .36), n.m('LESS_THAN', st, .80))
+        win = n.m('MULTIPLY', n.m('MULTIPLY', n.m('SUBTRACT', 1, fin), n.m('SUBTRACT', 1, sp)), side); c = n.white(n.m('FLOOR', n.m('DIVIDE', u, ww)), n.m('FLOOR', n.m('DIVIDE', p[2], 3.7)), r)
+        wall = n.mix(n.m('FRACT', n.m('MULTIPLY', r, 7.)), n.mix(r, (.40,.29,.185), (.56,.50,.41)), n.mix(r, (.27,.265,.26), (.45,.40,.335))); v3 = n.vec(p[0], p[1], n.m('MULTIPLY', p[2], .25))
+        wall = n.mix(n.m('MULTIPLY', n.rmp(n.noise(v3, .16, 5.), .45, .72), .40), wall, (.17,.13,.095)); mech = n.m('LESS_THAN', n.m('FRACT', n.m('DIVIDE', n.m('ADD', p[2], n.m('MULTIPLY', r, 40.)), 62.)), .055); wall = n.mix(n.m('MULTIPLY', mech, side), wall, (.10,.095,.09))
+        roof = n.mix(n.noise(n.vec(p[0], p[1], r), .22, 5.), (.17,.145,.115), (.40,.35,.285)); wall = n.mix(side, roof, wall)
+        gl = n.mix(n.m('MULTIPLY', c, .8), n.mix(r, (.035,.055,.07), (.09,.14,.18)), (.20,.24,.26)); win = n.m('MULTIPLY', win, n.m('SUBTRACT', 1, mech))
+        n.put(n.mix(win, wall, gl), b.inputs['Base Color']); n.put(n.m('SUBTRACT', .82, n.m('MULTIPLY', win, .70)), b.inputs['Roughness']); n.put(n.m('MULTIPLY', win, .55), b.inputs['Metallic'])
+        n.tilt(b, n.vec(n.m('FLOOR', n.m('DIVIDE', u, ww)), n.m('FLOOR', n.m('DIVIDE', p[2], 3.7)), r), .05)
+        n.put(n.mix(n.m('FRACT', n.m('MULTIPLY', c, 13.)), (1.,.50,.17), (1.,.80,.52)), b.inputs['Emission Color'])
+        n.put(n.m('MULTIPLY', n.m('MULTIPLY', n.m('MULTIPLY', win, n.step(c, .78)), n.m('ADD', .10, n.m('MULTIPLY', n.m('FRACT', n.m('MULTIPLY', c, 29.)), .38))), n.val('night')), b.inputs['Emission Strength'])
     m['city'] = M.new('city', fn=city)
     for i, c in enumerate([(1.,.50,.10), (1.,.09,.07), (.18,.45,1.), (1.,.74,.38)]): m[f'fire{i}'] = M.new(f'fire{i}', (0,0,0), emit=c, estr=1.9)
     return m
@@ -252,12 +338,12 @@ class Sky:
         dv = Vector((math.cos(az)*math.cos(el), math.sin(az)*math.cos(el), math.sin(el))) if el > -.05 else Vector((math.cos(az+2), math.sin(az+2), 1.1)).normalized()
         s.sun.rotation_euler = dv.to_track_quat('Z', 'Y').to_euler(); e = s.sun.data
         warm = smooth(.0, .55, el); k = smooth(-.03, .12, el)
-        e.energy = 6.2*k*lerp(.75, 1, warm) + .07*(1-k); e.color = tuple(lerp(a, b, warm) for a, b in zip((1.,.42,.16), (1.,.93,.82))) if k > .02 else (.55,.68,1.)
-        for o in s.ctl['skyk']: o.default_value = .062*lerp(1.7, 1, warm)*smooth(-.16, .0, el)
-        s.ctl['stars'][0].default_value = 1.1*s.night; s.ctl['cloud'][0].default_value = t*.16
+        e.energy = 8.2*k*lerp(.80, 1, warm) + .07*(1-k); e.color = tuple(lerp(a, b, warm) for a, b in zip((1.,.40,.14), (1.,.90,.74))) if k > .02 else (.55,.68,1.)
+        for o in s.ctl['skyk']: o.default_value = .046*lerp(1.8, 1, warm)*smooth(-.16, .0, el)
+        s.ctl['stars'][0].default_value = 1.1*s.night**4; s.ctl['cloud'][0].default_value = t*.16
         s.ccol.default_value = (*[lerp(lerp(a, b, day), g, gold*.8) for a, b, g in zip((.016,.018,.030), (.92,.93,.96), (.95,.47,.24))], 1)
         s.ncol.default_value = (.0035*s.night+.0005, .0065*s.night+.0008, .017*s.night+.001, 1); s.hcol.default_value = (.060*s.night + .10*gold, .034*s.night + .035*gold, .022*s.night, 1)
-        s.haze = tuple(lerp(lerp(a, b, day), g, gold*.75) for a, b, g in zip((.020,.016,.024), (.40,.50,.62), (.80,.36,.17))); s.fog.default_value = (*s.haze, 1)
+        s.haze = tuple(lerp(lerp(a, b, day), g, gold*.78) for a, b, g in zip((.016,.015,.026), (.33,.47,.66), (.90,.37,.12))); s.fog.default_value = (*s.haze, 1)
 
 # ───── 장면 ─────
 CR = [math.radians(a) for a in (30, 150, 270)]            # 날개 사이 방향(크레인 자리)
@@ -266,6 +352,9 @@ class Film:
         random.seed(4); bpy.ops.wm.read_factory_settings(use_empty=True); s.sc = bpy.context.scene
         s.M = Mats(); s.m = m = materials(s.M); s.sky = Sky()
         s.cam = obj('Cam', bpy.data.cameras.new('Cam')); s.sc.camera = s.cam; s.cam.data.clip_end = 60000; s.cam.data.clip_start = 1
+        cm = bpy.data.materials.new('cloudshadow'); cm.use_nodes = True; n = NT(s.M, cm.node_tree); n.N.remove(n.N['Principled BSDF']); tb = n.N.new('ShaderNodeBsdfTransparent'); p = n.pos(); T = n.val('cshift')
+        k = n.m('SUBTRACT', 1, n.m('MULTIPLY', n.rmp(n.noise(n.vec(n.m('ADD', p[0], T), n.m('ADD', p[1], n.m('MULTIPLY', T, .4))), .00085, 4.), .50, .60), n.val('cshade'))); n.L.new(n.vec(k, k, k), tb.inputs[0]); n.L.new(tb.outputs[0], n.N['Material Output'].inputs['Surface'])
+        q = Mesh(); q.face([(-30000,-30000,0), (30000,-30000,0), (30000,30000,0), (-30000,30000,0)]); o = obj('clouds', q.build('clouds', [cm]), (0, 0, 1500)); o.visible_camera = o.visible_diffuse = o.visible_glossy = False
         s.tower(); s.site(); s.cranes(); s.city(); s.fire()
         s.flood = []
         for i in range(3):
@@ -296,6 +385,17 @@ class Film:
                 sc = Mesh(); sc.wall(outline(rs, 1.3), 0, FH); cs[rs] = (a.build('slab', [m['conc']]), c.build('core', [m['conc']]), sc.build('screen', [m['screen']])); cg[rs] = g.build('glass', [m['glass'], m['louver']]); cl[rs] = g.build('louver', [m['louver'], m['louver']])
             z = f * FH; s.st.append(obj('slab', cs[rs][0], (0, 0, z))); s.co.append(obj('core', cs[rs][1], (0, 0, z)))
             s.gl.append(obj('glass', (cl if any(k <= f < k+2 for k in (18, 41, 74, 110, 137)) or f >= 157 else cg)[rs], (0, 0, z)))
+        s.junk = []; R1 = random.Random(5)
+        for f in range(NF):
+            q = Mesh(); o = outline(s.rs[f], .22); n = len(o)
+            for _ in range(5):
+                i = R1.randrange(n); c = R1.random(); h = R1.choice((1.2, 1.2, FH-.5))
+                for k in range(R1.randint(1, 3)):
+                    a, b = o[(i+k) % n], o[(i+k+1) % n]; L = math.dist(a, b)
+                    if L > 1: w = min(1, 9/L); b = (lerp(a[0], b[0], w), lerp(a[1], b[1], w)); q.wall([a, b], .45, .45+h, 0, c, False)
+            o2 = outline(s.rs[f], -2.2)
+            for _ in range(14): i = R1.randrange(len(o2)); a, b = o2[i], o2[(i+1) % len(o2)]; w = R1.random(); q.box(-R1.uniform(.5, 1.6), -.6, .42, R1.uniform(.5, 1.6), .6, .42+R1.uniform(.4, 1.9), R1.choice((1, 1, 2, 3)), rot=R1.random()*3, at=(lerp(a[0], b[0], w), lerp(a[1], b[1], w), 0))
+            s.junk.append(obj('junk', q.build('junk', [m['tarp'], m['wood'], m['white'], m['rebar']]), (0, 0, f*FH)))
         s.scr = [obj('screen', cs[s.rs[0]][2]) for _ in range(3)]; s.scrm = [cs[r][2] for r in s.rs]
         s.sp = []                                                # 첨탑: 안에서 밀어 올리는 단
         for i, (z0, z1, r) in enumerate([(585, 628, 11.5), (612, 662, 8.8), (650, 704, 6.4), (694, 748, 4.4), (738, 790, 2.7), (780, 828, 1.25)]):
@@ -313,20 +413,29 @@ class Film:
     def cranes(s):
         m = s.m; mm = [m['yellow'], m['white'], m['dark'], m['lamp'], m['beacon'], m['red']]
         a = Mesh(); a.lattice((0,0,-46), (0,0,0), 3.0, 3.6, .26, 5); mast = a.build('cmast', mm)
-        b = Mesh(); b.box(-10, -2, 0, 4, 2, 1.4, 0); b.box(-11, -2.6, -1.5, -7, 2.6, 3.2, 2); b.box(1, 2, .4, 4.4, 4.4, 3.6, 1); b.lattice((-3,0,1), (-6,0,13), 1.8, 4, .2, 0); b.beam((2,0,1), (-6,0,13), .2, 0); b.cyl(-6, 0, .7, 13, 14.4, 4); b.box(0, -2.4, 1.6, 2, -1.6, 2.4, 3); body = b.build('cbody', mm)
-        j = Mesh(); j.lattice((0,0,0), (54,0,0), 2.1, 3.2, .20, 0); j.box(20, -1.2, -1.1, 22, 1.2, 1.1, 5); j.box(38, -1.2, -1.1, 40, 1.2, 1.1, 5); j.cyl(54, 0, .7, 0, 1.4, 4); j.beam((10,0,-1.4), (11.5,0,-1.4), .7, 3); j.beam((32,0,-1.4), (33.5,0,-1.4), .7, 3); jib = j.build('cjib', mm)
-        c = Mesh(); c.box(-.12, -.12, -1, .12, .12, 0, 2); cab = c.build('cable', mm); l = Mesh(); l.box(-3.4, -1.1, -1.8, 3.4, 1.1, 0, 0); l.beam((-3.2,0,0), (0,0,3), .1, 2); l.beam((3.2,0,0), (0,0,3), .1, 2); load = l.build('load', [m['rebar'], m['white'], m['dark'], m['lamp'], m['beacon'], m['red']])
+        b = Mesh(); b.box(-10, -2, 0, 4, 2, .9, 0)
+        for k in range(5): b.box(-11.4+k*.95, -2.3, -1.6, -10.6+k*.95, 2.3, 2.6, 2)                                 # 평형추 판
+        b.box(-6, -1.5, .9, -2.2, 1.5, 3., 1); b.wheel(-1, 2., .8, -1.3, 1.3, 2); b.box(1, 2, .2, 3.8, 4., 2.9, 1); b.box(2.2, 1.95, 1.1, 3.9, 4.05, 2.5, 6); b.cyl(0, 0, 1.9, -1.2, 0, 2, n=14)
+        for y in (-2, 2):
+            b.beam((-10, y, 2.), (4, y, 2.), .05, 0); [b.beam((x, y, .9), (x, y, 2.), .05, 0) for x in range(-10, 5, 2)]; b.beam((2, y*.6, 1), (-6, y*.45, 13), .22, 0); b.beam((-9, y*.6, 1), (-6, y*.45, 13), .16, 0)
+        for z in range(3, 13, 2): b.beam((lerp(2,-6,z/13), -1.1, z), (lerp(-9,-6,z/13), 1.1, z), .09, 0)
+        b.cyl(-6, 0, .55, 13, 14.2, 4); b.box(0, -2.5, 1.6, .9, -2.1, 2.2, 3); body = b.build('cbody', mm+[m['cab']])
+        j = Mesh(); j.lattice((0,0,0), (5,0,0), 1.4, 2.5, .17, 0); j.lattice((5,0,0), (46,0,0), 2.1, 2.3, .17, 0); j.lattice((46,0,0), (54,0,0), 1.3, 2., .14, 5)
+        j.cyl(54, 0, .45, 0, 1.1, 4); j.wheel(53.6, -.5, .7, -.25, .25, 2); [j.beam((x,0,-1.4), (x+1.,0,-1.4), .35, 3) for x in (10, 32)]
+        for y in (-.4, .4): j.beam((-4, y, 9), (52, y, 1.3), .05, 2)
+        jib = j.build('cjib', mm)
+        c = Mesh(); c.box(-.24, -.06, -1, -.12, .06, 0, 2); c.box(.12, -.06, -1, .24, .06, 0, 2); cab = c.build('cable', mm); l = Mesh(); [l.beam((-4.5, -.8+.22*(i%8), -.9+.24*(i//8)), (4.5, -.8+.22*(i%8), -.9+.24*(i//8)), .08, 0) for i in range(32)]; l.box(-.5, -.35, 2.7, .5, .35, 4.1, 5); [l.beam((x,y,0), (0,0,3), .05, 2) for x in (-3.2, 3.2) for y in (-.8, .8)]; load = l.build('load', [m['rebar'], m['white'], m['dark'], m['lamp'], m['beacon'], m['red']])
         s.cr = [{'mast': obj('m', mast), 'body': obj('b', body), 'jib': obj('j', jib), 'cable': obj('c', cab), 'tie': obj('t', cab), 'load': obj('l', load)} for _ in CR]
     def site(s):
         m = s.m
         # 지형: 중심은 극좌표 격자(굴착면을 매 프레임 갱신), 바깥은 사막
-        rr = [0, 30, 55, 76, 84, 86, 89, 92, 95, 99, 103, 106, 109, 112, 116, 125, 150, 190, 250, 340, 470, 700, 1100, 2000, 4500, 12000, 45000]; nA = 96; v, f = [(0, 0, 0)], []
+        rr = [0, 12, 24, 36, 48, 58, 68, 76] + list(np.arange(80, 122, 1.7)) + [125, 130, 137, 144, 152, 160, 170, 190, 220, 250, 300, 340, 470, 700, 1100, 2000, 4500, 12000, 45000]; nA = 300; v, f = [(0, 0, 0)], []
         for r in rr[1:]: v += [(r*math.cos(TAU*i/nA), r*math.sin(TAU*i/nA), 0) for i in range(nA)]
         f += [(0, 1+i, 1+(i+1)%nA) for i in range(nA)]
         for k in range(len(rr)-2): f += [(1+k*nA+i, 1+(k+1)*nA+i, 1+(k+1)*nA+(i+1)%nA, 1+k*nA+(i+1)%nA) for i in range(nA)]
-        me = bpy.data.meshes.new('ground'); me.from_pydata(v, [], f); me.materials.append(m['ground']); s.gme = me; s.gv = np.array(v, np.float32); obj('ground', me)
-        R = np.hypot(s.gv[:,0], s.gv[:,1]); A = np.arctan2(s.gv[:,1], s.gv[:,0]); ramp = np.exp(-((np.mod(A - 1.1 + np.pi, TAU) - np.pi)/.13)**2)
-        w = 4.5*np.sin(A*3+1) + 2.5*np.sin(A*7); s.gd = (.5*np.clip((112 + w - R)/8, 0, 1) + .5*np.clip((93 + w - R)/8, 0, 1))*(1-ramp) + ramp*np.clip((150 - R)/75, 0, 1); s.gspoil = np.exp(-((R-152)/20)**2)*np.clip(np.sin(A*5+.6)+.2, 0, 1)*9*(1-ramp); s.ang = A
+        me = bpy.data.meshes.new('ground'); me.from_pydata(v, [], f); me.materials.append(m['ground']); me.polygons.foreach_set('use_smooth', [True]*len(f)); s.gme = me; s.gv = np.array(v, np.float32); obj('ground', me)
+        R = np.hypot(s.gv[:,0], s.gv[:,1]); A = np.arctan2(s.gv[:,1], s.gv[:,0]); ramp = np.exp(-((np.mod(A - 1.1 + np.pi, TAU) - np.pi)/.19)**4)
+        w = 4.5*np.sin(A*3+1) + 2.5*np.sin(A*7) + 1.1*np.sin(A*31+2*np.sin(A*5)) + .7*np.sin(A*67+R*.3); s.gd = (.5*np.clip((112 + w - R)/8, 0, 1) + .5*np.clip((93 + w - R)/8, 0, 1))*(1-ramp) + ramp*np.clip((150 - R)/75, 0, 1); s.gspoil = np.exp(-((R-152)/20)**2)*np.clip(np.sin(A*5+.6)+.2, 0, 1)*9*(1-ramp); s.ang = A
         P = outline((71, 71, 71), 4)                               # 말뚝 194개: 기초 윤곽 안의 격자
         poly = Polygon(P); pts = []; g = 1.0
         for g in np.arange(8.5, 5., -.02):
@@ -344,20 +453,72 @@ class Film:
                     if p2 - p < 2.1: a.beam((g, p, .4) if ax else (p, g, .4), (g, p2, .4) if ax else (p2, g, .4), .12)
         s.cage = obj('cage', a.build('cage', [m['rebar']]))
         # 장비: 굴착기, 덤프트럭, 천공기
-        b = Mesh(); b.box(-3,-2.3,0,3,-1.1,1.2,2); b.box(-3,1.1,0,3,2.3,1.2,2); b.box(-3,-1.7,1.3,2.2,1.7,3.6,0); b.box(.2,-1.6,3.5,2.2,.2,5,1); b.box(2.1,-1.2,3.2,2.3,-.7,3.7,3); body = b.build('exb', [m['yellow'], m['white'], m['dark'], m['lamp']])
-        r = Mesh(); r.beam((0,0,0), (5,0,3.6), .42); r.beam((5,0,3.6), (8.4,0,.2), .34); r.box(7.4,-1,-1.4,9.2,1,.4,2); arm = r.build('exa', [m['yellow'], m['white'], m['dark']])
-        s.exc = [(obj('exb', body), obj('exa', arm), q*TAU*.382, (24 if q % 3 == 0 else 46 if q % 3 == 1 else 68)+random.random()*10, random.random()*TAU) for q in range(12)]
-        t = Mesh(); t.box(-4,-1.4,1,2,1.4,3.4,0); t.box(2.3,-1.3,.8,4.4,1.3,3.7,1); t.box(-4,-1.5,0,4.2,1.5,.9,2); t.box(4.4,-1.1,1.1,4.5,-.5,1.6,3); t.box(4.4,.5,1.1,4.5,1.1,1.6,3); tm = [t.build('truck', [x, m['white'], m['dark'], m['lamp']]) for x in (m['yellow'], m['red'], m['blue'], m['white'])]
+        b = Mesh(); b.track(2.5, .55, -2.2, -1.4, 2, 4); b.track(2.5, .55, 1.4, 2.2, 2, 4); b.box(-1.3,-1.4,.5,1.3,1.4,1.1,2); b.cyl(0, 0, 1.1, 1.0, 1.4, 2, n=14)
+        b.ext([(-2.2,1.4),(2.1,1.4),(2.1,2.),(.5,2.75),(-2.2,2.75)], -1.45, 1.45, 0); b.ext([(-3.1,1.5),(-2.2,1.35),(-2.2,2.75),(-2.8,2.6),(-3.1,2.2)], -1.45, 1.45, 2); b.box(-1.9, -1.5, 1.7, -.4, 1.5, 2.3, 2)
+        b.ext([(.4,1.5),(2.2,1.5),(2.3,2.3),(1.9,3.35),(.4,3.35)], .35, 1.42, 1); b.ext([(.6,2.1),(2.33,2.1),(2.33,2.4),(1.95,3.2),(.6,3.2)], .3, 1.47, 5); b.cyl(-1.3, -.8, .09, 2.7, 3.6, 2, n=6); b.box(-1.8,-.5,2.75,-.6,.2,2.95,2); b.box(2.1,-1.2,2.,2.2,-.8,2.3,3)
+        for y in (-1.4, .3): b.beam((-2, y, 3.3), (0, y, 3.3), .03, 0); [b.beam((x, y, 2.7), (x, y, 3.3), .03, 0) for x in (-2, -1, 0)]
+        em = [m['yellow'], m['white'], m['dark'], m['lamp'], m['steel'], m['cab']]; body = b.build('exb', em)
+        r = Mesh(); r.ext([(-.5,-1.),(.1,-1.1),(2.5,1.5),(5.5,1.55),(5.6,1.95),(2.3,2.35)], -.28, .28, 0); r.ext([(4.9,2.3),(5.6,2.1),(7.7,-1.3),(7.4,-1.5),(5.1,1.2)], -.22, .22, 0)
+        r.ext([(7.1,-1.2),(7.9,-1.3),(8.1,-2.2),(7.3,-2.75),(6.5,-2.6),(6.75,-1.7)], -.62, .62, 2); [r.beam((6.5, y, -2.6), (6.05, y, -2.45), .07, 4) for y in (-.5, -.17, .17, .5)]
+        for y in (-.42, .42): r.beam((.2, y, -1.2), (2.4, y, 1.5), .11, 4)
+        r.beam((2.9,0,2.3), (5.,0,2.35), .10, 4); r.beam((5.6,0,1.6), (7.,0,-1.1), .09, 4); arm = r.build('exa', em)
+        s.exc = [(obj('exb', body), obj('exa', arm), (lambda a: a + (-.62 if abs((a-1.1+math.pi) % TAU - math.pi) < .42 else 0))(q*TAU*.382), (24 if q % 3 == 0 else 46 if q % 3 == 1 else 68)+random.random()*10, random.random()*TAU) for q in range(12)]
+        t = Mesh(); t.box(-4.1,-.5,.75,4.3,.5,1.15,2)
+        for x in (-3.1, -1.8, 3.1): [t.wheel(x, .55, .55, y-.22, y+.22, 2, 14) or t.wheel(x, .55, .27, y-.25, y+.25, 1, 8) for y in (-1.1, 1.1)]
+        t.ext([(-4.3,1.7),(-3.6,1.15),(1.7,1.15),(1.95,2.75),(2.9,2.9),(2.9,3.),(-4.3,2.75)], -1.35, 1.35, 0); t.blob(-1.3, 0, 2.6, 1.55, 4, rnd=random.Random(3), sq=.55, n=9); t.blob(.2, .1, 2.55, 1.2, 4, rnd=random.Random(5), sq=.6, n=9); [t.box(x, -1.42, 1.2, x+.14, 1.42, 2.7, 0) for x in (-3., -1.8, -.6, .6)]
+        t.ext([(2.1,.8),(4.35,.8),(4.35,1.9),(4.0,2.75),(2.1,2.75)], -1.2, 1.2, 1); t.ext([(3.,1.85),(4.4,1.85),(4.05,2.6),(3.,2.6)], -1.23, 1.23, 5); t.box(4.3,-1.1,.9,4.42,-.65,1.2,3); t.box(4.3,.65,.9,4.42,1.1,1.2,3); t.box(4.2,-1.2,.5,4.5,1.2,.8,2)
+        tm = [t.build('truck', [x, w, m['dark'], m['lamp'], m['dirt'], m['cab']]) for x, w in ((m['yellow'], m['white']), (m['red'], m['white']), (m['white'], m['blue']), (m['yellow'], m['yellow']))]
         s.trk = [(obj('truck', tm[i % 4]), random.random(), random.choice((1, -1))) for i in range(26)]
-        d = Mesh(); d.box(-3.5,-2.4,0,3.5,2.4,3.2,0); d.lattice((4,0,0), (4,0,26), 1.5, 2.6, .17, 1); d.beam((-2,0,3), (4,0,21), .2, 1); d.cyl(5.4,0,.75,0,16,2); d.box(3.6,-.5,26,4.4,.5,27,3); rig = d.build('rig', [m['yellow'], m['red'], m['dark'], m['lamp']]); s.rig = [obj('rig', rig) for _ in range(7)]
+        d = Mesh(); d.track(3., .6, -2.4, -1.5, 2, 4); d.track(3., .6, 1.5, 2.4, 2, 4); d.ext([(-3.6,1.3),(2.6,1.3),(2.6,2.4),(.6,3.3),(-3.2,3.3),(-3.6,2.8)], -1.5, 1.5, 0); d.box(.8,.4,1.5,2.75,1.55,3.5,1); d.box(1.2,.35,2.2,2.8,1.6,3.3,5); d.box(-3.9,-1.5,1.4,-3.2,1.5,2.9,2)
+        d.lattice((4,0,.4), (4,0,24), 1.0, 1.5, .10, 1); d.beam((-2,.6,3), (3.6,.4,17), .10, 4); d.beam((-2,-.6,3), (3.6,-.4,17), .10, 4); d.wheel(4.4, 24.4, .6, -.3, .3, 2); d.cyl(5.3,0,.18,1,25,4,n=8); d.cyl(5.3,0,.72,0,3.4,2,n=12); d.box(4.5,-.8,7,5.9,.8,9,0); d.beam((5.3,0,25), (4.4,0,25), .05, 2); d.box(3.7,-.3,20,4.3,.3,20.4,3)
+        rig = d.build('rig', [m['yellow'], m['red'], m['dark'], m['lamp'], m['steel'], m['cab']]); s.rig = [obj('rig', rig) for _ in range(7)]
+        # 작업자: 타임랩스라 몇 프레임마다 자리가 바뀐다
+        w = Mesh(); w.box(-.16,-.2,0,.16,.2,.85,1); w.box(-.18,-.3,.85,.18,.3,1.5,0); w.box(-.11,-.11,1.5,.11,.11,1.7,2); w.cyl(0,0,.17,1.68,1.85,3,n=7); rw = random.Random(21); s.men = []
+        for k in range(6):
+            a = Mesh()
+            for i in range(110):
+                g0 = i//6; ga = g0*2.4+k*.12; gr = 78*math.sqrt((g0+.5)/19); an, r0 = ga + rw.gauss(0, 3.4)/max(gr, 12), gr + rw.gauss(0, 3.); q = Mesh(); q.add(w); q.m = [4 if (x == 0 and i % 3 == 0) else x for x in q.m]; a.add(q, r0*math.cos(an), r0*math.sin(an), 0, rw.random()*TAU, 1.15)
+            s.men.append(obj('men', a.build('men', [m['vest'], m['blue'], m['skin'], m['white'], m['vest2']])))
         # 현장: 가설 사무소, 자재 더미, 조명탑
-        k = Mesh(); mats = [m['white'], m['blue'], m['rebar'], m['yellow'], m['conc'], m['lamp'], m['dark'], m['red']]
-        for i in range(210):
-            an = random.random()*TAU; r = random.uniform(118, 300)
-            if abs((an-1.1+math.pi) % TAU - math.pi) < .16: continue
-            c = random.choice((0, 0, 0, 1, 2, 2, 3, 4, 7)); w, l, h = random.uniform(2.2, 4), random.uniform(5, 15), random.choice((1.2, 2.6, 2.6, 5.2)); k.box(-l/2, -w/2, 0, l/2, w/2, h, c, rot=round(an/.5)*.5 + random.choice((0, math.pi/2)), at=(r*math.cos(an), r*math.sin(an), 0))
+        k = Mesh(); mats = [m['white'], m['cont'], m['rebar'], m['yellow'], m['conc'], m['lamp'], m['dark'], m['red'], m['wood'], m['steel'], m['dirt'], m['cab'], m['tarp']]; R0 = random.Random(77)
+        def bars(q, L, nx, nz, r, mt):
+            for i in range(nx*nz): q.beam((-L/2+R0.uniform(-.2,.2), (i%nx-nx/2)*r*2.1, .3+(i//nx)*r*2), (L/2+R0.uniform(-.2,.2), (i%nx-nx/2)*r*2.1, .3+(i//nx)*r*2), r, mt)
+        for sec in range(26):                                 # 구덩이를 두른 야적장: 한 구역에 한 종류씩 줄 맞춰
+            an = TAU*(sec+.5)/26
+            if abs((an-1.1+math.pi) % TAU - math.pi) < .2: continue
+            for ring in range(3):
+                r = (146, 184, 262)[ring]; cx, cy, ro = r*math.cos(an), r*math.sin(an), an+math.pi/2; kind = R0.choice((0, 0, 1, 1, 2, 3, 4, 5, 6)) if ring < 2 else R0.choice((0, 0, 2, 5, 5, 6)); q = Mesh()
+                if kind == 0:                                  # 컨테이너
+                    for i in range(3):
+                        for j in range(R0.randint(2, 4)):
+                            for z in range(R0.choice((1, 1, 2))): q.box(-6.1, -1.22, z*2.6, 6.1, 1.22, z*2.6+2.59, 1, R0.random(), at=(-13+i*13+R0.uniform(-.4, .4), -6+j*2.9, 0))
+                elif kind == 1:                                # 철근 다발
+                    for i in range(3):
+                        for j in range(4):
+                            if R0.random() < .8: b0 = Mesh(); bars(b0, 11, 7, 3, .10, 2); q.add(b0, -13+i*13, -7+j*3.6, 0)
+                elif kind == 2:                                # 현장 사무소
+                    for j in range(2):
+                        for z in range(2):
+                            q.box(-15, -1.6, z*3, 15, 1.6, z*3+2.9, 0, at=(0, -4+j*8, 0)); [q.box(x, -1.66, z*3+1.1, x+1.3, 1.66, z*3+2.1, 11, at=(0, -4+j*8, 0)) for x in np.arange(-14, 14, 2.9)]
+                        [q.box(x, -.6, 6, x+1.4, .6, 6.9, 6, at=(0, -4+j*8, 0)) for x in (-11, -3, 5, 11)]
+                elif kind == 3:                                # 거푸집과 목재
+                    for i in range(6):
+                        for j in range(4): h = R0.uniform(.5, 2.2); q.box(-2.4, -1.2, .15, 2.4, 1.2, h, R0.choice((8, 8, 3, 12)), R0.random(), at=(-17+i*6.6, -7+j*4, 0), rot=R0.uniform(-.06, .06))
+                elif kind == 4:                                # 관
+                    for i in range(2):
+                        for j in range(5):
+                            for z in range(3-(j > 2)): a0 = -7+i*14; q.ext([(0, 0)]*3, 0, 0, 9); q.wheel(j*1.7+(z % 2)*.85-3, .8+z*1.45, .8, a0-5.5, a0+5.5, 9 if i else 4, 12)
+                elif kind == 5:                                # 주차된 차
+                    for i in range(12):
+                        for j in range(2):
+                            if R0.random() < .8: c0 = R0.random(); q.box(-.95, -2.3, .35, .95, 2.3, 1.05, 1 if c0 > .6 else 0, c0, at=(-17+i*2.9, -4+j*7, 0)); q.box(-.8, -1.2, 1.05, .8, 1.1, 1.65, 11, at=(-17+i*2.9, -4+j*7, 0))
+                else:                                          # 흙더미
+                    for i in range(3): q.blob(-12+i*11, R0.uniform(-3, 3), 0, R0.uniform(6, 9), 10, rnd=R0, sq=.55, n=13)
+                k.add(q, cx, cy, 0, ro)
+        for i in range(150):                                  # 가설 울타리
+            a0, a1 = TAU*i/150, TAU*(i+.96)/150; k.face([(300*math.cos(a0),300*math.sin(a0),0), (300*math.cos(a1),300*math.sin(a1),0), (300*math.cos(a1),300*math.sin(a1),2.6), (300*math.cos(a0),300*math.sin(a0),2.6)], [(0,0),(12,0),(12,2.6),(0,2.6)], 0 if i % 9 else 12, .5)
         for i in range(14):
-            an = TAU*(i+.5)/14; x, y = 112*math.cos(an), 112*math.sin(an); k.lattice((x,y,0), (x,y,19), 1.1, 3, .12, 6); k.box(-1.6, -.4, 18, 1.6, .4, 20.4, 5, rot=an+math.pi/2, at=(x, y, 0))
+            an = TAU*(i+.5)/14; x, y = 112*math.cos(an), 112*math.sin(an); k.lattice((x,y,0), (x,y,19), 1.1, 3, .12, 6); [k.box(-1.7+.9*(j%4), .5, 18.2+1.*(j//4), -1.+.9*(j%4), .8, 18.9+1.*(j//4), 5, rot=an+math.pi/2, at=(x, y, 0)) for j in range(8)]; k.box(-1.9, .2, 18, 1.9, .5, 20.2, 6, rot=an+math.pi/2, at=(x, y, 0)); k.box(-1.2, -1.2, 0, 1.2, 1.2, .8, 4, rot=an, at=(x, y, 0))
         s.clutter = obj('clutter', k.build('clutter', mats))
         # 완공 후 조경: 호수, 포디움, 가로수
         e = Mesh(); lk = Point(0, 0).buffer(330, 40).difference(Point(-60, 70).buffer(190, 40)); lk = affinity.scale(lk, 1.25, .95); lk = max(lk.buffer(-14).buffer(14).geoms, key=lambda p: p.area) if lk.geom_type != 'Polygon' else lk.buffer(-14).buffer(14)
@@ -369,11 +530,14 @@ class Film:
         else: e.cap(lp, .5, 1)
         s.lk = lk
         for w in range(3): an = math.radians(120*w+90); e.box(20, -26, 0, 92, 26, 9, 3, rot=an); e.box(20, -22, 9, 84, 22, 9.4, 2, rot=an)
-        for i in range(900):
+        s.ptree = []
+        for i in range(1500):
             an, r = random.random()*TAU, random.uniform(98, 455); x, y = r*math.cos(an), r*math.sin(an)
             if lk.buffer(8).contains(Point(x, y)): continue
-            h = random.uniform(6, 12); e.cyl(x, y, .35, 0, h*.6, 4, n=5); e.cyl(x, y, h*.34, h*.45, h, 2, n=7, r1=h*.12)
+            s.ptree.append((x, y, random.uniform(.8, 1.5)))
             if i % 4 == 0: e.cyl(x+5, y, .45, 5.5, 6.4, 5, n=5)
+        R3 = random.Random(2)
+        for x, y, k in s.ptree: q = Mesh(); q.cyl(0, 0, .22, 0, 4, 4, n=5); q.blob(0, 0, 5.4, 2.7, 2, rnd=R3); q.blob(1.3, .6, 4.6, 1.9, 2, rnd=R3); e.add(q, x, y, 0, R3.random()*TAU, k)
         s.park = obj('park', e.build('park', [m['pave'], m['lake'], m['green'], m['city'], m['dark'], m['lamp']]))
         s.found = []
     def city(s):
@@ -388,24 +552,56 @@ class Film:
         ring = [(520*math.cos(TAU*i/48), 520*math.sin(TAU*i/48)) for i in range(49)]
         for p, q in zip(ring, ring[1:]): road(p, q, 22, .65)
         obj('roads', a.build('roads', [m['road']]))
-        far = Mesh()
-        def tower(ms, x, y, w, l, h, r, rot, base=0):
-            st = random.random()
-            ms.box(-w/2, -l/2, 0, w/2, l/2, h, 0, r, rot, (x, y, base))
-            if st > .45: ms.box(-w*.36, -l*.36, h, w*.36, l*.36, h*1.10+4, 0, r, rot, (x, y, base))
-            if st > .75: ms.box(-w*.2, -l*.2, h*1.1, w*.2, l*.2, h*1.24+6, 0, r, rot, (x, y, base)); ms.cyl(x, y, .8, h*1.2, h*1.42+8, 0, r, n=5)
+        far = Mesh(); R2 = random.Random(12)
+        def shape(w, l, k, sc=1.):
+            w, l = w*sc, l*sc
+            if k == 1: return list(box(-w/2, -l/2, w/2, l/2).buffer(-w*.28).buffer(w*.28, 4).exterior.coords[:-1])[::-1]        # 모서리가 둥근 탑
+            if k == 2: c = w*.24; return [(-w/2+c,-l/2),(w/2-c,-l/2),(w/2,-l/2+c),(w/2,l/2-c),(w/2-c,l/2),(-w/2+c,l/2),(-w/2,l/2-c),(-w/2,-l/2+c)]
+            return [(-w/2,-l/2),(w/2,-l/2),(w/2,l/2),(-w/2,l/2)]
+        def bld(ms, x, y, w, l, h, r, detail):
+            q = Mesh(); k = R2.choice((0, 0, 1, 2)) if h > 60 else 0; P = shape(w, l, k)
+            if h > 60:
+                if detail: q.box(-w*.8, -l*.75, 0, w*.8, l*.75, R2.uniform(8, 16), 0, (r*3) % 1)                                     # 저층부
+                st = R2.random(); lv = [(1., h)] if st < .45 else [(1., h*.72), (.82, h*.9), (.6, h)] if st < .8 else [(1., h*.86), (.7, h)]; z0 = 0.
+                for sc, z1 in lv: q.prism(shape(w, l, k, sc), z0, z1, 0, r); z0 = z1
+                sc = lv[-1][0]; q.box(-w*sc*.28, -l*sc*.28, h, w*sc*.28, l*sc*.28, h+5, 0, r)
+                if st > .62: q.cyl(0, 0, .9, h+4, h*1.16+10, 0, r, n=5, r1=.25)
+                if st < .3: [q.box(sx*w*.5-.5, -l*.16, 0, sx*w*.5+.5, l*.16, h+7, 0, (r+.4) % 1) for sx in (-1, 1)]
+            else:
+                q.wall(P, 0, h+1., 0, r); q.cap(P, h, 0, r)
+                if R2.random() > .55: q.box(-w/2, -l/2, 0, -w*.05, l/2, h*R2.uniform(1.2, 1.7)+2, 0, r)
+                if detail:
+                    for _ in range(R2.randint(2, 5)): a0, b0 = R2.uniform(-w*.4, w*.32), R2.uniform(-l*.4, l*.32); q.box(a0, b0, h, a0+R2.uniform(1.5, 5), b0+R2.uniform(1.5, 4), h+R2.uniform(1.2, 3.2), 0, R2.random())
+            ms.add(q, x, y)
         ok = lambda x, y, g: math.hypot(x, y) > 555+g and min(abs(y-760)-31, abs(y-860)-12, *(abs(y-q)-13 for q in (-560,-1300,1500,2300)), *(abs(x-q)-12 for q in (-1900,-1250,-620,620,1250,1900))) > g
-        n = 0
-        while n < 3000:                                         # 먼 도시(이미 있던 건물)
-            r = 620 + 6200*random.random()**.75; an = random.random()*TAU; x, y = r*math.cos(an), r*math.sin(an)
-            if y > 3900 or not ok(x, y, 26): continue
-            strip = math.exp(-((y-800)/230)**2); h = random.uniform(9, 30) + strip*random.random()**1.7*250; w = random.uniform(16, 36) if h > 50 else random.uniform(16, 58); tower(far, x, y, w, w*random.uniform(.7, 1.3), h, random.random(), 0); n += 1
-        obj('far', far.build('far', [m['city']])); s.grow = []
-        n = 0
-        while n < 120:                                          # 함께 올라가는 다운타운
-            r = random.uniform(590, 1500); an = random.random()*TAU; x, y = r*math.cos(an), r*math.sin(an)
-            if not ok(x, y, 30) or any(math.hypot(x-o[0], y-o[1]) < 62 for o in near): continue
-            near.append((x, y)); ms = Mesh(); da = (math.degrees(an) - 5 + 180) % 360 - 180; h = random.uniform(55, 235) * (1.15 if random.random() > .8 else 1) * (.22 if abs(da) < 34 else 1); w = random.uniform(24, 40); tower(ms, 0, 0, w, w*random.uniform(.8, 1.3), h, random.random(), 0); s.grow.append((obj('grow', ms.build('grow', [m['city']]), (x, y, 0)), random.uniform(7, 19), random.uniform(2.5, 6))); n += 1
+        tr = [Mesh() for _ in range(4)]                       # 나무
+        for i, q in enumerate(tr): q.cyl(0, 0, .22, 0, 4, 1, n=5); q.blob(0, 0, 5.4, 2.7, 0, rnd=R2); q.blob(1.4, .6, 4.6, 1.9, 0, rnd=R2); q.blob(-1.1, -1., 4.8, 2., 0, rnd=R2)
+        s.tr = tr; tm = Mesh(); nx, ny = int(6900/BX), int(6900/BY)
+        for ix in range(-nx, nx):                             # 블록마다 필지를 나눠 짓는다
+            for iy in range(-ny, ny):
+                cx, cy = (ix+.5)*BX, (iy+.5)*BY; d = math.hypot(cx, cy)
+                if cy > 3900 or d > 6900: continue
+                strip = math.exp(-((cy-800)/260)**2); dens = lerp(.80, .34, clamp(d/6900)); hub = R2.random() < .10+.5*strip; near2 = d < 2600
+                nu, nv = R2.choice(((3, 2), (3, 2), (2, 2), (4, 2), (2, 1)))
+                if hub: nu, nv = 2, 1
+                for a in range(nu):
+                    for b in range(nv):
+                        if R2.random() > dens: continue
+                        cw, cl_ = (BX-22)/nu, (BY-22)/nv; x = cx-(BX-22)/2+cw*(a+.5); y = cy-(BY-22)/2+cl_*(b+.5); da = abs((math.degrees(math.atan2(y, x)) - 5 + 180) % 360 - 180)
+                        h = (R2.uniform(50, 120)+strip*R2.random()**1.6*220) if hub and R2.random() < .7 else R2.uniform(6, 26)+8*R2.random()**4*8
+                        if da < 34 and d < 1700: h = min(h, 45)
+                        w, l = (R2.uniform(24, 38), R2.uniform(24, 40)) if h > 60 else (cw*R2.uniform(.5, .86), cl_*R2.uniform(.45, .82))
+                        if not ok(x, y, max(w, l)*.62): continue
+                        bld(far, x, y, w, l, h, R2.random(), near2)
+                if near2:
+                    for _ in range(R2.randint(0, 9)):
+                        e = R2.choice((-1, 1)); x, y = (cx+e*(BX/2-11), cy+R2.uniform(-.44, .44)*BY) if R2.random() < .5 else (cx+R2.uniform(-.44, .44)*BX, cy+e*(BY/2-11))
+                        if ok(x, y, 4): tm.add(R2.choice(tr), x, y, 0, R2.random()*TAU, R2.uniform(.8, 1.5))
+        obj('far', far.build('far', [m['city']])); obj('trees', tm.build('trees', [m['green'], m['dark']])); s.grow = []; n = 0
+        while n < 90:                                          # 함께 올라가는 다운타운
+            r = random.uniform(600, 1500); an = random.random()*TAU; x, y = (math.floor(r*math.cos(an)/BX)+.5)*BX, (math.floor(r*math.sin(an)/BY)+.5)*BY; n += 1
+            if not ok(x, y, 28) or any(math.hypot(x-o[0], y-o[1]) < 62 for o in near): continue
+            near.append((x, y)); ms = Mesh(); an = math.atan2(y, x); da = (math.degrees(an) - 5 + 180) % 360 - 180; h = random.uniform(75, 235) * (1.15 if random.random() > .8 else 1) * (.22 if abs(da) < 34 else 1); w = random.uniform(26, 38); bld(ms, 0, 0, w, w*random.uniform(.8, 1.3), h, random.random(), True); s.grow.append((obj('grow', ms.build('grow', [m['city']]), (x, y, 0)), random.uniform(7, 19), random.uniform(2.5, 6)))
         sm = Mesh(); sm.face([(-45000, 4300, 1.5), (45000, 4300, 1.5), (45000, 45000, 1.5), (-45000, 45000, 1.5)]); obj('sea', sm.build('sea', [m['sea']]))
     def fire(s):
         s.fw = []; rnd = random.Random(8)
@@ -417,18 +613,20 @@ class Film:
     def set(s, t):
         V = s.show; F, G, Z = floors(t), skin(t), height(t); sky = s.sky; sky.set(t); ng = sky.night; ctl = s.M.ctl
         def C(k, v): [setattr(o, 'default_value', v) for o in ctl.get(k, [])]
-        show = smooth(26.2, 27.4, t); C('night', ng); C('lit', .42*smooth(9, 24, t)); C('show', show*.30); C('wave', -t*5.5); C('tick', float(int(t*9))); C('beacon', 2 + 22*ng*(math.sin(t*9) > -.2)); C('traffic', t*260.); C('time', t*2.4)
-        s.M.hazecol.default_value = (*sky.haze, 1); s.M.hazestr.default_value = 1; s.M.dens.default_value = 1/lerp(7800, 8800, ng)
+        show = smooth(26.2, 27.4, t); C('night', ng); C('lit', .42*smooth(9, 24, t)); C('show', show*.30); C('wave', -t*5.5); C('tick', float(int(t*9))); C('beacon', 2 + 22*ng*(math.sin(t*9) > -.2)); C('traffic', t*260.); C('time', t*2.4); C('cshift', t*620.); C('cshade', .72*smooth(.12, .4, sky.el))
+        s.M.hazecol.default_value = (*sky.haze, 1); s.M.hazestr.default_value = 1; s.M.dens.default_value = 1/lerp(14000, 9500, ng)
         # 굴착 → 되메우기
         fill = .84*smooth(4.6, 5.9, t) + .16*smooth(7.4, 9.6, t); rough = .9*np.sin(s.gv[:,0]*.09+1)*np.sin(s.gv[:,1]*.11)*(1-smooth(1.8, 3, t))*s.gd; jag = float(np.clip(1.25*smooth(-2.2, 2.6, t) - .12, 0, 1)); z = (rough - 24*s.gd*jag)*(1-fill) + s.gspoil*smooth(-1, 2.4, t)*(1-fill); bot = -24*(1-fill)
         co = s.gv.copy(); co[:,2] = z - (3. if t > 19.6 else 0)*0; s.gme.vertices.foreach_set('co', co.ravel()); s.gme.update()
         pz = -24*float(np.clip(1.25*smooth(-2.2, 2.6, t)-.12, 0, 1))*(1-fill)
         for i, (o, p) in enumerate(s.piles): k = smooth(0, .22, t - T_PILE - i/194*1.35); V(o, k > 0 and t < T_UP-.15); o.location = (*p, pz + 1.6*k - 5*(1-k))
         k = smooth(T_RAFT-.2, T_RAFT+.2, t); V(s.cage, k > 0 and t < T_UP+.4); s.cage.location = (0, 0, pz+.2); s.cage.scale = (1, 1, max(k, .01)); k = smooth(T_RAFT+.35, T_UP-.1, t); V(s.raft, k > .01 and t < 11); s.raft.location = (0, 0, float(-24*(1-fill))); s.raft.scale = (1, 1, max(k, .01))
+        zf = pz + (3.75*smooth(T_RAFT+.35, T_UP-.1, t) if t > T_RAFT else .05)
+        for i, o in enumerate(s.men): V(o, i == int(t*8) % 6 and t < T_UP+.5); o.location = (0, 0, zf); o.rotation_euler = (0, 0, int(t*8)//6*1.7)
         # 골조는 기초판(-13.3m)에서 출발해 지상 0층으로: 앞의 몇 층은 지하
         
         for i in range(NF):
-            on = i < F; gl = i < G; V(s.st[i], on and i >= G-1); V(s.co[i], i < min(NF, F+4) and F > 0 and i >= G-1); V(s.gl[i], gl)
+            on = i < F; gl = i < G; V(s.st[i], on and i >= G-1); V(s.co[i], i < min(NF, F+4) and F > 0 and i >= G-1); V(s.gl[i], gl); V(s.junk[i], i < F-1 and i >= G)
         top = int(min(NF-1, max(0, F-1)))
         k = F - int(F)                                        # 지금 올라가는 층은 아래에서 자란다
         for i in range(NF):
@@ -458,11 +656,11 @@ class Film:
             for o in (b, a): o.scale = (1.5,)*3
             b.location = (x, y, zz); b.rotation_euler = (0, 0, sw); a.location = (x+3*math.cos(sw), y+3*math.sin(sw), zz+4.2); a.rotation_euler = (0, .45*math.sin(t*6.5+i), sw)
         for i, (o, p0, dr) in enumerate(s.trk):
-            V(o, t < 19.6); q = (p0 + dr*t*.05) % 1
+            V(o, t < 19.6); q = (p0 + dr*t*.05) % 1; pit = 0.
             if i < 9 and act:                                     # 경사로를 오르내린다
-                q = (p0 + t*.24) % 1; r = lerp(45, 210, q if i % 2 else 1-q); an = 1.1 + (.028 if i % 2 else -.028); zz = -24*clamp((150-r)/75)*float(np.clip(1.25*smooth(-2.2, 2.6, t)-.1, 0, 1)); hd = an if i % 2 else an+math.pi
+                q = (i//2/(4+(i+1)%2) + t*.24) % 1; r = lerp(50, 210, q if i % 2 else 1-q); an = 1.1 + (6.5 if i % 2 else -6.5)/r; zz = -24*clamp((150-r)/75)*float(np.clip(1.25*smooth(-2.2, 2.6, t)-.1, 0, 1)); hd = an if i % 2 else an+math.pi; pit = (math.atan(.32*jag) if 75 < r < 150 else 0)*(-1 if i % 2 else 1)
             else: r = 236 + 12*(i % 3) + (0 if dr > 0 else 44); an = q*TAU; zz = 0; hd = an + dr*math.pi/2
-            o.location = (r*math.cos(an), r*math.sin(an), zz+.2); o.rotation_euler = (0, 0, hd); o.scale = (1.4,)*3
+            o.location = (r*math.cos(an), r*math.sin(an), zz+.2); o.rotation_euler = (0, pit, hd); o.scale = (1.4,)*3
         for i, o in enumerate(s.rig):
             V(o, T_PILE-.6 < t < T_RAFT+.1); q = s.piles[min(193, int(clamp((t-T_PILE)/1.35)*193*.9 + i*3) if i < 4 else (i*37) % 194)][1]; o.location = (q[0]-7+i*2.2, q[1]+4*(i % 3), pz); o.scale = (1.25,)*3; o.rotation_euler = (0, 0, i*.9+.3*math.sin(t*2+i))
         V(s.clutter, t < 19.6); V(s.park, t >= 19.6)               # 카메라가 꼭대기를 볼 때 교체
@@ -503,7 +701,7 @@ Mesh.build_into = _into
 def setup(w=1080, h=1920, spp=16, pct=100):
     sc = bpy.context.scene; r = sc.render; r.engine = 'CYCLES'; r.resolution_x, r.resolution_y, r.resolution_percentage = w, h, pct; r.use_persistent_data = True; r.image_settings.file_format = 'PNG'; r.image_settings.compression = 15
     c = sc.cycles; c.device = 'CPU'; c.samples = spp; c.use_adaptive_sampling = True; c.adaptive_threshold = .04; c.adaptive_min_samples = 6; c.use_denoising = True; c.denoising_prefilter = 'FAST'; c.denoising_quality = 'BALANCED'; c.denoising_input_passes = 'RGB_ALBEDO_NORMAL'
-    c.max_bounces = 3; c.diffuse_bounces = 2; c.glossy_bounces = 2; c.transmission_bounces = 0; c.transparent_max_bounces = 2; c.caustics_reflective = c.caustics_refractive = False; c.sample_clamp_indirect = 3; c.sample_clamp_direct = 12
+    c.max_bounces = 3; c.diffuse_bounces = 2; c.glossy_bounces = 2; c.transmission_bounces = 0; c.transparent_max_bounces = 4; c.caustics_reflective = c.caustics_refractive = False; c.sample_clamp_indirect = 3; c.sample_clamp_direct = 12
     sc.view_settings.view_transform = 'AgX'
     try: sc.view_settings.look = 'AgX - High Contrast'
     except TypeError: pass

@@ -10,5 +10,5 @@ for f in fr:
     fn = os.path.join(a.out, f'{f:05d}.png')
     if os.path.exists(fn) and not a.still: continue
     if time.time() - t0 > a.limit: break
-    t = f / S.FPS; film.set(t); sc = bpy.context.scene; el = film.sky.el; sc.view_settings.exposure = S.lerp(1.5, .25, S.smooth(-.12, .25, el)); sc.cycles.seed = f
+    t = f / S.FPS; film.set(t); sc = bpy.context.scene; el = film.sky.el; sc.view_settings.exposure = S.lerp(1.5, .12, S.smooth(-.12, .25, el)); sc.cycles.seed = f
     sc.render.filepath = fn[:-4] + '.part.png'; t1 = time.time(); bpy.ops.render.render(write_still=True); os.replace(sc.render.filepath, fn); print(f'{f}/{S.FRAMES} {time.time()-t1:.1f}s', flush=True)
