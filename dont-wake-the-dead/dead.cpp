@@ -1,6 +1,7 @@
 // DON'T WAKE THE DEAD: beat-planned physics, 2.5D capsule zombies, HDR renderer (1080x1920 @ 60 fps, seamless 16-bar loop at 118 BPM)
 //   ./dead events out.txt            bounce / break times for the soundtrack
 //   ./dead render SPRITES a b [step] raw rgb24 frames on stdout
+//   env NOTES=notes.txt replaces the trees with a pipe organ played by the melody
 #include <cstdio>
 #include <cstdlib>
 #include <cstdint>
@@ -106,7 +107,7 @@ vector<Cap> giant(double t,F wy,int part){ vector<Cap> o; F c=ss(tGrab-.16*BEAT,
 F ground(int row,F x){ F b=row==0?1452:row==1?1606:1742; return b+18*sinf(x*.006f+row*2)+9*sinf(x*.017f+row)+5*(vn(x*.05f,row,5)-.5f); }
 struct Z{F x;int row;F h;}; vector<Z> zs(){vector<Z> v; F xs[11]={540,282,798,454,626,110,970,196,884,368,712};int rw[11]={1,0,0,0,0,0,0,1,1,1,1}; for(int i=0;i<11;i++)v.push_back({xs[i],rw[i],(rw[i]?345.f:275.f)*(.93f+.14f*h01(i,77))}); return v;}
 int main(int n,char**a){ string m=a[1]; plan(); if(m=="events"){FILE*o=fopen(a[2],"w");fprintf(o,"%f %f\n",TT,BEAT);for(auto&h:hit)fprintf(o,"%f %d %d %f %f\n",h.t,h.brk?1:0,h.ring,h.p.x,len(h.v));fclose(o);return 0;}
-  string D=a[2]; int fa=atoi(a[3]),fb=min(TF,atoi(a[4])),st=n>5?atoi(a[5]):1; Spr sT=load(D+"/title.a"),sE=load(D+"/escaped.a"),sN=load(D+"/nope.a"),sA=load(D+"/awake.a"),sR=load(D+"/rip.a"),dg[11];for(int i=0;i<11;i++)dg[i]=load(D+"/d"+to_string(i)+".a"); auto zz=zs();
+  string D=a[2]; int fa=atoi(a[3]),fb=min(TF,atoi(a[4])),st=n>5?atoi(a[5]):1; Spr sT=load(D+"/title.a"),sE=load(D+"/escaped.a"),sN=load(D+"/nope.a"),sA=load(D+"/awake.a"),sR=load(D+"/rip.a"),dg[11];for(int i=0;i<11;i++)dg[i]=load(D+"/d"+to_string(i)+".a"); auto zz=zs(); struct Nt{F t,d;int p;}; vector<Nt> nts; if(const char*e=getenv("NOTES")){FILE*q=fopen(e,"r");if(!q){fprintf(stderr,"missing %s\n",e);return 1;}Nt x;while(fscanf(q,"%f %f %d",&x.t,&x.d,&x.p)==3)nts.push_back(x);fclose(q);} const bool ORG=!nts.empty();
   // static layers: moon albedo + tree coverage
   Img moon(W,H); vector<F> tree((size_t)W*H,0); const F MR=462; struct Cr{F x,y,r;};vector<Cr> cr;for(int i=0;i<90;i++){F r=.02f+.13f*powf(h01(i,1,8),4),q=sqrtf(h01(i,2,8))*.97f,t=2*PI*h01(i,3,8);cr.push_back({q*cosf(t),q*sinf(t),r});}
   #pragma omp parallel for schedule(dynamic,16)
@@ -127,6 +128,14 @@ int main(int n,char**a){ string m=a[1]; plan(); if(m=="events"){FILE*o=fopen(a[2
     #pragma omp parallel for schedule(dynamic,16)
     for(int y=0;y<1560;y++)for(int x=0;x<W;x++){ V p={(x+.5f-540-sh.x*.4f)/(1+(zm-1)*.5f)+540,(y+.5f-1000-sh.y*.4f)/(1+(zm-1)*.5f)+1000};int i=p.x,j=p.y;if(i<0||j<0||i>=W||j>=H)continue;C&q=im.at(x,y);C mo=moon.at(i,j);F r=hypotf(p.x-MC.x,p.y-MC.y);
       if(r<MR+1){F cv=cl(MR-r+.5f,0.f,1.f);F bl=1/(1+powf(hypotf(p.x-bs.x,p.y-bs.y)/120,2));F in=.62f+.38f*ss(250,MR,r);q=q*(1-.92f*cv)+mo*mt*(mb*in*(1+1.4f*fl))+mo*C{1.f,.36f,.06f}*(bl*.55f);} else {uint32_t h=hs(i*7919u^j*104729u);if(h%2600==0)q=q+C{.8f,.85f,1.f}*(.5f+.5f*sinf(t*2*PI/TT*(8+h%9)+h%7))*.7f;} }
+    // pipe organ: one pipe per pitch class, speaking pipes glow and breathe ghost fire
+    if(ORG){ F lit[12]={0}; for(auto&q:nts){F z=t-q.t;if(z<0)z+=TT;F a=z<q.d?.65f+.6f*expf(-9*z):.65f*expf(-7*(z-q.d));if(z<3)lit[q.p%12]=max(lit[q.p%12],a);}
+      auto px=[&](int i){int k=i/2;return i&1?1080-(18.f+47*k):18.f+47*k;}; auto py=[&](int i){int k=i/2;return 455.f+(k*k*13.f+62*k);}; static const int ORD[12]={2,9,5,4,1,7,10,0,11,6,8,3}; int slot[12];for(int i=0;i<12;i++)slot[ORD[i]]=i; V so=sh*.7f;
+      #pragma omp parallel for schedule(dynamic,16)
+      for(int y=380;y<1560;y++)for(int x=0;x<W;x++)for(int c=11;c>=0;c--){int i=slot[c];(void)i;int s=c;F X=x+.5f-so.x-px(s),Y=y+.5f-so.y,top=py(s),w=20.5f;F L=lit[ORD[s]];F yt=top+6*sqrtf(max(0.f,1-sq(X/w)))-6;if(fabsf(X)>w||Y<yt)continue;F u=X/w,nz=sqrtf(max(0.f,1-u*u));F mo=py(s)+(1480-py(s))*.70f;
+        F sp=.16f+.55f*powf(max(0.f,1-fabsf(u+.38f)*2.2f),2)+.22f*powf(max(0.f,1-fabsf(u-.62f)*3.2f),2);F gr=.75f+.5f*fbm(X*.05f+s*7,Y*.012f,41,3);C al=mix(C{.62f,.55f,.42f},C{.75f,.52f,.20f},(s/2)%2?.8f:.2f);C o=al*mt*(sp*gr*.42f)+C{1.f,.42f,.10f}*(.10f*sp/(1+powf(hypotf(x-bs.x,y-bs.y)/260,2)));
+        C gl=mix(C{.05f,1.f,.75f},C{.55f,.15f,1.f},(ORD[s]%5)/4.f);gl=mix(gl,C{1.f,.25f,.05f},red*.75f);o=o+gl*(L*(.10f+.35f*expf(-(Y-top)/90)+.55f*expf(-sq((Y-mo)/46))));if(fabsf(Y-mo)<11&&fabsf(u)<.62f)o=mix(C{.004f,.004f,.006f},gl*2.6f,min(1.f,L));if((Y-top>26&&Y-top<32)||(Y-mo>70&&Y-mo<76))o=o*1.7f;if(Y<yt+3)o=o*1.8f;o=o*ss(0,.35f,nz+.12f);im.at(x,y)=o;}
+      for(auto&q:nts){F z=t-q.t;if(z<0)z+=TT;if(z>1.1f)continue;int s=slot[q.p%12];C gl=mix(C{.05f,1.f,.75f},C{.55f,.15f,1.f},(q.p%12%5)/4.f);gl=mix(gl,C{1.f,.25f,.05f},red*.75f);uint32_t id=lroundf(q.t*1000);for(int m=0;m<16;m++){F z2=z-m*.012f-.03f*h01(id,m);if(z2<0)continue;F lf=.45f+.55f*h01(id,m,2);if(z2>lf)continue;F k=1-z2/lf;F X=px(s)+(h01(id,m,3)-.5f)*20+14*sinf(z2*9+m)*z2*2,Y=py(s)-z2*(150+230*h01(id,m,4));F R=(15*k+2)*(.6f+.6f*h01(id,m,5));V A=V{X,Y}+so;int x0=max(0.f,A.x-R*2),x1=min(W-1.f,A.x+R*2),y0=max(0.f,A.y-R*3),y1=min(H-1.f,A.y+R*2);for(int y=y0;y<=y1;y++)for(int x=x0;x<=x1;x++){F dx=(x+.5f-A.x)/R,dy=(y+.5f-A.y)/(R*1.45f),v=expf(-(dx*dx+dy*dy)*1.6f)*k*.30f;C&o=im.at(x,y);o=o+gl*v;}}} } else
     // trees, distant hill
     #pragma omp parallel for
     for(int y=0;y<H;y++)for(int x=0;x<W;x++){int i=x-lroundf(sh.x*.7f),j=y-lroundf(sh.y*.7f);if(i<0||j<0||i>=W||j>=H)continue;F k=tree[(size_t)j*W+i];if(k>0)im.at(x,y)=im.at(x,y)*(1-k)+mix(C{.004f,.004f,.010f},mt*.05f,.3f)*k;}
@@ -164,7 +173,7 @@ int main(int n,char**a){ string m=a[1]; plan(); if(m=="events"){FILE*o=fopen(a[2
       #pragma omp parallel for
       for(int y=1380;y<H;y++)for(int x=0;x<W;x++){F X=x+.5f-so.x,gy=ground(row,X)+so.y;F gr=16*powf(vn(X*.35f,row*7,71),3)*(1+.3f*sinf(t*2*PI/TT*16+X*.02f));F d=y+.5f-gy+gr;F cov=cl(d+.5f,0.f,1.f);if(cov<=0)continue;F nn=fbm(X*.03f,(y-gy)*.09f,81+row,4);F dp=y-gy;C c=C{.016f,.019f,.022f}*(.4f+1.3f*nn)*(row==2?.45f:1)+E.rim*(.045f*expf(-max(0.f,d)/7)*(.4f+nn))+E.grd*(.030f*expf(-max(0.f,dp)/60)*nn)+E.key*(.035f*nn/(1+powf(hypotf(x-bs.x,y-bs.y)/330,2)))+C{1,1,1}*(fl*.03f*nn);C&q=im.at(x,y);q=q*(1-cov)+c*cov;}
       // mounds and flying dirt
-      auto dirt=[&](F gx,double t0,F A,int sd,int M){F z=t-t0;if(z<0||z>1.3f)return;for(int i=0;i<M;i++){F vx=(h01(sd,i,1)-.5f)*620*A,vy=-(260+760*h01(sd,i,2))*A;V p={gx+(h01(sd,i,3)-.5f)*90*A+vx*z,ground(row,gx)+vy*z+.5f*1900*z*z};if(p.y>ground(row,p.x)+30)continue;F r=(2+6*powf(h01(sd,i,4),2))*A;cap(p,p+V{vx,vy+1900*z}*.008f,r,r*.7f,C{.030f,.022f,.018f}+E.rim*.03f,true);}};
+      auto dirt=[&](F gx,double t0,F A,int sd,int M){F z=t-t0;if(z<0||z>1.3f)return;for(int i=0;i<M;i++){F vx=(h01(sd,i,1)-.5f)*620*A,vy=-(260+760*h01(sd,i,2))*A;V p={gx+(h01(sd,i,3)-.5f)*90*A+vx*z,ground(row,gx)+vy*z+.5f*1900*z*z};if(p.y>ground(row,p.x)+30)continue;F r=(2+6*powf(h01(sd,i,4),2))*A*(sd==52?max(0.f,1-z/.74f):1);if(r<.3f)continue;cap(p,p+V{vx,vy+1900*z}*.008f,r,r*.7f,C{.030f,.022f,.018f}+E.rim*.03f,true);}};
       for(int i=0;i<11;i++)if(zz[i].row==row)dirt(zz[i].x,brkT(i),row?1:.8f,i+1,60); if(row==1){dirt(540,tErupt,1.9f,50,150);dirt(540,tGone-.1,1.6f,51,110);dirt(660,tSpit,1.3f,52,70);}
       if(row<2){ Img fg(W/8,60); // low fog
         for(int y=0;y<fg.h;y++)for(int x=0;x<fg.w;x++){F X=x*8,Y=y*8;auto c=[&](F s){return fbm(X*.0045f+s*(row?2.f:-2.f),Y*.012f,91+row,4);};F v=lerp(c(tw),c(tw-1),tw);fg.at(x,y).r=ss(.34f,.70f,v)*expf(-powf((Y-250)/120,2))*(row?.42f:.50f);}
