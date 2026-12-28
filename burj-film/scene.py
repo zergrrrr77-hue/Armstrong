@@ -355,7 +355,7 @@ class Film:
         cm = bpy.data.materials.new('cloudshadow'); cm.use_nodes = True; n = NT(s.M, cm.node_tree); n.N.remove(n.N['Principled BSDF']); tb = n.N.new('ShaderNodeBsdfTransparent'); p = n.pos(); T = n.val('cshift')
         k = n.m('SUBTRACT', 1, n.m('MULTIPLY', n.rmp(n.noise(n.vec(n.m('ADD', p[0], T), n.m('ADD', p[1], n.m('MULTIPLY', T, .4))), .00085, 4.), .50, .60), n.val('cshade'))); n.L.new(n.vec(k, k, k), tb.inputs[0]); n.L.new(tb.outputs[0], n.N['Material Output'].inputs['Surface'])
         q = Mesh(); q.face([(-30000,-30000,0), (30000,-30000,0), (30000,30000,0), (-30000,30000,0)]); o = obj('clouds', q.build('clouds', [cm]), (0, 0, 1500)); o.visible_camera = o.visible_diffuse = o.visible_glossy = False
-        s.tower(); s.site(); s.cranes(); s.city(); s.fire()
+        s.exk = (1.5, 3., 0., 4.2); s.trs = 1.4; s.rgs = 1.25; s.hero = None; s.tower(); s.site(); s.cranes(); s.city(); s.fire()
         s.flood = []
         for i in range(3):
             l = bpy.data.lights.new('Flood', 'POINT'); l.color = (1.,.80,.55); l.shadow_soft_size = 6; s.flood.append(obj('Flood', l))
@@ -665,22 +665,24 @@ class Film:
         act = t < T_UP + 1.6
         for i, (b, a, p0, r, h) in enumerate(s.exc):
             V(b, t < T_PILE-.5 + .16*i); V(a, t < T_PILE-.5 + .16*i); an = p0 + .16*math.sin(t*.9+i); r2 = r + 6*math.sin(t*.7+i); x, y = r2*math.cos(an), r2*math.sin(an); zz = -24*jag; sw = h + 1.5*math.sin(t*4+i*2)
-            for o in (b, a): o.scale = (1.5,)*3
-            b.location = (x, y, zz); b.rotation_euler = (0, 0, sw); a.location = (x+3*math.cos(sw), y+3*math.sin(sw), zz+4.2); a.rotation_euler = (0, .45*math.sin(t*6.5+i), sw)
+            k, ax, ay, az = s.exk
+            for o in (b, a): o.scale = (k,)*3
+            b.location = (x, y, zz); b.rotation_euler = (0, 0, sw); a.location = (x+ax*math.cos(sw), y+ax*math.sin(sw), zz+az); a.rotation_euler = (0, (.45 if s.hero is None else .16)*math.sin(t*6.5+i), sw)
         for i, (o, p0, dr) in enumerate(s.trk):
             V(o, t < 19.6); q = (p0 + dr*t*.05) % 1; pit = 0.
             if i < 9 and act:                                     # 경사로를 오르내린다
                 q = (i//2/(4+(i+1)%2) + t*.24) % 1; r = lerp(50, 210, q if i % 2 else 1-q); an = 1.1 + (6.5 if i % 2 else -6.5)/r; zz = -24*clamp((150-r)/75)*float(np.clip(1.25*smooth(-2.2, 2.6, t)-.1, 0, 1))*(1-fill); hd = an if i % 2 else an+math.pi; pit = (math.atan(.32*jag*(1-fill)) if 75 < r < 150 else 0)*(-1 if i % 2 else 1)
             else: r = 236 + 12*(i % 3) + (0 if dr > 0 else 44); an = q*TAU; zz = 0; hd = an + dr*math.pi/2
-            o.location = (r*math.cos(an), r*math.sin(an), zz+.2); o.rotation_euler = (0, pit, hd); o.scale = (1.4,)*3
+            o.location = (r*math.cos(an), r*math.sin(an), zz+.2); o.rotation_euler = (0, pit, hd); o.scale = (s.trs,)*3
         for i, o in enumerate(s.rig):
-            V(o, T_PILE-.6 < t < T_RAFT+.1); q = s.piles[min(193, int(clamp((t-T_PILE)/1.35)*193*.9 + i*3) if i < 4 else (i*37) % 194)][1]; o.location = (q[0]-7+i*2.2, q[1]+4*(i % 3), pz); o.scale = (1.25,)*3; o.rotation_euler = (0, 0, i*.9+.3*math.sin(t*2+i))
+            V(o, T_PILE-.6 < t < T_RAFT+.1); q = s.piles[min(193, int(clamp((t-T_PILE)/1.35)*193*.9 + i*3) if i < 4 else (i*37) % 194)][1]; o.location = (q[0]-7+i*2.2, q[1]+4*(i % 3), pz); o.scale = (s.rgs,)*3; o.rotation_euler = (0, 0, i*.9+.3*math.sin(t*2+i))
         V(s.clutter, t < 19.6); V(s.park, t >= 19.6)               # 카메라가 꼭대기를 볼 때 교체
         for o, a, d in s.grow: k = smooth(a-d/2, a+d/2, t); V(o, k > .01); o.scale = (1, 1, max(k, .01))
         # 밤 조명
         for i, o in enumerate(s.flood):
             o.data.energy = ng*(1.1e5 if t < T_UP+1 else 3.5e4)*(t < 23.5); a = CR[i]; o.location = (62*math.cos(a), 62*math.sin(a), 34) if t < T_UP+1 else (44*math.cos(a), 44*math.sin(a), F*FH+30)
         for o in s.up: o.data.energy = 1.6e6*show
+        if s.hero: s.hero(t)
         s.fireworks(t); s.camera(t)
     def fireworks(s, t):
         live = []

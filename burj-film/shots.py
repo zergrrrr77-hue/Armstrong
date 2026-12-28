@@ -156,7 +156,7 @@ class Deck(Set):
     def build(s):
         h, F = s.h, s.F; s.B = Matrix.Translation((0,0,F*S.FH+.45))@Matrix.Rotation(math.pi/2,4,'Z'); lo, hi = 5.8, 20.; 
         for _ in range(50): s.t_ = (lo+hi)/2; lo, hi = (s.t_, hi) if S.floors(s.t_) < F+.02 else (lo, s.t_)
-        rs, P = winglocal(F); s.R = R = min(rs); pol = Polygon(P); r = random.Random(F); G = Mesh(); G.prism([(x,y) for x, y in P], -.30, -.02, IX['conc']); wp = Polygon([(y,-x) for x, y in S.outline((R,)*3)]); g = Mesh()
+        rs, P = winglocal(F); s.R = R = min(rs); pol = Polygon(P); r = random.Random(F); G = Mesh(); SC = Mesh(); SC.prism([(x,y) for x, y in P], -.30, -.02, IX['conc']); wp = Polygon([(y,-x) for x, y in S.outline((R,)*3)]); g = Mesh()
         s.ply = Mesh(); s.ply.cap([(x,y) for x, y in pol.buffer(-.1).exterior.coords[:-1]], .0, IX['ply']); inn = wp.buffer(-.45); mat = lambda x, y: inn.contains(Point(x, y)) and x > 9
         X0 = R-31
         for x in np.arange(X0, R, .2):                           # 슬래브 배근(양방향)
@@ -193,7 +193,7 @@ class Deck(Set):
             L = math.dist(a, b); n = max(1, round(L/1.5)); ux, uy = (b[0]-a[0])/L, (b[1]-a[1])/L; an = math.atan2(uy, ux)
             if (a[0]+b[0])/2 < 9: continue
             for k in range(n):
-                w = L/n; c = Mesh(); top = 1.55; c.box(.02,-.02,-4.6,w-.02,.02,top,IX['yel']); [c.box(.02,-.05,z,w-.02,.05,z+.06,IX['gry']) for z in (-4.6,-3.4,-2.2,-1.,.2,top-.06)]; c.box(-.04,-.07,-4.8,.04,.07,top+.25,IX['gry']); [c.box(.12+.17*i,-.025,z+.12,.20+.17*i,.025,z+1.02,IX['blk']) for z in (.25,) for i in range(int((w-.2)/.17))]; g.add(c, a[0]+ux*w*k, a[1]+uy*w*k, 0, an)
+                w = L/n; c = Mesh(); top = 1.55; c.box(.02,-.02,-4.6,w-.02,.02,top,IX['yel']); [c.box(.02,-.05,z,w-.02,.05,z+.06,IX['gry']) for z in (-4.6,-3.4,-2.2,-1.,.2,top-.06)]; c.box(-.04,-.07,-4.8,.04,.07,top+.25,IX['gry']); [c.box(.12+.17*i,-.025,z+.12,.20+.17*i,.025,z+1.02,IX['blk']) for z in (.25,) for i in range(int((w-.2)/.17))]; SC.add(c, a[0]+ux*w*k, a[1]+uy*w*k, 0, an)
         # 흩어진 자재
         G, g = g, wing
         for i in range(9):
@@ -208,7 +208,7 @@ class Deck(Set):
         for e in range(30): G.tube([(-7+.5*e,-6,7.2),(-7+.5*e,-6,8.6)],.012,6,IX['rebar']) if e < 28 and abs(-7+.5*e) < 4.2 else None
         for i in range(5): a = i*1.25; c = Mesh(); c.box(-1.1,-.5,0,1.1,.5,.9+.2*(i%3),IX[('blu','form','wht','red','ply')[i]]); G.add(c,5.2*math.cos(a),5.2*math.sin(a),7.2,a)
         rail(G, [(8.4*math.cos(TAU*i/6),8.4*math.sin(TAU*i/6),7.2) for i in range(7)]); s.boom = Boom(h,(11.,10.,9.,8.)); s.sub.append(s.boom)
-        s.mesh(G, 'deckC', .006); wm = wing.fine('deckW', mats(h), .006, 1); s.wing = [s.o(obj('deckW', wm)) for _ in range(3)]; [w.__setitem__('free', 1) for w in s.wing]; s.o(obj('ply', s.ply.fine('ply', mats(h), 0))); s.crew(16, 4+F); s.extra()
+        s.mesh(G, 'deckC', .006); s.mesh(SC, 'deckP', .006); wm = wing.fine('deckW', mats(h), .006, 1); s.wing = [s.o(obj('deckW', wm)) for _ in range(3)]; [w.__setitem__('free', 1) for w in s.wing]; s.o(obj('ply', s.ply.fine('ply', mats(h), 0))); s.crew(16, 4+F); s.extra()
     def extra(s):
         c = Mesh(); c2 = c                                       # 크레인이 내려놓는 기둥 철근망
         for a, b in [(e,f_) for e in np.linspace(-.36,.36,4) for f_ in (-.36,.36)]+[(f_,e) for e in (-.12,.12) for f_ in (-.36,.36)]: c.tube([(a,b,0),(a,b,4.4)], .016, 7, IX['rebar'])
@@ -216,7 +216,7 @@ class Deck(Set):
         [c.tube([(a*.36,b*.36,4.2),(0,0,6.2)], .010, 6, IX['cable']) for a in (-1,1) for b in (-1,1)]; hook(c, 6.2); c.tube([(-.10,0,7.5),(-.10,0,90)], .014, 6, IX['cable']); c.tube([(.10,0,7.5),(.10,0,90)], .014, 6, IX['cable']); s.lift = s.o(obj('lift', c.fine('lift', mats(s.h), 0))); s.lift['free'] = 1
     def people(s, u, lx=None, ly=None):
         H, R = s.men, s.R; i = 0; top = 3.67
-        for (x, y, a) in ((R-15.8,4.9,2.5),(R-17.8,-6.6,2.9),(R-18.,4.4,-2.6),(R-24,7.2,3.),(R-12.4,7.2,-2.9)):      # 결속공
+        for (x, y, a) in ((R-15.8,4.9,2.5),(R-17.8,-6.6,2.9),(R-18.,4.4,-2.6),(R-24,7.2,3.),(R-14.2,3.6,-2.9)):      # 결속공
             q = u*5+i*1.7; k = .5+.5*math.sin(q); H[i].pose(x-.12*math.floor(u*1.1+i*.3), y, .10, a, hip=.40+.02*k, lean=.86, hl=(.60,.09+.03*math.sin(q*2),.13+.05*k), hr=(.60,-.05-.03*math.cos(q*2),.15+.08*(1-k)), fl=(.22,.21), fr=(-.12,-.22), look=.28); i += 1
         for j, (x0, y, d) in enumerate(((R-26,5.6,1),(R-28.6,5.6,1))):                                              # 둘이 철근을 어깨에 메고 걷는다
             walk(H[i], x0+u*.95, y, .10, 0., u*1.55+j*.1, hr=(.12,-.26,1.46), twist=0.); i += 1
@@ -240,28 +240,36 @@ def hook(c, z):
     """후크 블록: 검정·노랑 줄무늬"""
     c.box(-.30,-.17,z+.45,.30,.17,z+1.25,IX['yel']); [c.ext([(-.30+.2*k,z+.45),(-.20+.2*k,z+.45),(-.0+.2*k,z+1.25),(-.10+.2*k,z+1.25)] if k < 2 else [(.1,z+.45),(.2,z+.45),(.3,z+.85),(.3,z+1.05)], sg*.172, sg*.176, IX['blk']) for k in range(3) for sg in (1,-1)]; [c.disc((x,0,z+1.25),(0,1,0),.21,.10,22,IX['blk']) for x in (-.1,.1)]; c.disc((0,0,z+.40),(0,0,1),.09,.16,14,IX['galv']); c.tube([(0,0,z+.34),(.0,0,z+.22),(.12,0,z+.10),(.10,0,z-.05),(-.03,0,z-.10),(-.13,0,z-.02)], [.05,.05,.055,.055,.045,.02], 12, IX['galv'])
 
+def cranejib(h, L):
+    g = Mesh()
+    g.truss((4,0,0),(L-6,0,0),1.9,1.9,.075,IX['yel']); g.truss((L-6,0,0),(L,0,0),1.3,1.5,.065,IX['red']); g.truss((0,0,0),(4,0,0),1.5,1.4,.075,IX['yel']); [g.disc((L-.1+e,y,-.5),(0,1,0),.42,.07,26,IX['blk']) for e in (0,) for y in (-.18,.0,.18)]; g.box(L-.7,-.7,-.75,L+.25,-.55,.75,IX['red']); g.box(L-.7,.55,-.75,L+.25,.7,.75,IX['red']); g.disc((L-.1,0,-.5),(0,1,0),.07,1.5,12,IX['galv']); g.disc((L-.1,0,.95),(0,0,1),.10,.22,14,IX['hot'])
+    for y in (-.15,.15): g.tube([(6,y,1.15),(L-.2,y,.35)], .014, 6, IX['cable']); g.tube([(-2,y*3,10.5),(L-6,y*3,1.05)], .022, 6, IX['cable'])
+    [g.box(x,-.32,-.86,x+.93,.32,-.83,IX['galv']) for x in np.arange(3,L-6,.95)]; [g.rod((3,y,.12),(L-6,y,.12),.018,6,IX['yel']) for y in (-.34,.34)]; [g.box(x,-.16,-1.18,x+.5,.16,-1.0,IX['flood']) for x in (14,30,43)]
+    return g.fine('jibH', mats(h), 0)
+def cranebody(h, mast=52.):
+    b = Mesh()
+    if mast: b.truss((0,0,-mast),(0,0,-1.),2.4,2.2,.10,IX['red'])
+    b.disc((0,0,-.5),(0,0,1),1.5,.9,32,IX['blk']); b.box(-9,-1.7,0,3.4,1.7,.5,IX['yel']); [b.box(-10.4+k*.8,-1.9,-1.5,-9.7+k*.8,1.9,2.2,IX['gry']) for k in range(5)]; b.box(-5.8,-1.3,.5,-2.8,1.3,2.5,IX['wht']); b.disc((-1.2,0,1.5),(0,1,0),.72,2.,28,IX['cable']); b.box(1.2,1.7,-.4,3.6,3.4,2.3,IX['wht']); b.box(1.5,1.66,.55,3.66,3.44,2.0,IX['dark']); rail(b,[(-9,-1.9,.5),(3.2,-1.9,.5)]); rail(b,[(-9,1.9,.5),(1.,1.9,.5)])
+    for y in (-1.3,1.3): b.beam((1.6,y,.5),(-2.4,y*.4,11),.13,IX['yel']); b.beam((-7.6,y,.5),(-2.4,y*.4,11),.10,IX['yel'])
+    return b.fine('bodH', mats(h), .012, 1)
+
 # ───── 5. 크레인 양중: 지브 끝에서 내려다본다 ─────
 class Lift(Deck):
     F, tod = 60, .40
     def extra(s):
-        g = Mesh(); L = 50.; s.L = L; g.truss((4,0,0),(L-6,0,0),1.9,1.9,.075,IX['yel']); g.truss((L-6,0,0),(L,0,0),1.3,1.5,.065,IX['red']); g.truss((0,0,0),(4,0,0),1.5,1.4,.075,IX['yel']); [g.disc((L-.1+e,y,-.5+.0*e),(0,1,0),.42,.07,26,IX['blk']) for e in (0,) for y in (-.18,.0,.18)]; g.box(L-.7,-.7,-.75,L+.25,-.55,.75,IX['red']); g.box(L-.7,.55,-.75,L+.25,.7,.75,IX['red']); g.disc((L-.1,0,-.5),(0,1,0),.07,1.5,12,IX['galv']); g.disc((L-.1,0,.95),(0,0,1),.10,.22,14,IX['hot'])
-        for y in (-.15,.15): g.tube([(6,y,1.15),(L-.2,y,.35)], .014, 6, IX['cable']); g.tube([(-2,y*3,10.5),(L-6,y*3,1.05)], .022, 6, IX['cable'])
-        [g.box(x,-.32,-.86,x+.93,.32,-.83,IX['galv']) for x in np.arange(3,L-6,.95)]; [g.rod((3,y,.12),(L-6,y,.12),.018,6,IX['yel']) for y in (-.34,.34)]; [g.box(x,-.16,-1.18,x+.5,.16,-1.0,IX['flood']) for x in (14,30,43)]; s.jib = s.o(obj('jibH', g.fine('jibH', mats(s.h), 0))); s.jib['free'] = 1
-        b = Mesh(); b.truss((0,0,-52),(0,0,-1.),2.4,2.2,.10,IX['red']); b.disc((0,0,-.5),(0,0,1),1.5,.9,32,IX['blk']); b.box(-9,-1.7,0,3.4,1.7,.5,IX['yel']); [b.box(-10.4+k*.8,-1.9,-1.5,-9.7+k*.8,1.9,2.2,IX['gry']) for k in range(5)]; b.box(-5.8,-1.3,.5,-2.8,1.3,2.5,IX['wht']); b.disc((-1.2,0,1.5),(0,1,0),.72,2.,28,IX['cable']); b.box(1.2,1.7,-.4,3.6,3.4,2.3,IX['wht']); b.box(1.5,1.66,.55,3.66,3.44,2.0,IX['dark']); rail(b,[(-9,-1.9,.5),(3.2,-1.9,.5)]); rail(b,[(-9,1.9,.5),(1.,1.9,.5)])
-        for y in (-1.3,1.3): b.beam((1.6,y,.5),(-2.4,y*.4,11),.13,IX['yel']); b.beam((-7.6,y,.5),(-2.4,y*.4,11),.10,IX['yel'])
-        s.bod = s.o(obj('bodH', b.fine('bodH', mats(s.h), .012, 1))); s.bod['free'] = 1; c = Mesh()
+        s.L = L = 50.; s.jib = s.o(obj('jibH', cranejib(s.h, L))); s.jib['free'] = 1; s.bod = s.o(obj('bodH', cranebody(s.h))); s.bod['free'] = 1; c = Mesh()
         for j in range(3):                                       # 철근 다발 셋을 한 번에
             for i in range(60): c.tube([(-5.8+random.Random(i+j*99).uniform(-.12,.12), -.7+j*.62+.036*(i%10), .04+.034*(i//10)), (0, -.7+j*.62+.036*(i%10), .0+.034*(i//10)), (5.8+random.Random(i*7+j).uniform(-.12,.12), -.7+j*.62+.036*(i%10), .04+.034*(i//10))], .0165, 6, IX['rebar'])
         for x in (-3.4,3.4): c.box(x-.05,-1.0,-.12,x+.05,1.05,-.03,IX['wood']); [c.tube([(x,y,-.1),(x,y*1.05,.25),(x*.03,0,4.1)], .016, 7, IX['cable']) for y in (-.95,1.)]
         hook(c, 4.1); [c.tube([(x,y,5.6),(x,y,100)], .013, 6, IX['cable']) for x in (-.12,.12) for y in (-.05,.05)]; s.load = s.o(obj('loadH', c.fine('loadH', mats(s.h), 0))); s.load['free'] = 1
     def set(s, u):
-        s.clear(); hidefilm(s.f, 'cr'); s.base(); R = s.R; p = V3(2.,-14.,40.); el = math.radians(47+.7*u); tx = V3(R-17,-1.0,0); yaw = math.atan2(tx[1]-p[1], tx[0]-p[0])+.03*math.sin(u*.8); M = s.B@Matrix.Translation(p)@Matrix.Rotation(yaw,4,'Z'); s.bod.matrix_world = M; J = M@Matrix.Translation((3.0,0,.8))@Matrix.Rotation(-el,4,'Y'); s.jib.matrix_world = J; tip = np.array(s.B.inverted()@J@Vector((s.L+.3,0,-.5)))
-        z = 36+6.4*u+.5*math.sin(u*.9); s.load.matrix_world = s.B@Matrix.Translation((tip[0]+.25*math.sin(u*.9), tip[1]+.2*math.sin(u*.7+1), z))@Matrix.Rotation(yaw+.9+.16*u,4,'Z'); s.people(u)
+        s.clear(); hidefilm(s.f, 'cr'); s.base(); R = s.R; p = V3(-3.,-15.,33.); el = math.radians(38+.6*u); tx = V3(R-17,-1.0,0); yaw = math.atan2(tx[1]-p[1], tx[0]-p[0])+.03*math.sin(u*.8); M = s.B@Matrix.Translation(p)@Matrix.Rotation(yaw,4,'Z'); s.bod.matrix_world = M; J = M@Matrix.Translation((3.0,0,.8))@Matrix.Rotation(-el,4,'Y'); s.jib.matrix_world = J; tip = np.array(s.B.inverted()@J@Vector((s.L+.3,0,-.5)))
+        z = 25+5.6*u+.5*math.sin(u*.9); s.load.matrix_world = s.B@Matrix.Translation((tip[0]+.25*math.sin(u*.9), tip[1]+.2*math.sin(u*.7+1), z))@Matrix.Rotation(yaw+.9+.16*u,4,'Z'); s.people(u)
         d = V3(math.cos(yaw), math.sin(yaw), 0); n = V3(-d[1], d[0], 0); c = tip+d*3.2+n*(4.2-.25*u)+V3(0,0,3.6); s.cam(c, tuple(tip*V3(1,1,0)-d*9.+n*.5+V3(0,0,3+2.*u)), 62, tuple(tip*V3(1,1,0)+V3(0,0,z)), 5.6); s.f.cam.data.clip_start = .1
 
 # ───── 6. 커튼월: 유리 패널을 끼운다 ─────
 class Glass(Set):
-    F, t, tod = 42, 13.05, .405
+    F, t, tod = 62, 14.82, .405
     def build(s):
         h, F = s.h, s.F; rs, P = winglocal(F); s.R = R = rs[0]; s.B = Matrix.Translation((0,0,F*S.FH+.42))@Matrix.Rotation(math.pi/2,4,'Z'); r = random.Random(3); g = Mesh(); FH = S.FH; X0, X1 = 8., R-9.5; Y = 11.2; s.xi = xi = X0+1.5*12; s.X = (X0,X1); W = 1.5
         for k in range(-3,4):
@@ -354,4 +362,107 @@ class Weld(Set):
         s.fire.data = g.fine('fire', [s.h['spark'], s.h['arc']], 0) if g.v else s.fire.data; q = math.sin(u*3.5)
         a = .60; H[2].pose(7.5*math.cos(a), 7.5*math.sin(a), .02, a+math.pi, lean=.15, hl=(.45,.12,1.25+.12*q), hr=(.45,-.12,1.25-.12*q), look=-.1); a = -.90; H[3].pose(7.9*math.cos(a), 7.9*math.sin(a), .02, 2.0, hl=(.28,.30,1.52+.1*q), hr=(.1,-.3,.9), look=-.45); a = 1.6+u*.09; walk(H[4], 7.7*math.cos(a), 7.7*math.sin(a), .02, a+math.pi/2, u*1.2); a = -.1; H[5].pose(7.6*math.cos(a), 7.6*math.sin(a), -8.98, a+math.pi, hl=(.4,.12,1.2-.1*q), hr=(.4,-.12,1.2+.1*q)); H[6].show(False)
         an = -.62+.075*u; c = V3(19.5*math.cos(an), 19.5*math.sin(an), 5.6+.30*u)+sway(u); s.pf.set(smoke, c); s.cam(c, (2.6,3.0,.2), 54, (6.4,-3.4,1.2), 2.8)
+
+# ───── 전경에도 같은 모델을 쓴다 ─────
+def bake(objs, name, h, k=1., off=(0,0,0)):
+    """여러 물체를 현재 자세 그대로 한 메시로"""
+    bpy.context.view_layer.update(); b = bmesh.new(); M0 = Matrix.Translation(Vector(off))
+    lst = []
+    for o in objs:
+        me = o.data.copy(); me.transform(M0@o.matrix_world); rem = []
+        for m in me.materials:
+            if m not in lst: lst.append(m)
+            rem.append(lst.index(m))
+        ix = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('material_index', ix); me.polygons.foreach_set('material_index', np.array(rem, np.int32)[ix]); b.from_mesh(me); bpy.data.meshes.remove(me)
+    me = bpy.data.meshes.new(name); b.to_mesh(me); b.free(); [me.materials.append(m) for m in lst]; return me
+def drop(objs):
+    for o in objs: bpy.data.objects.remove(o)
+def poses(H, i, r):
+    q = r.random; k = i % 6
+    if k == 0: H.pose(0,0,0,0)
+    elif k == 1: walk(H,0,0,0,0,q())
+    elif k == 2: H.pose(0,0,0,0,hip=.42,lean=.8,hl=(.55,.1,.2),hr=(.55,-.1,.25),fl=(.2,.2),fr=(-.12,-.2))
+    elif k == 3: H.pose(0,0,0,0,hip=.80,lean=.5,hl=(.55,.15,.6),hr=(.5,-.15,.8),fl=(.22,.16),fr=(-.2,-.16))
+    elif k == 4: H.pose(0,0,0,0,hl=(.3,.3,1.55),hr=(.1,-.28,.9),look=-.2)
+    else: walk(H,0,0,0,0,q(),hr=(.12,-.26,1.46))
+class Hero:
+    def __init__(s, f):
+        h = f.hi; s.f = f; r = random.Random(31); e = Excavator(h); b, st = e.reach(6.6, 1.1); e.set(0,0,0,0.,0.,b,st,-.6); f_b = bake([e.under, e.house, e.glass, e.op.o], 'exbH', h); f_a = bake([e.boom, e.stick, e.bucket, *e.link, *[o for c in e.cy for o in c]], 'exaH', h, off=(-1.32,0,-2.02)); drop(e.all); f.exk = (1.2, 1.32*1.2, 0., 2.02*1.2)
+        for q in f.exc: q[0].data, q[1].data = f_b, f_a
+        T = []
+        for c, d in (('wht','yel'),('red','red'),('wht','blu'),('yel','gry')): t = Truck(h, c, d); t.level(.75); t.set(0,0,0,0); T.append(bake([t.body, t.heap, *[w[0] for w in t.wheels]], 'trH', h, off=(-2.,0,0))); drop([t.body, t.heap, *[w[0] for w in t.wheels]])
+        for i, q in enumerate(f.trk): q[0].data = T[i % 4]
+        f.trs = 1.18; g = Rig(h); g.set(0,0,0,0,1.5,.4); gm = bake(g.all, 'rgH', h); drop(g.all)
+        for o in f.rig: o.data = gm
+        f.rgs = 1.08; J, B, M = cranejib(h, 54.), cranebody(h, 0), Mesh(); M.truss((0,0,-46),(0,0,-.6),2.4,2.3,.12,IX['red']); M = M.fine('msH', mats(h), 0)
+        for c in f.cr: c['jib'].data, c['body'].data, c['mast'].data = J, B, M
+        H = [Human(h, 300+i) for i in range(18)]; [poses(q, i, r) for i, q in enumerate(H)]; s.men(f, H)
+        s.W = {}; s.C = None; s.tops(f); drop([q.o for q in H])
+    def men(s, f, H):
+        """구덩이 작업자 110명씩 6벌을 관절 모델로 바꾼다"""
+        A = []
+        for q in H: v = np.empty(len(q.o.data.vertices)*3, np.float32); q.o.data.vertices.foreach_get('co', v); A.append(v.reshape(-1,3))
+        me0 = H[0].o.data; nl = len(me0.loops); li = np.empty(nl, np.int32); me0.loops.foreach_get('vertex_index', li); ls = np.empty(len(me0.polygons), np.int32); me0.polygons.foreach_get('loop_start', ls); mi = np.empty(len(ls), np.int32); me0.polygons.foreach_get('material_index', mi); uv = np.empty(nl*2, np.float32); me0.uv_layers[0].data.foreach_get('uv', uv); n = len(A[0]); r = random.Random(8)
+        def crowd(P, name):
+            """P: (x, y, z, 방향)"""
+            K = len(P); V = np.empty((K,n,3), np.float32); rn = np.empty((K,n), np.float32)
+            for k, (x,y,z,a) in enumerate(P): q = A[r.randrange(len(A))]; c, d = math.cos(a), math.sin(a); V[k,:,0] = x+q[:,0]*c-q[:,1]*d; V[k,:,1] = y+q[:,0]*d+q[:,1]*c; V[k,:,2] = z+q[:,2]; rn[k] = r.random()
+            me = bpy.data.meshes.new(name); me.vertices.add(K*n); me.vertices.foreach_set('co', V.ravel()); me.loops.add(K*nl); me.loops.foreach_set('vertex_index', (li[None]+np.arange(K)[:,None]*n).astype(np.int32).ravel()); me.polygons.add(K*len(ls)); me.polygons.foreach_set('loop_start', (ls[None]+np.arange(K)[:,None]*nl).astype(np.int32).ravel()); me.update(calc_edges=True); me.polygons.foreach_set('material_index', np.tile(mi, K)); me.polygons.foreach_set('use_smooth', np.ones(K*len(ls), bool)); me.uv_layers.new(name='UVMap').data.foreach_set('uv', np.tile(uv, K)); me.attributes.new('rnd','FLOAT','POINT').data.foreach_set('value', rn.ravel()); [me.materials.append(m) for m in me0.materials]; return me, V.reshape(-1,3)
+        s.crowd = crowd
+        for i, o in enumerate(f.men): me, v = crowd([(x,y,0,r.random()*TAU) for x, y in f.menp[i]], 'menH'); o.data = me; f.menv[i] = v
+    def tops(s, f):
+        """건물 꼭대기 작업층: 날개 길이별 갱폼·배근·작업자"""
+        class D0(Deck):
+            F = 26
+            def extra(q): pass
+        r = random.Random(5); fl = {}
+        for F in range(NF_):
+            fl.setdefault(min(S.wing_r(w, F) for w in range(3)), F)
+        for R, F in fl.items():
+            if R < 26: continue
+            D0.F = F; q = D0(f); s.W[R] = [q.wing[0].data, [obj('topm', s.crowd([(x,y,.1,r.random()*TAU) for x, y in [(r.uniform(12,R-4), r.choice((-1,1))*r.uniform(4.2,9.6)) for _ in range(14)]]+[(r.uniform(12,R-10), r.choice((-1,1))*2.95, 3.67, r.random()*TAU) for _ in range(5)], 'topm')[0]) for _ in range(3)]]
+            if s.C is None: s.C = obj('topC', q.all[0].data); s.bm = q.boom
+            else: drop(q.boom.all)
+            drop([o for o in q.all if o is not None])
+        s.top = [obj('topW', bpy.data.meshes.new('x')) for _ in range(3)]
+    def __call__(s, t):
+        f = s.f; F = S.floors(t); n = int(F); on = t > S.T_UP and t < S.T_TOP; V = f.show; z = n*S.FH+.45; v = int(t*8) % 3; [V(o, False) for q in s.W.values() for o in q[1]]
+        for w, o in enumerate(s.top):
+            R = S.wing_r(w, min(n, S.NF-1)); k = [x for x in s.W if x <= R+.01]; vis = on and bool(k) and R >= 26; V(o, vis)
+            if vis: K = max(k); o.data = s.W[K][0]; M = Matrix.Translation((0,0,z))@Matrix.Rotation(math.radians(120*w+90),4,'Z'); o.matrix_world = M; q = s.W[K][1][(v+w) % 3]; V(q, True); q.matrix_world = M
+        V(s.C, on); s.C.matrix_world = Matrix.Translation((0,0,z))@Matrix.Rotation(math.pi/2,4,'Z'); s.bm.show(on)
+        if on:
+            small = min(f.rs[min(n,S.NF-1)]) < 26
+            for i in range(n, S.NF): V(f.co[i], small and i <= n+2)
+            for i, o in enumerate(f.scr): o.location.z = max(0, (n-3+i)*S.FH+.5)
+            a = 1.2+.55*math.sin(t*1.3); s.place(a, z)
+    def place(s, a, z): A = (.95,.12,-.38,-1.02); s.bm.set(1.5, 0, z+20.5, a, A, V3(1.5,0,z+20.5)+sum((V3(l*math.cos(e)*math.cos(a), l*math.cos(e)*math.sin(a), l*math.sin(e)) for l, e in zip(s.bm.L, A)), V3(0,0,-6.)))
+NF_ = 110
+def upgrade(f): f.hero = Hero(f)
+
+# ───── 60초 편집표: (이름, 길이, 전경이면 시공 시각 시작·끝) ─────
+EDIT = [('wide',4.0,(0.,2.3)),('dig',4.6),('pile',4.6),('raft',4.6),('wide',4.8,(4.75,9.1)),('deck',5.0),('lift',4.4),('wide',4.4,(12.05,14.8)),('glass',5.0),('wide',5.4,(14.9,21.0)),('weld',4.6),('wide',8.625,(22.7,30.))]
+FRAMES = sum(round(e[1]*S.FPS) for e in EDIT); DUR = FRAMES/S.FPS
+def locate(i):
+    """프레임 → (컷 번호, 이름, 컷 안의 시각, 시공 시각 또는 None)"""
+    a = 0
+    for k, e in enumerate(EDIT):
+        n = round(e[1]*S.FPS)
+        if i < a+n: u = (i-a)/S.FPS; return k, e[0], u, (lerp(*e[2], (i-a)/n) if e[0] == 'wide' else None)
+        a += n
 SETS = {'dig': Dig, 'pile': Pile, 'raft': Raft, 'deck': Deck, 'lift': Lift, 'glass': Glass, 'weld': Weld}
+DAY0 = list(S.DAY)
+class Movie:
+    def __init__(s, wide=True):
+        s.f = S.Film(); s.f.hi = materials(s.f.M, s.f.m); s.sets = {}
+        if wide: upgrade(s.f)
+    def frame(s, i):
+        k, name, u, t = locate(i); f = s.f
+        if name != 'wide' and name not in s.sets: s.sets[name] = SETS[name](f)
+        for n, q in s.sets.items(): q.show(n == name)
+        if name == 'wide': S.DAY[:] = DAY0; f.set(t); f.cam.data.dof.use_dof = False; f.cam.data.clip_start = 1
+        else:
+            q = s.sets[name]; hero, f.hero = f.hero, None; S.DAY[:] = [(-9,q.tod),(99,q.tod)]; f.set(q.t+u*.02); f.hero = hero
+            if hero: [f.show(o, False) for o in hero.top]; [f.show(o, False) for w in hero.W.values() for o in w[1]]; hero.bm.show(False); f.show(hero.C, False)
+            q.set(u)
+        S.DAY[:] = DAY0; el = f.sky.el; return name, S.lerp(1.5, .12, smooth(-.12, .25, el))
