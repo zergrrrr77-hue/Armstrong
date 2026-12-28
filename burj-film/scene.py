@@ -660,7 +660,7 @@ class Film:
             sl = an + .9*math.sin(t*1.25+i*2.1) + .5*math.sin(t*2.3+i); lf = math.radians(48 + 14*math.sin(t*1.1+i*1.7)); u = Vector((math.cos(sl), math.sin(sl), 0)); p = Vector((x, y, hz)); tp = p + u*(3 + 54*math.cos(lf)) + Vector((0, 0, 1.5+54*math.sin(lf)))
             c['mast'].location = c['body'].location = p; c['mast'].scale = (1, 1, clamp((hz - bot + 1)/46, 1, 1.75)); c['body'].rotation_euler = (0, 0, sl); c['jib'].location = p + u*3 + Vector((0,0,1.5)); c['jib'].rotation_euler = (0, -lf, sl)
             L = 22 + 26*(.5+.5*math.sin(t*2.6+i*2)); c['cable'].location = tp; c['cable'].scale = (1, 1, L); c['load'].location = tp - Vector((0, 0, L+3)); c['load'].rotation_euler = (0, 0, sl+t)
-            ap = p - u*6 + Vector((0, 0, 13)); d = ap - tp; c['tie'].location = ap; c['tie'].scale = (1, 1, d.length); c['tie'].rotation_euler = d.to_track_quat('Z', 'Y').to_euler()
+            ap = p - u*(6 if s.hero is None else 2.4) + Vector((0, 0, 13 if s.hero is None else 11)); d = ap - tp; c['tie'].location = ap; c['tie'].scale = (*((1, 1) if s.hero is None else (1.8, .45)), d.length); c['tie'].rotation_euler = d.to_track_quat('Z', 'Y').to_euler()
         # 장비
         act = t < T_UP + 1.6
         for i, (b, a, p0, r, h) in enumerate(s.exc):

@@ -86,7 +86,7 @@ class Excavator:
         for y in (-.72, .72): q.ext(fx(out+[(.60,-1.25),(.36,-.45),(.22,.05),(.12,.20)]), y-.025, y+.025, I['blk'])
         for y in np.linspace(-.62, .62, 5): q.ext(fx([(.45,-1.44),(.60,-1.45),(.86,-1.33),(.62,-1.29),(.45,-1.30)]), y-.06, y+.06, I['gry'])
         for y in (-.15, .15): q.ext(fx([(-.14,.14),(.14,.14),(.14,-.05),(-.3,-.12)]), y-.035, y+.035, I['blk'])
-        s.bucket = obj('exK', q.fine('exK', MT, .012, 1)); s.cy = [cyl_pair(h, .095), cyl_pair(h, .095), cyl_pair(h, .10), cyl_pair(h, .08)]; l = Mesh(); [l.beam((0,y,0),(1,y,0),.045,I['blk']) for y in (-.18,.18)]; s.link = [obj('exL', l.fine('exL', MT, .01, 1)) for _ in range(2)]
+        s.bucket = obj('exK', q.fine('exK', MT, .012, 1)); s.cy = [cyl_pair(h, .095), cyl_pair(h, .095), cyl_pair(h, .10), cyl_pair(h, .08)]; l = Mesh(); [l.beam((0,y,0),(1,y,0),.045,I['blk']) for y in (-.18,.18)]; l.disc((1,0,0),(0,1,0),.06,.50,16,I['galv']); l.disc((0,0,0),(0,1,0),.06,.50,16,I['galv']); s.link = [obj('exL', l.fine('exL', MT, .01, 1)) for _ in range(2)]
         s.op = Human(h, 71); s.load = None; s.all = [s.under, s.house, s.glass, s.boom, s.stick, s.bucket, *s.link, *[o for c in s.cy for o in c], s.op.o]
     def set(s, x, y, z, body, swing, bo, st, bk):
         """bo: 붐 각, st: 암의 절대각, bk: 버킷의 절대각(모두 수평 기준, 아래가 음수)"""

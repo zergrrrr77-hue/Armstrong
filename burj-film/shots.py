@@ -33,7 +33,7 @@ def hidefilm(f, *names):
 # ───── 1. 굴착과 상차 ─────
 class Dig(Set):
     t, tod = 1.75, .352
-    K = [(-.6,(1.55,6.2,-.6,.1)),(0.,(1.50,5.0,.2,-1.0)),(.55,(1.10,6.3,3.2,-1.25)),(1.15,(.10,7.4,3.75,-1.2)),(1.5,(.03,7.7,3.7,-.4)),(1.95,(.03,7.9,3.8,.75)),(2.4,(.35,7.6,3.7,.6)),(3.05,(1.50,7.7,1.5,.45)),(3.4,(1.58,7.5,-.15,.25)),(3.95,(1.56,5.0,-.25,-.75)),(4.35,(1.5,5.2,1.6,-1.2)),(5.0,(.55,7.0,3.8,-1.2)),(5.4,(.05,7.7,3.7,-.8))]
+    K = [(-.6,(1.55,6.2,-.6,.1)),(0.,(1.50,5.0,.2,-1.0)),(.55,(1.10,6.3,3.2,-1.25)),(1.15,(.10,7.4,3.75,-1.2)),(1.5,(.03,7.7,3.7,-.4)),(1.95,(.03,7.9,3.8,.75)),(2.45,(.08,7.7,3.8,.7)),(3.12,(1.45,7.7,1.5,.45)),(3.4,(1.58,7.5,-.15,.25)),(3.95,(1.56,5.0,-.25,-.75)),(4.35,(1.5,5.2,1.6,-1.2)),(5.0,(.55,7.0,3.8,-1.2)),(5.4,(.05,7.7,3.7,-.8))]
     def build(s):
         h = s.h; s.B = Matrix.Translation((4,-6,-23.2)); s.ex = Excavator(h); s.tr = Truck(h,'wht','yel'); s.tr2 = Truck(h,'red','red'); s.sub += [s.ex, s.tr, s.tr2]
         def z(X, Y):
@@ -55,10 +55,10 @@ class Dig(Set):
             if 0 < a < 1.: y = 5.35-.5*9.8*(a*1.35)**2; (y > 2.7+k) and L.append((7.65+dx+vx*a*.7, .05+dy*1.2+vy*a*.5, y, k, v))
         if not L: L = [(0,0,-9,.01,0)]
         rocks(L, s.h['soil'], o=s.fall); R = random.Random(9)
-        for i in range(26): a = u-1.75-R.random()*.8; q = (R.gauss(8.2,.9), R.gauss(0,.9), 3.0); (0 < a < 2.6) and dust.append((q[0]+a*.9, q[1]-a*.5, q[2]+a*.75, .7+a*1.1, .34*smooth(0,.3,a)*(1-a/2.6), R.random()))
-        for i in range(18): a = (u*.35+R.random()) % 1; dust.append((R.uniform(-5,3)+a*2, R.uniform(3,8), 2.6+a*1.3, 1.+a*1.6, .16*math.sin(math.pi*a), R.random()))
+        for i in range(15): a = u-1.75-R.random()*.8; q = (R.gauss(8.2,.9), R.gauss(0,.9), 3.0); (0 < a < 2.6) and dust.append((q[0]+a*.9, q[1]-a*.5, q[2]+a*.75, .7+a*1.1, .20*smooth(0,.3,a)*(1-a/2.6), R.random()))
+        for i in range(9): a = (u*.35+R.random()) % 1; dust.append((R.uniform(-5,3)+a*2, R.uniform(3,8), 2.6+a*1.3, 1.+a*1.6, .12*math.sin(math.pi*a), R.random()))
         s.f.sc.view_layers[0].update(); c = V3(24.5-.42*u, -6.2+.25*u, 2.35+.42*u)+sway(u); s.pf.set(dust, c); H = s.men; g = lambda x, y: float(s.z(np.array([[x]]), np.array([[y]]))[0,0])
-        x, y = 15.2, -3.7; H[0].pose(x, y, g(x,y), 2.9, hl=(.34,.34+.05*math.sin(u*5),1.42+.10*math.sin(u*5)), hr=(.10,-.28,.90), look=-.25); walk(H[1], 17.8-u*.95, 3.9, g(17.8-u*.95,3.9), math.pi, u*1.5); x, y = 13.6, 4.4; H[2].pose(x, y, g(x,y), -2.4, hl=(.28,.10,1.12), hr=(.30,-.08,1.10), look=.25); walk(H[3], 3.0+u*.8, -8.6, g(3.0+u*.8,-8.6), 0., u*1.4+.3)
+        x, y = 13.2, -3.9; H[0].pose(x, y, g(x,y), 2.9, hl=(.34,.34+.05*math.sin(u*5),1.42+.10*math.sin(u*5)), hr=(.10,-.28,.90), look=-.25); walk(H[1], 17.8-u*.95, 3.9, g(17.8-u*.95,3.9), math.pi, u*1.5); x, y = 13.6, 4.4; H[2].pose(x, y, g(x,y), -2.4, hl=(.28,.10,1.12), hr=(.30,-.08,1.10), look=.25); walk(H[3], 3.0+u*.8, -8.6, g(3.0+u*.8,-8.6), 0., u*1.4+.3)
         s.cam(c, (4.2,.25,4.1), 44, (9.5,0,3.), 2.0)
 
 # ───── 2. 말뚝: 철근망을 구멍에 내린다 ─────
@@ -108,7 +108,7 @@ class Raft(Set):
             for y in (-4.6,4.6): [g.tube([(x+dx,y+dy,-1),(x+dx+r.gauss(0,.01),y+dy+r.gauss(0,.01),2.9+r.choice((0,.7)))], .021, 8, IX['rebar']) for dx, dy in [(q,e) for q in np.linspace(-.42,.42,5) for e in (-.42,.42)]+[(e,q) for q in np.linspace(-.2,.2,3) for e in (-.42,.42)]]; [g.tube([(x+a,y+b,z) for a, b in ((-.45,-.45),(.45,-.45),(.45,.45),(-.45,.45),(-.45,-.45))], .010, 6, IX['rebar']) for z in np.arange(.3,2.3,.24)]
         for y in (-Y-.55, Y+.55):                               # 옆 거푸집과 난간
             sg = math.copysign(1,y); [g.box(x,-.03,-3.6,x+2.42,.03,.28, IX['form'], at=(0,y,0)) for x in np.arange(X0,X1,2.5)]; [g.box(x-.05,.03 if sg > 0 else -.15,-3.6,x+.05,.15 if sg > 0 else -.03,.28, IX['gry'], at=(0,y,0)) for x in np.arange(X0,X1,.62)]; [g.box(X0,.15 if sg > 0 else -.27,z,X1,.27 if sg > 0 else -.15,z+.14, IX['gry'], at=(0,y,0)) for z in (-.2,-1.4,-2.6)]; rail(g, [(X0,y+sg*.2,.28),(X1,y+sg*.2,.28)], h=1.0, m=IX['red'])
-        for x, y in ((10.4,-.3),(6.9,-.8),(12.,3.2)): g.box(-1.25,-.25,.03,1.25,.25,.07, IX['ply'], at=(x,y,0), rot=r.uniform(-.5,.5))     # 발판
+        for x, y in ((6.3,-.1),(3.6,-1.2),(12.,3.2)): g.box(-1.25,-.25,.03,1.25,.25,.07, IX['ply'], at=(x,y,0), rot=r.uniform(-.5,.5))     # 발판
         for i in range(26): g.tube([(9.6+.045*(i%9)+r.gauss(0,.01), -9.8, .05+.04*(i//9)), (10.1+.045*(i%9), -3.9, .05+.04*(i//9))], .0195, 7, IX['rebar'])
         s.mesh(g, 'raftM', .006); s.pit = s.o(grid('raftP', h['soil'], -40, 40, -40, 40, .5, lambda X, Y: -3.75+.2*fbm(X,Y,.3,5,3)-3*np.clip((np.hypot(X,Y)-32)/7,0,1))); s.boom = Boom(h); s.sub.append(s.boom); s.crew(12, 3); s.co = None; s.st = s.o(obj('stream', bpy.data.meshes.new('stream'))); s.vib = s.o(obj('vib', bpy.data.meshes.new('vib'))); s.sp = s.o(rocks([(0,0,0,.1,0)], h['wet'], 'splash'))
     def set(s, u):
@@ -125,9 +125,9 @@ class Raft(Set):
         for i, (x, y) in enumerate(((fr-3.6,-6.8),(fr-4.6,.6),(fr-3.9,7.6))):       # 고르기
             q = math.sin(u*3.4+i*1.9); a = math.pi*.03; H[4+i].pose(x, y, .0, a, hip=.85, lean=.35, twist=.12*q, hl=(.55+.18*q,.10,.95), hr=(.35+.18*q,-.12,1.12), look=.25, fl=(.24,.17), fr=(-.22,-.17)); V.tube([(x+.25+.18*q, y-.12, 1.2), (x+1.75+.22*q, y+.06, .12)], .017, 8, 1); V.box(-.05,-.55,.05,.02,.55,.17, 1, at=(x+1.76+.22*q, y+.06, 0))
         s.vib.data = V.fine('vib', [h['hose'], h['alu']], 0)
-        for i, (x, y, a) in enumerate(((9.7,-1.7,2.7),(7.4,1.5,-2.8),(5.4,-2.6,3.0),(8.4,3.4,-2.9),(4.9,3.6,2.6))):   # 철근 결속공
+        for i, (x, y, a) in enumerate(((6.1,-1.75,2.7),(4.3,1.0,-2.8),(3.6,-2.9,3.0),(5.3,2.7,-2.9),(3.4,4.4,2.6))):   # 철근 결속공
             q = u*5.2+i*1.3; k = .5+.5*math.sin(q); mv = .12*math.floor(u*1.1+i*.37); H[7+i].pose(x-mv, y, gz, a, hip=.40+.02*k, lean=.86, hl=(.60,.09+.03*math.sin(q*2),.13+.05*k), hr=(.60,-.05-.03*math.cos(q*2),.15+.08*(1-k)), fl=(.22,.21), fr=(-.12,-.22), look=.28)
-        c = V3(13.9-.42*u, -3.4+.50*u, 2.75+.12*u)+sway(u); s.cam(c, (1.2,.75,1.35), 48, (4.,.5,.9), 2.8)
+        c = V3(9.6-.30*u, -3.3+.34*u, 3.05+.10*u)+sway(u); s.cam(c, (-1.4+.35*u,.9,.75), 50, (.5,.7,.8), 3.2)
 
 # ───── 4. 고층 작업층: 배근, 갱폼, 자재 ─────
 def winglocal(F):
@@ -243,7 +243,7 @@ def hook(c, z):
 def cranejib(h, L):
     g = Mesh()
     g.truss((4,0,0),(L-6,0,0),1.9,1.9,.075,IX['yel']); g.truss((L-6,0,0),(L,0,0),1.3,1.5,.065,IX['red']); g.truss((0,0,0),(4,0,0),1.5,1.4,.075,IX['yel']); [g.disc((L-.1+e,y,-.5),(0,1,0),.42,.07,26,IX['blk']) for e in (0,) for y in (-.18,.0,.18)]; g.box(L-.7,-.7,-.75,L+.25,-.55,.75,IX['red']); g.box(L-.7,.55,-.75,L+.25,.7,.75,IX['red']); g.disc((L-.1,0,-.5),(0,1,0),.07,1.5,12,IX['galv']); g.disc((L-.1,0,.95),(0,0,1),.10,.22,14,IX['hot'])
-    for y in (-.15,.15): g.tube([(6,y,1.15),(L-.2,y,.35)], .014, 6, IX['cable']); g.tube([(-2,y*3,10.5),(L-6,y*3,1.05)], .022, 6, IX['cable'])
+    for y in (-.15,.15): g.tube([(6,y,1.15),(L-.2,y,.35)], .014, 6, IX['cable']);
     [g.box(x,-.32,-.86,x+.93,.32,-.83,IX['galv']) for x in np.arange(3,L-6,.95)]; [g.rod((3,y,.12),(L-6,y,.12),.018,6,IX['yel']) for y in (-.34,.34)]; [g.box(x,-.16,-1.18,x+.5,.16,-1.0,IX['flood']) for x in (14,30,43)]
     return g.fine('jibH', mats(h), 0)
 def cranebody(h, mast=52.):
@@ -257,13 +257,17 @@ def cranebody(h, mast=52.):
 class Lift(Deck):
     F, tod = 60, .40
     def extra(s):
-        s.L = L = 50.; s.jib = s.o(obj('jibH', cranejib(s.h, L))); s.jib['free'] = 1; s.bod = s.o(obj('bodH', cranebody(s.h))); s.bod['free'] = 1; c = Mesh()
+        s.L = L = 50.; s.jib = s.o(obj('jibH', cranejib(s.h, L))); s.jib['free'] = 1; s.bod = s.o(obj('bodH', cranebody(s.h))); s.bod['free'] = 1; q = Mesh(); q.rod((0,0,0),(0,0,1),.024,8,IX['cable']); q = q.fine('penH', mats(s.h), 0); s.pen = [s.o(obj('penH', q)) for _ in range(2)]
+        for o in s.pen: o['free'] = 1
+        c = Mesh()
         for j in range(3):                                       # 철근 다발 셋을 한 번에
             for i in range(60): c.tube([(-5.8+random.Random(i+j*99).uniform(-.12,.12), -.7+j*.62+.036*(i%10), .04+.034*(i//10)), (0, -.7+j*.62+.036*(i%10), .0+.034*(i//10)), (5.8+random.Random(i*7+j).uniform(-.12,.12), -.7+j*.62+.036*(i%10), .04+.034*(i//10))], .0165, 6, IX['rebar'])
         for x in (-3.4,3.4): c.box(x-.05,-1.0,-.12,x+.05,1.05,-.03,IX['wood']); [c.tube([(x,y,-.1),(x,y*1.05,.25),(x*.03,0,4.1)], .016, 7, IX['cable']) for y in (-.95,1.)]
         hook(c, 4.1); [c.tube([(x,y,5.6),(x,y,100)], .013, 6, IX['cable']) for x in (-.12,.12) for y in (-.05,.05)]; s.load = s.o(obj('loadH', c.fine('loadH', mats(s.h), 0))); s.load['free'] = 1
     def set(s, u):
-        s.clear(); hidefilm(s.f, 'cr'); s.base(); R = s.R; p = V3(-3.,-15.,33.); el = math.radians(38+.6*u); tx = V3(R-17,-1.0,0); yaw = math.atan2(tx[1]-p[1], tx[0]-p[0])+.03*math.sin(u*.8); M = s.B@Matrix.Translation(p)@Matrix.Rotation(yaw,4,'Z'); s.bod.matrix_world = M; J = M@Matrix.Translation((3.0,0,.8))@Matrix.Rotation(-el,4,'Y'); s.jib.matrix_world = J; tip = np.array(s.B.inverted()@J@Vector((s.L+.3,0,-.5)))
+        s.clear(); hidefilm(s.f, 'cr'); s.base(); R = s.R; p = V3(-3.,-15.,33.); el = math.radians(38+.6*u); tx = V3(R-17,-1.0,0); yaw = math.atan2(tx[1]-p[1], tx[0]-p[0])+.03*math.sin(u*.8); M = s.B@Matrix.Translation(p)@Matrix.Rotation(yaw,4,'Z'); s.bod.matrix_world = M; J = M@Matrix.Translation((3.0,0,.8))@Matrix.Rotation(-el,4,'Y'); s.jib.matrix_world = J
+        for o, y in zip(s.pen, (-.45,.45)): a = M@Vector((-2.4,y,11)); d = J@Vector((s.L-6,y,1.05))-a; o.matrix_world = Matrix.Translation(a)@d.to_track_quat('Z','Y').to_matrix().to_4x4()@Matrix.Diagonal((1,1,d.length,1))
+        tip = np.array(s.B.inverted()@J@Vector((s.L+.3,0,-.5)))
         z = 25+5.6*u+.5*math.sin(u*.9); s.load.matrix_world = s.B@Matrix.Translation((tip[0]+.25*math.sin(u*.9), tip[1]+.2*math.sin(u*.7+1), z))@Matrix.Rotation(yaw+.9+.16*u,4,'Z'); s.people(u)
         d = V3(math.cos(yaw), math.sin(yaw), 0); n = V3(-d[1], d[0], 0); c = tip+d*3.2+n*(4.2-.25*u)+V3(0,0,3.6); s.cam(c, tuple(tip*V3(1,1,0)-d*9.+n*.5+V3(0,0,3+2.*u)), 62, tuple(tip*V3(1,1,0)+V3(0,0,z)), 5.6); s.f.cam.data.clip_start = .1
 
@@ -340,16 +344,16 @@ class Weld(Set):
             x, y = 3.0*math.cos(a), 3.0*math.sin(a); g.tube([(x,y,2.2),(x,y,4.9)],.34,24,IX['red']); g.tube([(x,y,4.9),(x,y,7.6)],.19,24,IX['chrome']); g.box(-.6,-.6,7.6,.6,.6,7.9,IX['yel'],at=(x,y,0),rot=a); g.tube([(x+.34,y,2.6),(x+.9,y+.2,2.3),(x*1.6,y*1.6,.6),(x*2.3,y*2.3,.15)],.03,8,IX['hose'])
         for a, k in ((-.05,0),(.18,1),(2.9,0),(-1.35,1)):
             x, y = 7.9*math.cos(a), 7.9*math.sin(a); c = Mesh(); c.box(-.35,-.28,.03,.35,.28,.68,IX['red' if k else 'blu']); c.box(-.36,-.29,.5,.36,.29,.56,IX['blk']); [c.disc((.355,y0,.35),(1,0,0),.05,.03,14,IX['blk']) for y0 in (-.12,.12)]; c.tube([(-.3,-.2,.68),(-.3,-.2,.82),(-.3,.2,.82),(-.3,.2,.68)],.015,8,IX['blk']); g.add(c,x,y,0,a+.3); [g.tube([(x+.5+.27*j,y+.3,.03),(x+.5+.27*j,y+.3,1.2),(x+.5+.27*j,y+.3,1.4)],[.11,.11,.04],14,IX['grn' if j else 'blk']) for j in range(2) if k]
-        for a in (-.62,.75,2.2): x, y = 8.5*math.cos(a), 8.5*math.sin(a); g.rod((x,y,0),(x,y,3.1),.03,8,IX['yel']); g.box(-.12,-.28,2.85,.10,.28,3.2,IX['flood'],at=(x,y,0),rot=a)
+        for a in (-.98,.75,2.2): x, y = 8.5*math.cos(a), 8.5*math.sin(a); g.rod((x,y,0),(x,y,3.1),.03,8,IX['yel']); g.box(-.12,-.28,2.85,.10,.28,3.2,IX['flood'],at=(x,y,0),rot=a)
         s.mesh(g, 'spM', .010); c = Mesh(); pipe(c, 0, 0, 2.55, -46, 34, 4.4, 'alu'); c.tube([(0,0,34),(0,0,60)], [2.55,.9], 40, IX['alu']); s.core = s.o(obj('spC', c.fine('spC', mats(h), .010, 1))); s.core['free'] = 1; s.crew(7, 12); s.fire = s.o(obj('fire', bpy.data.meshes.new('fire'))); s.L = []
         for i in range(2): l = bpy.data.lights.new('Arc','POINT'); l.color = (.62,.80,1.); l.shadow_soft_size = .05; s.L.append(s.o(obj('Arc', l))); s.L[-1]['free'] = 1
-        for a in (-.62,.75,2.2): l = bpy.data.lights.new('Fl','SPOT'); l.color = (1.,.82,.58); l.energy = 230; l.spot_size = 1.9; l.spot_blend = .8; l.shadow_soft_size = .15; o = s.o(obj('Fl', l)); o['free'] = 1; o.location = s.W((8.3*math.cos(a),8.3*math.sin(a),3.)); o.rotation_euler = Vector((-math.cos(a),-math.sin(a),-.32)).to_track_quat('-Z','Y').to_euler()
+        for a in (-.98,.75,2.2): l = bpy.data.lights.new('Fl','SPOT'); l.color = (1.,.82,.58); l.energy = 95; l.spot_size = 1.9; l.spot_blend = .8; l.shadow_soft_size = .15; o = s.o(obj('Fl', l)); o['free'] = 1; o.location = s.W((8.3*math.cos(a),8.3*math.sin(a),3.)); o.rotation_euler = Vector((-math.cos(a),-math.sin(a),-.32)).to_track_quat('-Z','Y').to_euler()
         s.pf = Puffs(h['smoke'], 20); s.o(s.pf.o)
     def set(s, u):
         f = s.f; hidefilm(f, 'sp', 'tip', 'cr'); s.base(); s.core.matrix_world = s.B@Matrix.Translation((0,0,-2.2+.62*u)); H = s.men; g = Mesh(); smoke = []
         x0, y0 = s.T[0]; J = []
-        for i, (a, z) in enumerate(((-.30,1.02),(-1.62,1.18))):  # 용접공 둘
-            w = V3(x0+2.10*math.cos(a+.05*math.sin(u*.5)), y0+2.10*math.sin(a+.05*math.sin(u*.5)), z+.02*u); d = V3(math.cos(a),math.sin(a),0); p = w+d*.74; an = a+math.pi; on = (math.sin(u*2.1+i*2.4) > -.75); H[i].pose(p[0], p[1], .02, an, hip=.80 if i else .74, lean=.42, hl=(.55,.12,z-.12), hr=(.62,-.04,z+.02), look=.12, fl=(.20,.17), fr=(-.2,-.17)); fl = random.Random(int(u*24)*3+i).uniform(.55,1.25)*on; s.L[i].location = s.W(w+d*.14); s.L[i].data.energy = 150*fl; J.append((w+d*.05,d,on))
+        for i, (a, z) in enumerate(((-.20,1.02),(.95,1.18))):  # 용접공 둘
+            w = V3(x0+2.10*math.cos(a+.05*math.sin(u*.5)), y0+2.10*math.sin(a+.05*math.sin(u*.5)), z+.02*u); d = V3(math.cos(a),math.sin(a),0); p = w+d*.74; an = a+math.pi; on = (math.sin(u*2.1+i*2.4) > -.75); H[i].pose(p[0], p[1], .02, an, hip=.80 if i else .74, lean=.42, hl=(.55,.12,z-.12), hr=(.62,-.04,z+.02), look=.12, fl=(.20,.17), fr=(-.2,-.17)); fl = random.Random(int(u*24)*3+i).uniform(.55,1.25)*on; s.L[i].location = s.W(w+d*.14); s.L[i].data.energy = 95*fl; J.append((w+d*.05,d,on))
             if on: g.disc(w+d*.03, d, .028, .03, 10, 1)
             R = random.Random(11+i)
             for k in range(420):                                 # 불티: 짧은 궤적
@@ -361,7 +365,7 @@ class Weld(Set):
             for k in range(7): e = (u*.55+k/7) % 1; smoke.append((w[0]+d[0]*.2+e*.5, w[1]+d[1]*.2+.2*math.sin(k), w[2]+.15+e*1.9, .25+e*.85, .34*math.sin(math.pi*min(1,e+.12))*on, k/7+.03*i))
         s.fire.data = g.fine('fire', [s.h['spark'], s.h['arc']], 0) if g.v else s.fire.data; q = math.sin(u*3.5)
         a = .60; H[2].pose(7.5*math.cos(a), 7.5*math.sin(a), .02, a+math.pi, lean=.15, hl=(.45,.12,1.25+.12*q), hr=(.45,-.12,1.25-.12*q), look=-.1); a = -.90; H[3].pose(7.9*math.cos(a), 7.9*math.sin(a), .02, 2.0, hl=(.28,.30,1.52+.1*q), hr=(.1,-.3,.9), look=-.45); a = 1.6+u*.09; walk(H[4], 7.7*math.cos(a), 7.7*math.sin(a), .02, a+math.pi/2, u*1.2); a = -.1; H[5].pose(7.6*math.cos(a), 7.6*math.sin(a), -8.98, a+math.pi, hl=(.4,.12,1.2-.1*q), hr=(.4,-.12,1.2+.1*q)); H[6].show(False)
-        an = -.62+.075*u; c = V3(19.5*math.cos(an), 19.5*math.sin(an), 5.6+.30*u)+sway(u); s.pf.set(smoke, c); s.cam(c, (2.6,3.0,.2), 54, (6.4,-3.4,1.2), 2.8)
+        an = -.62+.075*u; c = V3(19.5*math.cos(an), 19.5*math.sin(an), 4.6+.30*u)+sway(u); s.pf.set(smoke, c); s.cam(c, (3.4,.9,.35), 50, (6.4,-2.6,1.2), 2.8)
 
 # ───── 전경에도 같은 모델을 쓴다 ─────
 def bake(objs, name, h, k=1., off=(0,0,0)):
@@ -425,8 +429,24 @@ class Hero:
             else: drop(q.boom.all)
             drop([o for o in q.all if o is not None])
         s.top = [obj('topW', bpy.data.meshes.new('x')) for _ in range(3)]
+    def spread(s):
+        """굴착기·천공기가 서로, 또 트럭과 겹치지 않게 밀어낸다"""
+        f = s.f; vis = lambda o: not o.hide_render
+        T = [(q[0], 3.2) for q in f.trk if vis(q[0])]; E = [([b, a], 7.6) for b, a, *_ in f.exc if vis(b)]
+        s.push(E, T); s.push([([o], 7.2) for o in f.rig if vis(o)], T+[(o[0], k) for o, k in E])     # 천공기가 굴착기를 피한다
+    def push(s, G, T):
+        n = len(G)
+        if not n: return
+        P = np.array([o[0].location[:2] for o, _ in G]+[o.location[:2] for o, _ in T]); R = np.array([r for _, r in G]+[k for _, k in T]); P0 = P.copy()
+        for _ in range(80):
+            D = P[:n,None]-P[None]; L = np.hypot(D[...,0], D[...,1])+1e-6; L[np.arange(n),np.arange(n)] = 1e6; o = np.clip(R[:n,None]+R[None]-L, 0, None)
+            if o.max() < .05: break
+            P[:n] += (D/L[...,None]*o[...,None]*np.where(np.arange(len(P)) < n, .5, 1.)[None,:,None]).sum(1)*.7
+        for (O, _), d in zip(G, P[:n]-P0[:n]):
+            for o in O: o.location.x += d[0]; o.location.y += d[1]
+        s.gap = float((L-R[:n,None]-R[None]).min())
     def __call__(s, t):
-        f = s.f; F = S.floors(t); n = int(F); on = t > S.T_UP and t < S.T_TOP; V = f.show; z = n*S.FH+.45; v = int(t*8) % 3; [V(o, False) for q in s.W.values() for o in q[1]]
+        f = s.f; F = S.floors(t); s.spread(); n = int(F); on = t > S.T_UP and t < S.T_TOP; V = f.show; z = n*S.FH+.45; v = int(t*8) % 3; [V(o, False) for q in s.W.values() for o in q[1]]
         for w, o in enumerate(s.top):
             R = S.wing_r(w, min(n, S.NF-1)); k = [x for x in s.W if x <= R+.01]; vis = on and bool(k) and R >= 26; V(o, vis)
             if vis: K = max(k); o.data = s.W[K][0]; M = Matrix.Translation((0,0,z))@Matrix.Rotation(math.radians(120*w+90),4,'Z'); o.matrix_world = M; q = s.W[K][1][(v+w) % 3]; V(q, True); q.matrix_world = M
