@@ -435,7 +435,7 @@ class Film:
         for k in range(len(rr)-2): f += [(1+k*nA+i, 1+(k+1)*nA+i, 1+(k+1)*nA+(i+1)%nA, 1+k*nA+(i+1)%nA) for i in range(nA)]
         me = bpy.data.meshes.new('ground'); me.from_pydata(v, [], f); me.materials.append(m['ground']); me.polygons.foreach_set('use_smooth', [True]*len(f)); s.gme = me; s.grr, s.gnA = np.array(rr, float), nA; s.gv = np.array(v, np.float32); obj('ground', me)
         R = np.hypot(s.gv[:,0], s.gv[:,1]); A = np.arctan2(s.gv[:,1], s.gv[:,0]); ramp = np.exp(-((np.mod(A - 1.1 + np.pi, TAU) - np.pi)/.19)**4)
-        w = 4.5*np.sin(A*3+1) + 2.5*np.sin(A*7) + 1.1*np.sin(A*31+2*np.sin(A*5)) + .7*np.sin(A*67+R*.3); s.gd = (.5*np.clip((112 + w - R)/8, 0, 1) + .5*np.clip((93 + w - R)/8, 0, 1))*(1-ramp) + ramp*np.clip((150 - R)/75, 0, 1); s.gspoil = np.exp(-((R-152)/20)**2)*np.clip(np.sin(A*5+.6)+.2, 0, 1)*9*(1-ramp); s.ang = A
+        w = 4.5*np.sin(A*3+1) + 2.5*np.sin(A*7) + 1.1*np.sin(A*31+2*np.sin(A*5)) + .7*np.sin(A*67+R*.3); s.gd = (.5*np.clip((112 + w - R)/8, 0, 1) + .5*np.clip((93 + w - R)/8, 0, 1))*(1-ramp) + ramp*np.clip((150 - R)/75, 0, 1); s.gspoil = np.exp(-((R-148)/13)**2)*np.clip(np.sin(A*5+.6)+.2, 0, 1)*9*(1-ramp); s.ang = A
         P = outline((71, 71, 71), 4)                               # 말뚝 194개: 기초 윤곽 안의 격자
         poly = Polygon(P); pts = []; g = 1.0
         for g in np.arange(8.5, 5., -.02):
@@ -484,6 +484,8 @@ class Film:
         for o in s.men: c = np.empty(len(o.data.vertices)*3, np.float32); o.data.vertices.foreach_get('co', c); s.menv.append(c.reshape(-1, 3))
         # 현장: 가설 사무소, 자재 더미, 조명탑
         k = Mesh(); mats = [m['white'], m['cont'], m['rebar'], m['yellow'], m['conc'], m['lamp'], m['dark'], m['red'], m['wood'], m['steel'], m['dirt'], m['cab'], m['tarp']]; R0 = random.Random(77)
+        k2 = Mesh(); s.gzz = -24*s.gd + s.gspoil                  # 다 팠을 때의 지형: 파이거나 흙이 쌓이는 자리에는 되메운 뒤에만 자재를 둔다
+        def zr(x, y, w, a=0, d=0): q = [s.gz(x+i*w*math.cos(a)-j*d*math.sin(a), y+i*w*math.sin(a)+j*d*math.cos(a)) for i in (-1,-.5,0,.5,1) for j in (-1,0,1)]; return min(q), max(q)
         def bars(q, L, nx, nz, r, mt):
             for i in range(nx*nz): q.beam((-L/2+R0.uniform(-.2,.2), (i%nx-nx/2)*r*2.1, .3+(i//nx)*r*2), (L/2+R0.uniform(-.2,.2), (i%nx-nx/2)*r*2.1, .3+(i//nx)*r*2), r, mt)
         for sec in range(26):                                 # 구덩이를 두른 야적장: 한 구역에 한 종류씩 줄 맞춰
@@ -517,12 +519,12 @@ class Film:
                             if R0.random() < .8: c0 = R0.random(); q.box(-.95, -2.3, .35, .95, 2.3, 1.05, 1 if c0 > .6 else 0, c0, at=(-17+i*2.9, -4+j*7, 0)); q.box(-.8, -1.2, 1.05, .8, 1.1, 1.65, 11, at=(-17+i*2.9, -4+j*7, 0))
                 else:                                          # 흙더미
                     for i in range(3): q.blob(-12+i*11, R0.uniform(-3, 3), 0, R0.uniform(6, 9), 10, rnd=R0, sq=.55, n=13)
-                k.add(q, cx, cy, 0, ro)
+                lo, hi = zr(cx, cy, 18, ro, 8); (k if lo > -.35 and hi < .6 else k2).add(q, cx, cy, 0, ro)
         for i in range(150):                                  # 가설 울타리
             a0, a1 = TAU*i/150, TAU*(i+.96)/150; k.face([(300*math.cos(a0),300*math.sin(a0),0), (300*math.cos(a1),300*math.sin(a1),0), (300*math.cos(a1),300*math.sin(a1),2.6), (300*math.cos(a0),300*math.sin(a0),2.6)], [(0,0),(12,0),(12,2.6),(0,2.6)], 0 if i % 9 else 12, .5)
         for i in range(14):
-            an = TAU*(i+.5)/14; x, y = 112*math.cos(an), 112*math.sin(an); k.lattice((x,y,0), (x,y,19), 1.1, 3, .12, 6); [k.box(-1.7+.9*(j%4), .5, 18.2+1.*(j//4), -1.+.9*(j%4), .8, 18.9+1.*(j//4), 5, rot=an+math.pi/2, at=(x, y, 0)) for j in range(8)]; k.box(-1.9, .2, 18, 1.9, .5, 20.2, 6, rot=an+math.pi/2, at=(x, y, 0)); k.box(-1.2, -1.2, 0, 1.2, 1.2, .8, 4, rot=an, at=(x, y, 0))
-        s.clutter = obj('clutter', k.build('clutter', mats))
+            an = TAU*(i+.5)/14; rt = next((q for q in (112, 117, 122, 127, 165) if zr(q*math.cos(an), q*math.sin(an), 3, 0, 3)[0] > -.4 and zr(q*math.cos(an), q*math.sin(an), 3, 0, 3)[1] < 1.2), 165); x, y = rt*math.cos(an), rt*math.sin(an); s.towers = getattr(s, 'towers', []) + [(x, y)]; k.lattice((x,y,0), (x,y,19), 1.1, 3, .12, 6); [k.box(-1.7+.9*(j%4), .5, 18.2+1.*(j//4), -1.+.9*(j%4), .8, 18.9+1.*(j//4), 5, rot=an+math.pi/2, at=(x, y, 0)) for j in range(8)]; k.box(-1.9, .2, 18, 1.9, .5, 20.2, 6, rot=an+math.pi/2, at=(x, y, 0)); k.box(-1.2, -1.2, 0, 1.2, 1.2, .8, 4, rot=an, at=(x, y, 0))
+        s.clutter = obj('clutter', k.build('clutter', mats)); s.clutter2 = obj('clutter2', k2.build('clutter2', mats))
         # 완공 후 조경: 호수, 포디움, 가로수
         e = Mesh(); lk = Point(0, 0).buffer(330, 40).difference(Point(-60, 70).buffer(190, 40)); lk = affinity.scale(lk, 1.25, .95); lk = max(lk.buffer(-14).buffer(14).geoms, key=lambda p: p.area) if lk.geom_type != 'Polygon' else lk.buffer(-14).buffer(14)
         pav = Point(0, 0).buffer(470, 48); e.cap([p for p in pav.exterior.coords[:-1]], .25, 0); lp = list(lk.exterior.coords[:-1]) if not lk.interiors else None
@@ -676,7 +678,7 @@ class Film:
             o.location = (r*math.cos(an), r*math.sin(an), zz+.2); o.rotation_euler = (0, pit, hd); o.scale = (s.trs,)*3
         for i, o in enumerate(s.rig):
             V(o, T_PILE-.6 < t < T_RAFT+.1); q = s.piles[min(193, int(clamp((t-T_PILE)/1.35)*193*.9 + i*3) if i < 4 else (i*37) % 194)][1]; o.location = (q[0]-7+i*2.2, q[1]+4*(i % 3), pz); o.scale = (s.rgs,)*3; o.rotation_euler = (0, 0, i*.9+.3*math.sin(t*2+i))
-        V(s.clutter, t < 19.6); V(s.park, t >= 19.6)               # 카메라가 꼭대기를 볼 때 교체
+        V(s.clutter, t < 19.6); V(s.clutter2, 9.8 < t < 19.6); V(s.park, t >= 19.6)               # 카메라가 꼭대기를 볼 때 교체
         for o, a, d in s.grow: k = smooth(a-d/2, a+d/2, t); V(o, k > .01); o.scale = (1, 1, max(k, .01))
         # 밤 조명
         for i, o in enumerate(s.flood):
