@@ -61,7 +61,8 @@ void interp(const float*A,const float*dA,const float*cA,const float*B,const floa
  for(int s=0;s<2;s++){const float*d=s?dB:dA,*c=s?cB:cA;for(int j=0;j<h;j++)for(int i=0;i<w;i++){float P[3],x,y,zz;unproj(c,asp,(i+.5f)/w,(j+.5f)/h,d[j*w+i],P);if(!proj(C,asp,P,w,h,&x,&y,&zz))continue;
    int X=lrintf(x),Y=lrintf(y);if(X<0||Y<0||X>=w||Y>=h)continue;if(zz<z[Y*w+X])z[Y*w+X]=zz;}}
 #pragma omp parallel for
- for(int j=0;j<h;j++)for(int i=0;i<w;i++){float v=z[j*w+i];if(v>1e8){float m=0;for(int b=-2;b<=2;b++)for(int a=-2;a<=2;a++){int y=j+b,x=i+a;if(x<0||y<0||x>=w||y>=h)continue;float q=z[y*w+x];if(q<1e8&&q>m)m=q;}v=m>0?m:1e4;}z2[j*w+i]=v;}
+ for(int j=0;j<h;j++)for(int i=0;i<w;i++){float v=z[j*w+i];if(v>1e8){float m=0;for(int b=-2;b<=2;b++)for(int a=-2;a<=2;a++){int y=j+b,x=i+a;if(x<0||y<0||x>=w||y>=h)continue;float q=z[y*w+x];if(q<1e8&&q>m)m=q;}if(m<=0){for(int r=3;r<=28&&m<=0;r++)for(int q=-r;q<=r;q++){int ps[4][2]={{i+q,j-r},{i+q,j+r},{i-r,j+q},{i+r,j+q}};for(int k=0;k<4;k++){int x=ps[k][0],y=ps[k][1];if(x<0||y<0||x>=w||y>=h)continue;float g=z[y*w+x];if(g<1e8&&g>m)m=g;}}}
+   v=m>0?m:(t<.5f?dA:dB)[j*w+i];}z2[j*w+i]=v;}
 #pragma omp parallel for schedule(dynamic,8)
  for(int j=0;j<H;j++)for(int i=0;i<W;i++){float fx=(i+.5f)/W,fy=(j+.5f)/H;int zi=fx*w,zj=fy*h;float D=z2[zj*w+zi];float P[3];unproj(C,asp,fx,fy,D,P);float acc[4]={0},ws=0;
   for(int s=0;s<2;s++){const float*I=s?B:A,*d=s?dB:dA,*c=s?cB:cA;float x,y,zz;if(!proj(c,asp,P,w,h,&x,&y,&zz))continue;if(x<-1||y<-1||x>w||y>h)continue;

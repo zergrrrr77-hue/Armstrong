@@ -42,7 +42,7 @@ def glyph(txt,size,font,track,col=(255,250,240)):
         except Exception: pass
     for ch,q in zip(txt,xs): d.text((120+q,h/2),ch,font=f,fill=255,anchor='lm')
     return np.asarray(m,np.float32)/255,np.asarray(m.filter(ImageFilter.GaussianBlur(size*.42)),np.float32)/255
-def put(im,txt,cx,cy,size,a,font='NanumMyeongjo-Regular.ttf',track=None,blur=0,align='c',shadow=.75):
+def put(im,txt,cx,cy,size,a,font='NanumMyeongjo-Regular.ttf',track=None,blur=0,align='c',shadow=.9):
     if a<=.003: return
     H,W=im.shape[:2]; k=H/1080; size=int(size*k); tr=(size*.16 if track is None else track*k); g,sh=glyph(txt,size,font,tr); gh,gw=g.shape; 
     if blur>.05: g=gaussian_filter(g,blur*k)
@@ -64,11 +64,11 @@ def overlay(im,T):
             g=min(sm01(lo,lo+3,z),1-sm01(hi-3,hi,z) if hi<84 else 1)*f; put(im,txt,.888,yc/H+.055,27,g,align='r',track=2)
     a,b=TITLE
     if a<T<b:
-        out=1-sm01(b-1.2,b,T); F=lambda d,l=1.4:sm01(a+d,a+d+l,T)*out; gx=np.clip(1-np.abs(np.linspace(0,1,W)-.27)/.36,0,1)**1.3; gy=np.clip(1-np.abs(np.linspace(0,1,H)-.42)/.42,0,1)**1.1; im*=1-(.46*F(0,2)*gx[None,:]*gy[:,None])[...,None]
+        out=1-sm01(b-1.2,b,T); F=lambda d,l=1.4:sm01(a+d,a+d+l,T)*out; gx=np.clip(1-np.abs(np.linspace(0,1,W)-.27)/.36,0,1)**1.3; gy=np.clip(1-np.abs(np.linspace(0,1,H)-.48)/.46,0,1)**1.1; im*=1-(.60*F(0,2)*gx[None,:]*gy[:,None])[...,None]
         X=.075; put(im,'부피 기준, 지구에서 가장 큰 나무',X+.004,.262,31,F(0),align='l',track=6); put(im,'제너럴 셔먼',X,.375,118,F(.8,1.8),'NanumMyeongjo-ExtraBold.ttf',12,blur=(1-sm01(a+.8,a+2.6,T))*12,align='l'); put(im,'GENERAL SHERMAN',X+.005,.472,40,F(1.7),'CormorantGaramond[wght].ttf',17,align='l')
         y=int(H*.525); w=int(W*.33*sm01(a+2.2,a+4,T)); im[y:y+max(1,H//720),int(X*W)+8:int(X*W)+8+w]=im[y:y+max(1,H//720),int(X*W)+8:int(X*W)+8+w]*(1-.7*out)+.7*out
         for i,(l,v) in enumerate((('높이','83.8 m'),('둘레','31.1 m'),('줄기 부피','1,487 m³'),('나이','약 2,200년'))):
-            xx=X+.004+(i%2)*.175; yy=.592+(i//2)*.098; f=F(2.6+i*.5); put(im,l,xx,yy-.022,23,f*.85,align='l',track=3); put(im,v,xx,yy+.022,43,f,'NanumMyeongjo-Regular.ttf',2,align='l')
+            xx=X+.004+(i%2)*.175; yy=.592+(i//2)*.098; f=F(2.6+i*.5); put(im,l,xx,yy-.024,27,f*.95,align='l',track=3); put(im,v,xx,yy+.022,43,f,'NanumMyeongjo-Regular.ttf',2,align='l')
 def frame(i,W,H):
     T=i/24; im=np.zeros((H,W,3),np.float32); D=dict(ORDER)
     for n,s in START.items():
@@ -77,7 +77,7 @@ def frame(i,W,H):
             x=shot(n,float(np.clip(t+(0 if n=='seed' else .5/24),0,D[n]-1e-3)),W,H,i); w=1.
             if n not in('seed','aerial'): w=sm01(0,XF,t+.5/24)
             im=im*(1-w)+x*w
-    v=START['aerial']; im*=np.interp(T,[v-.42,v-.25,v-.021,v],[1,0,0,1]); fl=np.exp(-max(T-v,0)*1.7)*(T>=v)*.55; im=im+(1-im)*fl*np.float32([1,.93,.80])
+    v=START['aerial']; im*=np.interp(T,[v-.42,v-.25,v-.021,v],[1,0,0,1]); fl=np.exp(-max(T-v,0)*1.7)*(T>=v)*.38; im=im+(1-im)*fl*np.float32([1,.93,.80])
     im*=sm01(PRE,PRE+2.2,T)*(1-sm01(END-2.2,END-.1,T)); overlay(im,T)
     if T>END-.6: put(im,'제너럴 셔먼 나무  ·  미국 캘리포니아 세쿼이아 국립공원',.5,.50,30,min(sm01(END-.4,END+.7,T),1-sm01(TOTAL-.7,TOTAL-.05,T)),track=5,shadow=0)
     return (np.clip(im,0,1)*255+.5).astype(np.uint8)
