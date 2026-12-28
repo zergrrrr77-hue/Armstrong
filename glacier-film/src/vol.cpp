@@ -15,7 +15,7 @@ extern "C" int vload(const char*f,float scale,const float*s){S={s[0],s[1],s[2]};
   // light [1 2 1]^3 blur removes particle shot noise
   {vector<float>t(d.size());size_t st[3]={1,(size_t)VX,(size_t)VX*VY};for(int a=0;a<3;a++){size_t s=st[a];
     #pragma omp parallel for
-    for(int k=1;k<VZ-1;k++)for(int j=1;j<VY-1;j++){size_t q=((size_t)k*VY+j)*VX;for(int x=1;x<VX-1;x++)t[q+x]=.25f*(d[q+x-s]+d[q+x+s])+.5f*d[q+x];}
+    for(int k=1;k<VZ-1;k++)for(int j=1;j<VY-1;j++){size_t q=((size_t)k*VY+j)*VX;for(int x=1;x<VX-1;x++)t[q+x]=.15f*(d[q+x-s]+d[q+x+s])+.7f*d[q+x];}
     swap(t,d);}}
   LX=VX/LS;LY=VY/LS;LZ=VZ/LS;vector<float>c((size_t)LX*LY*LZ);
   #pragma omp parallel for
@@ -39,7 +39,7 @@ static void ray(V3 o,V3 r,float tmax,float jit,const float*E,const float*A,float
   float t=t0+jit*step;while(t<t1&&T>.004f){V3 p=o+r*t;float x=(p.x-ox)/vx,y=(p.y-oy)/vx,z=(p.z-oz)/vx;int I=x/MS,J=y/MS,K=z/MS;if(I<0||J<0||K<0||I>=MX||J>=MY||K>=MZ){t+=step;continue;}
     if(mxg[(K*MY+J)*MX+I]<2e-5f){ // skip empty macro cell
       float te=1e9;float q[3]={x,y,z};int c[3]={I,J,K};for(int a=0;a<3;a++){float v=R[a]/vx;if(fabsf(v)<1e-7f)continue;float b=(v>0?(c[a]+1)*MS:c[a]*MS);te=min(te,(b-q[a])/v);}t+=max(te,.0f)+step*.51f;continue;}
-    float s=tri(d,VX,VY,VZ,x,y,z);if(s>2e-5f){float w=1.f;{float n=noise(p.x/5.1f,p.y/5.1f,p.z/5.1f,601)+.55f*noise(p.x/2.1f,p.y/2.1f,p.z/2.1f,602);float th=sat(s*9);w=max(0.f,1+mixf(1.35f,.55f,th)*n);}s*=w;
+    float s=tri(d,VX,VY,VZ,x,y,z);if(s>2e-5f){float w=1.f;{float n=noise(p.x/5.1f,p.y/5.1f,p.z/5.1f,601)+.70f*noise(p.x/2.1f,p.y/2.1f,p.z/2.1f,602)+.50f*noise(p.x/.9f,p.y/.9f,p.z/.9f,603);float th=sat(s*9);w=max(0.f,1+mixf(1.6f,.95f,th)*n);}s*=w;
       float od=tri(sun,LX,LY,LZ,x/LS,y/LS,z/LS),vis=tri(sky,LX,LY,LZ,x/LS,y/LS,z/LS);
       float g=p0*expf(-od)+.80f*p1*expf(-.36f*od)+.80f*p2*expf(-.11f*od)+.42f*p2*expf(-.030f*od); /* multiple-scattering octaves, albedo ~1 */float a=1-expf(-s*step);float w2=T*a;
       for(int c=0;c<3;c++)L[c]+=w2*(E[c]*g+A[c]*(vis*1.0f+.14f));T*=1-a;}
@@ -52,3 +52,20 @@ extern "C" void vmarch(int W,int H,const float*cam /*pos, right, up, fwd, tanx, 
     if(t<5e3f){V3 p=o+r*t;shade[q*2]=sunT(p+V3{0,0,1.5f});float x=(p.x-ox)/(vx*LS),y=(p.y-oy)/(vx*LS),z=(p.z-oz)/(vx*LS);shade[q*2+1]=(x>0&&y>0&&x<LX&&y<LY&&z<LZ-1)?tri(sky,LX,LY,LZ,x,y,max(z,.5f)):1;
       if(water[q]){V3 n{nrm[q*3],nrm[q*3+1],nrm[q*3+2]};V3 R=r-n*(2*dot(r,n));if(R.z<.02f)R.z=.02f;R=R*(1/len(R));ray(p,R,700,jt,E,A,step*2.2f,refl+q*4,refl[q*4+3]);}}
     else shade[q*2]=shade[q*2+1]=1;}}
+
+// individually visible droplets: motion-blurred, depth tested, lit by the same light volumes
+extern "C" int vpoints(const char*f,int W,int H,const float*cam,const float*depth,const float*E,const float*A,float gain,float*acc /*rgb + coverage*/){
+  FILE*i=fopen(f,"rb");if(!i)return -1;fseek(i,0,2);size_t n=ftell(i)/28;rewind(i);vector<float>b(n*7);if(fread(b.data(),28,n,i)!=n){fclose(i);return -2;}fclose(i);
+  V3 o{cam[0],cam[1],cam[2]},X{cam[3],cam[4],cam[5]},Y{cam[6],cam[7],cam[8]},Z{cam[9],cam[10],cam[11]};float px=W/(2*cam[12]);
+  #pragma omp parallel for schedule(static,4096)
+  for(size_t a=0;a<n;a++){float*q=&b[a*7];V3 p{q[0],q[1],q[2]},v{q[3],q[4],q[5]};float x=(p.x-ox)/(vx*LS),y=(p.y-oy)/(vx*LS),z=(p.z-oz)/(vx*LS);if(x<0||y<0||z<0||x>=LX||y>=LY||z>=LZ)continue;
+    V3 D=p-o;float dz=dot(D,Z);if(dz<20)continue;float dl=len(D);V3 r=D*(1/dl);
+    // fade by the fog in front of it
+    float od=0;for(int s=1;s<=14;s++){V3 e=p-r*(s*2.2f);float X_=(e.x-ox)/vx,Y_=(e.y-oy)/vx,Z_=(e.z-oz)/vx;if(X_<1||Y_<1||Z_<1||X_>VX-2||Y_>VY-2||Z_>VZ-2)break;od+=2.2f*d[((size_t)Z_*VY+(size_t)Y_)*VX+(size_t)X_];}
+    float T=expf(-od);if(T<.02f)continue;float m=dot(r,S),ph=.10f+.10f*powf(sat(.5f+.5f*m),3);float so=tri(sun,LX,LY,LZ,x,y,z),vs=tri(sky,LX,LY,LZ,x,y,z);float w=q[6]*gain*T*px*px/(dz*dz);
+    float L[3];for(int c=0;c<3;c++)L[c]=E[c]*(ph*expf(-so)+.055f*expf(-.15f*so))*1.6f+A[c]*vs;
+    const int K=5;for(int k=0;k<K;k++){V3 e=D-v*((k+rnd(a,k,1,9))/K/48.f);float zz=dot(e,Z);float u=dot(e,X)/zz*px+W*.5f,t=H*.5f-dot(e,Y)/zz*px;int I=floorf(u-.5f),J=floorf(t-.5f);if(I<0||J<0||I>=W-1||J>=H-1||depth[(size_t)J*W+I]<dl)continue;float fu=u-.5f-I,fv=t-.5f-J;
+      for(int c=0;c<4;c++){float g=w/K*((c&1)?fu:1-fu)*((c>>1)?fv:1-fv);float*o4=acc+4*((size_t)(J+(c>>1))*W+I+(c&1));for(int h=0;h<4;h++){float ad=h<3?L[h]*g:g;
+        #pragma omp atomic
+        o4[h]+=ad;}}}}
+  return n;}

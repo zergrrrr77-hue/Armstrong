@@ -107,7 +107,7 @@ inline V3 iceColor(V3 p,V3 n,float fresh,float opn){
   float mid=n01(x/5,y/5,z/5,4,101),fine=n01(x/1.7f,y/1.7f,z/1.7f,2,102),big=n01(x/34,y/34,z/34,2,103);
   float st=n01(x/80,y/80,z/3.2f,3,104),streak=n01(x/3.6f,y/3.6f,z/55,4,105),patch=n01(x/60,y/60,z/40,2,106);
   V3 pale{.66f,.80f,.86f},body{.42f,.65f,.78f},blue{.095f,.38f,.64f},deep{.010f,.12f,.40f},crust{.77f,.85f,.89f};
-  float b=.85f*sstep(.86f,.12f,opn)+.34f*sstep(.50f,.70f,streak)+.34f*sstep(.46f,.70f,big)+.20f*sstep(.55f,.72f,st)+.12f*(patch-.4f);
+  float b=.85f*sstep(.86f,.12f,opn)+.34f*sstep(.50f,.70f,streak)+.34f*sstep(.46f,.70f,big)+.07f*sstep(.55f,.72f,st)+.12f*(patch-.4f);
   V3 c=mix3(pale,body,sstep(0,.36f,b));c=mix3(c,blue,sstep(.36f,.82f,b));c=mix3(c,deep,sstep(.82f,1.15f,b));
   c=mix3(c,crust,.85f*sstep(.42f,1.0f,n.z+.45f*mid));
   c=mix3(c,crust,.5f*sstep(.56f,.74f,mid)*sstep(.4f,.8f,opn));                       // crushed white scars

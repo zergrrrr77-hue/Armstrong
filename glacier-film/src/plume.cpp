@@ -61,10 +61,15 @@ int main(int c,char**av){
       if(act&&sp>2.5f&&p.z>-R[i]){float e=(.045f+.95f*loose[i])*R[i]*R[i]*min(sp,30.f)*.0105f*sc;int n=e+u01(G);for(int k=0;k<n;k++){V3 q=un();V3 x=p+q*(R[i]*(.8f+.4f*u01(G)));if(x.z<0)continue;add(x,v*(.45f+.5f*u01(G))+rv()*1.2f,.8f,.10f+.35f*u01(G)*u01(G),0);}}}
     // seaward edge of the collapsing mass near the waterline, per 8 m of front
     vector<float>fy(80,1e9f);for(int i=0;i<N;i++){float z=A[i*10+2];if(z<-R[i]*1.2f||z>40)continue;int b=(A[i*10]+320)/8;for(int k=b-1;k<=b+1;k++)if(k>=0&&k<80)fy[k]=min(fy[k],A[i*10+1]-R[i]);}
-    auto edge=[&](float x){int b=min(max((int)((x+320)/8),0),79);return min(fy[b],frontLine(x)+3);};
+    for(int it=0;it<3;it++){auto g=fy;for(int k=1;k<79;k++)fy[k]=(min(g[k-1],60.f)+2*min(g[k],60.f)+min(g[k+1],60.f))/4;}
+    auto edge=[&](float x){float u=min(max((x+320)/8-.5f,0.f),78.f);int b=u;return min(mixf(fy[b],fy[b+1],u-b),frontLine(x)+3);};
     for(int i=0;i<N;i++){V3 p{A[i*10],A[i*10+1],A[i*10+2]},v{A[i*10+7],A[i*10+8],A[i*10+9]};if(v.z>-6||fabs(p.z)>R[i]*1.1f)continue;float e=edge(p.x);if(p.y-R[i]>e+14)continue; // plunging face squeezes water out as a jet sheet
-      float sp=min(-v.z,40.f);int n=.52f*R[i]*R[i]*sp*sc;float gust=.65f+.7f*sat(.5f+noise(p.x/16,f/9.f,0,777));for(int k=0;k<n;k++){float x=p.x+g1(G)*R[i]*.8f,q=sp*gust*(.30f+1.45f*powf(u01(G),1.7f)),th=.75f+.72f*sqrtf(u01(G));
-        add({x,edge(x)-3*u01(G),wh(eta,x,e)+2*u01(G)},V3{g1(G)*.13f*q,-cosf(th)*q,sinf(th)*q}+rv()*.7f,1.15f,.7f+3.8f*u01(G)*u01(G),1);}}
+      float sp=min(-v.z,40.f);int n=.60f*R[i]*R[i]*sp*sc;
+      // the sheet breaks into fingers: each jet lives ~1/3 s with its own direction and reach
+      for(int k=0;k<n;k++){float x0=p.x+g1(G)*R[i]*.8f;const float JW=13;int c=floorf(x0/JW+.35f*(u01(G)-.5f));int ph=hsh(c,1,2)%11,tw=(f+ph)/11;uint32_t h=hsh(c,tw,3,55);float a1=h01(h),a2=h01(hsh(h,1,0)),a3=h01(hsh(h,2,0)),a4=h01(hsh(h,3,0));
+        float reach=.30f+1.75f*powf(a1,2.0f),q=sp*reach*(.35f+.72f*sqrtf(u01(G))),th=.95f+.55f*a2+.045f*g1(G),az=(a3-.5f)*1.1f+.045f*g1(G);float x=(c+.2f+.6f*a4)*JW+g1(G)*(1.f+1.2f*a2);
+        bool fine=u01(G)<.20f;if(fine){q=sp*(.15f+.6f*u01(G));th=.3f+1.2f*u01(G);az=g1(G)*.7f;x=x0;}
+        float ot=u01(G)/24;V3 V{sinf(az)*cosf(th)*q,-cosf(az)*cosf(th)*q,sinf(th)*q};add(V3{x,edge(x)+1.2f*g1(G),wh(eta,x,e)-1.f+7.f*u01(G)*u01(G)}+V*ot,V+rv()*.4f,fine?.7f:1.1f,fine?.8f+1.5f*u01(G):2.f+4.5f*u01(G),1);}}
     for(;ec<ne&&ev[ec*10+1]<(f+1)/24.f;ec++){float*e=&ev[ec*10];V3 p{e[2],e[3],e[4]},v{e[5],e[6],e[7]};float s=e[8];
       if(e[0]==1){float sp=min(len(v),42.f);int n=1.6f*s*s*sp*sc;p.y=min(p.y,edge(p.x)+4);for(int k=0;k<n;k++){float a=u01(G)*6.2832f,r=s*(.7f+.6f*u01(G));V3 o{cosf(a),sinf(a),0};if(o.y>0&&p.y>-25)o.y*=-.8f;
           float th=mixf(.62f,1.45f,sqrtf(u01(G))),q=sp*(.25f+1.75f*powf(u01(G),1.9f));V3 w=o*(cosf(th)*q)+V3{0,0,sinf(th)*q};w=w+V3{v.x*.25f,v.y*.25f-1.5f,0}+rv()*.9f;add({p.x+o.x*r,p.y+o.y*r,p.z+1+2*u01(G)},w,1.15f,.6f+3.6f*u01(G)*u01(G),1);}
@@ -123,10 +128,10 @@ int main(int c,char**av){
       float T=(f+s*.5f)/24.f;
       #pragma omp parallel for schedule(static,65536)
       for(long a=0;a<np;a++){auto&p=pt[a];if(p.m<=0)continue;V3 u=air(p.p);float sp=len(u);V3 q=p.p+V3{T*.7f,T*.4f,-T*.9f};float am=.30f*sp*sstep(0,.5f,p.age)+.25f;u=u+cn(q,85)*am+cn(q,31)*(am*.55f)+cn(q,13)*(am*.30f);
-        float e=exp(-dt/p.tau);V3 g{0,0,-9.81f};V3 vt=u+g*p.tau;p.v=vt+(p.v-vt)*e;p.p=p.p+p.v*dt;p.age+=dt;p.m*=p.type?.9985f:.9978f;if(p.type==1)p.tau=max(p.tau*(1-.55f*dt),.17f);if(p.type==0)p.tau=max(p.tau*(1-.4f*dt),.06f);
+        float e=exp(-dt/p.tau);V3 g{0,0,-9.81f};V3 vt=u+g*p.tau;p.v=vt+(p.v-vt)*e;p.p=p.p+p.v*dt;p.age+=dt;p.m*=p.type?.9955f:.9955f;if(p.type==1)p.tau=max(p.tau*(1-.42f*dt),.30f+.55f*h01((uint32_t)a*2654435761u));if(p.type==0)p.tau=max(p.tau*(1-.4f*dt),.06f);
         float w=wh(eta,p.p.x,p.p.y);if(p.p.z<w&&p.p.y<frontLine(p.p.x)+2){if(p.type==1&&p.age>.3f){int i=(p.p.x+1024)/2,j=(min(p.p.y,-3.f)+1024)/2;if(i>=0&&j>=0&&i<WX&&j<WY){
               #pragma omp atomic
-              foam[j*WX+i]+=.012f/sc;}p.m=0;}else{p.p.z=w+.2f;p.v.z=fabs(p.v.z)*.1f;p.m*=.985f;}}
+              foam[j*WX+i]+=.012f/sc;}p.m=0;}else{p.p.z=w+.2f+5.f*h01((uint32_t)a*7919u+f)*sat(len(p.v)*.12f);p.v.z=fabs(p.v.z)*.1f;p.m*=.985f;}}
         if(p.p.z<-6||p.p.z>300||p.p.x<X0||p.p.x>-X0||p.p.y<Y0||p.p.y>135)p.m=0;}
       size_t w=0;for(size_t a=0;a<pt.size();a++)if(pt[a].m>1e-5f)pt[w++]=pt[a];pt.resize(w,Pt{});
       for(auto&h:ch){if(h.st==0)continue;if(h.st==1){float k=.5f*1.25f*1.f/(900*h.s*.9f);V3 r=h.v-air(h.p);h.v=h.v-r*min(.5f,k*len(r)*dt*4);h.v.z-=9.81f*dt;h.p=h.p+h.v*dt;h.ph+=h.w*dt;
@@ -141,6 +146,9 @@ int main(int c,char**av){
       for(int c=0;c<8;c++){float w=m*((c&1)?x:1-x)*((c&2)?y:1-y)*((c&4)?z:1-z);size_t q=((size_t)(k+(c>>2))*VY+j+((c>>1)&1))*VX+i+(c&1);
         #pragma omp atomic
         den[q]+=w;}}
+    // coarse droplets / ice crumbs drawn individually by the compositor
+    {vector<float>o;for(size_t a=0;a<pt.size();a++){auto&p=pt[a];if(hsh(a,f/400,5)%(p.type?7:16))continue;if(p.type?p.age>5.5f:p.age>2.2f)continue;float w=p.m*sc*(p.type?sat(1.25f-p.age/5.5f):.6f*sat(1.2f-p.age/2.2f));o.insert(o.end(),{p.p.x,p.p.y,p.p.z,p.v.x,p.v.y,p.v.z,w});}
+      char nm[64];sprintf(nm,"/p%04d.pts",f);FILE*q=fopen((O+nm).c_str(),"wb");fwrite(o.data(),4,o.size(),q);fclose(q);}
     // sparse 8^3 blocks, sqrt-quantised to 8 bit against the block maximum
     {const int BX=(VX+7)/8,BY=(VY+7)/8,BZ=(VZ+7)/8;vector<vector<uint8_t>>sl(BZ);
       #pragma omp parallel for schedule(dynamic)

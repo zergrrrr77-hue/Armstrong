@@ -64,17 +64,17 @@ int main(int c,char**av){
       auto f=[&](V3 p){float cd=cell(warp(p))-.9f*hp;if(p.z<-23)return 1.f;if(cd>1.6f*hp)return cd;return max(cd,glacier(p));};
       nets(lo,(hi.x-lo.x)/hp+2,(hi.y-lo.y)/hp+2,(hi.z-lo.z)/hp+2,hp,f,ms[n]);
       attrs(ms[n]);}
-    vector<V3>V;vector<int>Q,off;vector<uint32_t>F;vector<float>phys;vector<V3>hull;int np=0;vector<int>hoff;
-    for(size_t n=0;n<ids.size();n++){Mesh&m=ms[n];if(m.q.size()<4*60)continue;
+    vector<V3>V;vector<int>Q,off,pid;vector<int>ri;vector<float>rp;if(c>5){auto L=[&](auto&v,string f){FILE*i=fopen((string(av[5])+f).c_str(),"rb");fseek(i,0,2);v.resize(ftell(i)/4);rewind(i);if(fread(v.data(),4,v.size(),i)){}fclose(i);};L(ri,"/pids.bin");L(rp,"/pphys.bin");}vector<uint32_t>F;vector<float>phys;vector<V3>hull;int np=0;vector<int>hoff;
+    for(size_t n=0;n<ids.size();n++){Mesh&m=ms[n];int rk=-1;if(c>5){if(np<(int)ri.size()&&ri[np]==(int)n)rk=np;else continue;}else if(m.q.size()<4*60)continue;
       double vol=0;double cx=0,cy=0,cz=0;V3 o=m.v[0];
       for(size_t i=0;i<m.q.size();i+=4)for(int t=0;t<2;t++){V3 a=m.v[m.q[i]]-o,b=m.v[m.q[i+1+t]]-o,d=m.v[m.q[i+2+t]]-o;double w=dot(a,cross(b,d))/6;vol+=w;cx+=w*(a.x+b.x+d.x)/4;cy+=w*(a.y+b.y+d.y)/4;cz+=w*(a.z+b.z+d.z)/4;}
-      if(vol<12)continue;V3 C{float(cx/vol)+o.x,float(cy/vol)+o.y,float(cz/vol)+o.z};
+      if(rk<0&&vol<12)continue;V3 C{float(cx/vol)+o.x,float(cy/vol)+o.y,float(cz/vol)+o.z};if(rk>=0){C={rp[rk*4],rp[rk*4+1],rp[rk*4+2]};vol=rp[rk*4+3];}pid.push_back(n);
       off.push_back(V.size());off.push_back(Q.size());int b=V.size();for(auto&v:m.v)V.push_back(v-C);for(int q:m.q)Q.push_back(q+0);(void)b;F.insert(F.end(),m.fresh.begin(),m.fresh.end());
       hoff.push_back(hull.size());for(int a=0;a<42;a++){float z=1-2*(a+.5f)/42,r=sqrt(1-z*z),ph=a*2.399963f;V3 d{r*cosf(ph),r*sinf(ph),z};float bst=-1e9;V3 w=C;for(auto&v:m.v){float t=dot(v,d);if(t>bst)bst=t,w=v;}hull.push_back((w-C)*.94f);}
       phys.insert(phys.end(),{C.x,C.y,C.z,(float)vol});np++;}
     off.push_back(V.size());off.push_back(Q.size());
     printf("pieces %d verts %zu quads %zu\n",np,V.size(),Q.size()/4);
-    wr(out+"/pv.bin",V);wr(out+"/pq.bin",Q);wr(out+"/poff.bin",off);wr(out+"/pfresh.bin",F);wr(out+"/pphys.bin",phys);wr(out+"/phull.bin",hull);
+    wr(out+"/pids.bin",pid);wr(out+"/pv.bin",V);wr(out+"/pq.bin",Q);wr(out+"/poff.bin",off);wr(out+"/pfresh.bin",F);wr(out+"/pphys.bin",phys);wr(out+"/phull.bin",hull);
   }
   if(what!="pieces"){
     auto dynSdf=[&](V3 p){if(p.x<XC0-45||p.x>XC1+45||p.y>150)return -1e3f;V3 q=M(warp(p));float a=1e9,b=1e9;int ia=-1,ib=-1;

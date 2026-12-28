@@ -19,7 +19,7 @@ s=lambda a,lo,hi:(lambda x:x*x*(3-2*x))(np.clip((a-lo)/(hi-lo),0,1))
 mask=s(spec(2.,1,12),-.3,1.1)
 h=mask*(1.25*chips(130,1.,np.inf)+.55*chips(900,1.,np.inf)+.22*chips(7000,.6,2))*.55
 h+=.20*spec(1.7,3,300,.12,1.)*(1-.6*mask)          # vertical melt runnels
-h+=.05*spec(1.6,6,400,1.,.15)                      # faint layering
+h+=.018*spec(1.6,6,400,1.,.15)                      # faint layering
 h+=.035*spec(1.1,40,900)*(.4+.9*mask)
 cr=np.abs(spec(2.1,2,70,.25,1.))+.12*(1-mask); h-=.4*s(cr,.03,.0)
 h=(h-h.min())/(np.ptp(h)); a=np.clip(.5+.17*spec(1.5,4,700)+.16*(G(h,1.5,mode='wrap')-G(h,30,mode='wrap'))*6-.12*s(cr,.05,0),0,1)
