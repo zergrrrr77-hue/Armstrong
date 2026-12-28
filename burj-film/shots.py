@@ -5,6 +5,7 @@ from detail import *
 from detail import V3, unit
 from shapely.geometry import Polygon, Point
 
+from shapely.geometry import Point, Polygon, LineString
 class Set:
     t = 1.; tod = None; dof = None
     def __init__(s, f):
@@ -66,8 +67,9 @@ class Pile(Set):
     t, tod = 3.05, .655
     def build(s):
         h = s.h; s.B = Matrix.Translation((-6,4,-23.75)); s.rig = Rig(h); s.sub.append(s.rig)
-        s.o(grid('pileG', h['soil'], -42, 42, -42, 42, .12, lambda X, Y: .26*fbm(X,Y,.30,6,3)+.10*fbm(X,Y,2.,4,8)-.13*np.exp(-((np.abs(np.hypot(X-20,Y+9)-24)-1.4)/.28)**2)-3.*np.clip((np.hypot(X,Y)-33)/8,0,1)-.25*np.exp(-(np.hypot(X,Y)/2.2)**4)))
-        r = random.Random(2); L = [(x, y, .05+k*.2, k, r.randrange(12)) for _ in range(4200) for x, y, k in [(r.gauss(0,12), r.gauss(0,12), r.random()**9*.13+.011)] if math.hypot(x,y) > 1.3]; L += [(x, y, max(0, 1.1*math.exp(-((x+11)**2+(y-5.6)**2)/4.5))+.05, r.random()**3*.16+.03, r.randrange(12)) for _ in range(2600) for x, y in [(r.gauss(-11,1.6), r.gauss(5.6,1.6))]]; s.o(rocks(L, h['soil']))
+        s.z = lambda X, Y: .26*fbm(X,Y,.30,6,3)+.10*fbm(X,Y,2.,4,8)-.13*np.exp(-((np.abs(np.hypot(X-20,Y+9)-24)-1.4)/.28)**2)-3.*np.clip((np.hypot(X,Y)-33)/8,0,1)-.25*np.exp(-(np.hypot(X,Y)/2.2)**4)
+        s.g = lambda x, y: float(s.z(np.array([[x]]), np.array([[y]]))[0,0]); s.o(grid('pileG', h['soil'], -42, 42, -42, 42, .12, s.z))
+        r = random.Random(2); L = [(x, y, .05+k*.2, k, r.randrange(12)) for _ in range(4200) for x, y, k in [(r.gauss(0,12), r.gauss(0,12), r.random()**9*.13+.011)] if math.hypot(x,y) > 1.3]; L += [(x, y, max(0, 1.1*math.exp(-((x+11)**2+(y-5.6)**2)/4.5))+.05, r.random()**3*.16+.03, r.randrange(12)) for _ in range(2600) for x, y in [(r.gauss(-11,1.6), r.gauss(5.6,1.6))]]; A = np.array(L); A[:,2] += s.z(A[:,0], A[:,1])-.05+A[:,3]*.05; s.o(rocks(A, h['soil']))
         g = Mesh()                                              # 강제 케이싱
         def ring(x, y, z0, z1, R=.86):
             g.tube([(x,y,z0),(x,y,z1)], R, 48, IX['gry'], caps=False); g.tube([(x,y,z1),(x,y,z0)], R-.03, 48, IX['blk'], caps=False); [g.tube([(x+(R+.02)*math.cos(TAU*k/48), y+(R+.02)*math.sin(TAU*k/48), z) for k in range(49)], .035, 8, IX['gry']) for z in (z1-.03, z0+.55)]
@@ -75,22 +77,23 @@ class Pile(Set):
         done = [(-4.6,-3.6),(4.9,5.4),(-5.2,9.6),(9.6,1.2),(1.0,-8.5),(-12,-5),(6.5,-6.2),(-14.5,11.5),(1.2,13.2)]
         for x, y in done:                                       # 먼저 끝난 말뚝: 콘크리트 머리와 남은 철근
             g.tube([(x,y,-1),(x,y,.38)], .75, 40, IX['conc']); [g.tube([(x+.62*math.cos(a), y+.62*math.sin(a), .3), (x+.62*math.cos(a), y+.62*math.sin(a), 1.7+.06*r.random())], .021, 8, IX['rebar']) for a in np.linspace(0,TAU,21)[:-1]]; [g.tube([(x+.645*math.cos(TAU*k/28), y+.645*math.sin(TAU*k/28), z) for k in range(29)], .010, 6, IX['rebar']) for z in (.6,.9,1.2)]
-        for j in range(3): [g.tube([(4.+i*.09, -13, .15+j*.08), (4.+i*.09, -2., .15+j*.08)], .018, 7, IX['rebar']) for i in range(9)]
-        for x, y in ((7.6,-2.6),(8.4,-2.9)): g.box(-.6,-.4,.0,.6,.4,.12, IX['wood'], at=(x,y,.1))
-        s.mesh(g, 'pileM', .006); c = Mesh(); H = 15.; s.H = H   # 철근망
+        zb = max(s.g(4.4, y) for y in np.linspace(-13,-2,40))+.02
+        for j in range(3): [g.tube([(4.+i*.09, -13, zb+j*.08), (4.+i*.09, -2., zb+j*.08)], .018, 7, IX['rebar']) for i in range(9)]
+        for x, y in ((7.6,-2.6),(8.4,-2.9)): g.box(-.6,-.4,.0,.6,.4,.12, IX['wood'], at=(x,y,s.g(x,y)))
+        s.zr = max(s.g(-13.1+dx, 4+dy) for dx in np.linspace(-2.2,2.2,12) for dy in (-1.6,-1.3,1.3,1.6))-.04; s.mesh(g, 'pileM', .006); c = Mesh(); H = 15.; s.H = H   # 철근망
         for k in range(22): a = TAU*k/22; c.tube([(.655*math.cos(a), .655*math.sin(a), z) for z in (0, H)], .020, 8, IX['rebar'])
         n = int(H/.16*22); c.tube([(.685*math.cos(TAU*i/22), .685*math.sin(TAU*i/22), .15+(H-.5)*i/n) for i in range(n)], .0095, 6, IX['rebar']); [c.tube([(.625*math.cos(TAU*k/32), .625*math.sin(TAU*k/32), z) for k in range(33)], .024, 8, IX['rebar']) for z in np.arange(.4,H,2.)]
         for z in np.arange(1.,H,2.): [c.disc((.74*math.cos(a), .74*math.sin(a), z), (math.sin(a),-math.cos(a),0), .085, .05, 16, IX['conc']) for a in (0,2.1,4.2)]
         for k in range(4): a = TAU*k/4+.3; c.tube([(.64*math.cos(a), .64*math.sin(a), H-.3), (0,0,H+2.6)], .013, 8, IX['cable'])
         c.box(-.14,-.10,H+2.5,.14,.10,H+3.2, IX['yel']); c.tube([(0,0,H+3.1),(0,0,H+60)], .017, 8, IX['cable']); s.cage = s.o(obj('cageH', c.fine('cageH', mats(h), 0))); s.cage['free'] = 1; s.crew(8, 2); s.pf = Puffs(h['dust'], 20); s.o(s.pf.o); s.drip = s.o(rocks([(0,0,0,.1,0)], h['soil'], 'drip'))
     def set(s, u):
-        f = s.f; hidefilm(f, 'exc', 'men', 'rig'); O = s.B.translation; s.base()
+        f = s.f; hidefilm(f, 'exc', 'men', 'rig'); O = s.B.translation; s.base(); G = s.g
         for o, p in f.piles:
             if math.hypot(p[0]-O.x, p[1]-O.y) < 24: o.hide_render = o.hide_viewport = True
-        z = 1.5-1.02*u; sw = .035*math.sin(u*1.9); s.cage.matrix_world = s.B@Matrix.Translation((sw, .025*math.cos(u*1.6), z))@Matrix.Rotation(.10*math.sin(u*.8), 4, 'Z'); s.rig.set(O.x-13.1, O.y+4., O.z+.05, 0., 4.6+1.1*math.sin(u*.9-.4), u*7.); H = s.men; gz = .0
+        z = 1.5-1.02*u; sw = .035*math.sin(u*1.9); s.cage.matrix_world = s.B@Matrix.Translation((sw, .025*math.cos(u*1.6), z))@Matrix.Rotation(.10*math.sin(u*.8), 4, 'Z'); s.rig.set(O.x-13.1, O.y+4., O.z+s.zr, 0., 4.6+1.1*math.sin(u*.9-.4), u*7.); H = s.men
         for i, (a, d) in enumerate(((2.55,1.30),(-2.2,1.30),(.95,1.32),(-.75,1.34))):      # 네 사람이 둘러서서 철근망을 잡아 준다
-            x, y = d*math.cos(a), d*math.sin(a); q = .5*(1+math.sin(u*2.6+i*1.7)); H[i].pose(x, y, gz, a+math.pi+.1*math.sin(u+i), hip=.91, lean=.16+.05*q, hl=(.56,.20,1.24+.16*q), hr=(.55,-.18,1.40-.18*q), look=-.12+.2*q, fl=(.16,.15), fr=(-.14,-.15))
-        H[4].pose(1.2, -3.9, gz, 1.9, hl=(.30,.30,1.55+.12*math.sin(u*4)), hr=(.25,-.30,1.62+.12*math.sin(u*4)), look=-.55); H[5].pose(-6.9, 2.2, gz, 2.6, hip=.90, hl=(.2,.3,1.0), hr=(.3,-.2,1.1)); walk(H[6], -4.2+u*.7, 7.2-u*.3, gz, -.4, u*1.4); H[7].pose(-3.6, -4.4, gz, .5, hip=.60, lean=.7, hl=(.5,.12,.55), hr=(.52,-.1,.72+.05*math.sin(u*9)), fl=(.2,.2), fr=(-.15,-.2))
+            x, y = d*math.cos(a), d*math.sin(a); q = .5*(1+math.sin(u*2.6+i*1.7)); H[i].pose(x, y, G(x,y), a+math.pi+.1*math.sin(u+i), hip=.91, lean=.16+.05*q, hl=(.56,.20,1.24+.16*q), hr=(.55,-.18,1.40-.18*q), look=-.12+.2*q, fl=(.16,.15), fr=(-.14,-.15))
+        H[4].pose(1.2, -3.9, G(1.2,-3.9), 1.9, hl=(.30,.30,1.55+.12*math.sin(u*4)), hr=(.25,-.30,1.62+.12*math.sin(u*4)), look=-.55); H[5].pose(-6.9, 2.2, G(-6.9,2.2), 2.6, hip=.90, hl=(.2,.3,1.0), hr=(.3,-.2,1.1)); walk(H[6], -4.2+u*.7, 7.2-u*.3, G(-4.2+u*.7,7.2-u*.3), -.4, u*1.4); H[7].pose(-3.6, -4.4, G(-3.6,-4.4), .5, hip=.60, lean=.7, hl=(.5,.12,.55), hr=(.52,-.1,.72+.05*math.sin(u*9)), fl=(.2,.2), fr=(-.15,-.2))
         R = random.Random(4); L = [(-9.4+R.gauss(0,.5), 4+R.gauss(0,.5), 4.4-((u*2.4+R.random()) % 1)**2*4.6, R.uniform(.02,.09), i) for i in range(90)]; rocks(L, s.h['soil'], o=s.drip)
         c = V3(8.6-.30*u, -3.9-.45*u, 1.35+.25*u)+sway(u); s.pf.set([(-9.3+R.gauss(0,1.2), 4+R.gauss(0,1), .8+R.random()*1.6, 1.3+R.random(), .20, R.random()) for _ in range(14)], c); s.cam(c, (-.7,.35,lerp(3.55,2.9,u/5)), 50, (0,0,1.6), 2.8)
 
@@ -332,13 +335,32 @@ class Weld(Set):
             for k in range(8): a = TAU*(k+.5)/8; g.box(R-.01,-.02,z0,R+.10,.02,z1,IX[mt],at=(x,y,0),rot=a)
         for x, y in s.T: pipe(g, x, y, 2.05, -40, 5.4)
         for x, y in s.T: [g.tube([(x+(2.05-.35*k/3)*math.cos(TAU*i/40), y+(2.05-.35*k/3)*math.sin(TAU*i/40), 5.4+.02*k) for i in range(41)], .05, 8, IX['gry']) for k in range(3)]
+        s.G = [math.radians(q) for q in (25,145,265)]; rot2 = lambda x, y, a, z: (x*math.cos(a)-y*math.sin(a), x*math.sin(a)+y*math.cos(a), z)
+        for a in s.G:                                            # 기둥 사이를 메우는 격자 발판(기둥에 닿는 곳에서 잘라 낸다)
+            zone = Point(0,0).buffer(6.56,64).difference(Point(0,0).buffer(2.84,48)).intersection(Polygon([(0,0),(12,-12*math.tan(1.04)),(12,12*math.tan(1.04))]))
+            for tx, ty in s.T: zone = zone.difference(Point(tx*math.cos(a)+ty*math.sin(a), -tx*math.sin(a)+ty*math.cos(a)).buffer(2.19,48))
+            zone = max(getattr(zone,'geoms',[zone]), key=lambda q: q.area)
+            def cut(L, r0, m):
+                for q in getattr(zone.intersection(L),'geoms',[zone.intersection(L)]):
+                    if q.length > .05: A, B = q.coords[0], q.coords[-1]; g.rod(rot2(*A,a,0), rot2(*B,a,0), r0, 5, m)
+            for y in np.arange(-3.5,3.5,.10): cut(LineString([(0,y),(9,y)]), .011, IX['galv'])
+            for x in np.arange(2.9,6.6,.24): cut(LineString([(x,-6),(x,6)]), .008, IX['galv'])
+            E = list(zone.exterior.coords); [g.rod(rot2(*A,a,.01), rot2(*B,a,.01), .028, 6, IX['gry']) for A, B in zip(E,E[1:])]
+            g.box(2.76,-2.05,1.62,3.24,2.05,2.2,IX['red'],at=(0,0,0),rot=a); [g.box(2.74,y,1.60,3.26,y+.05,2.22,IX['red'],at=(0,0,0),rot=a) for y in (-1.2,-.4,.36,1.16)]; g.box(2.70,-.5,2.2,3.30,.5,2.26,IX['gry'],at=(0,0,0),rot=a)     # 유압 잭을 받치는 보
         def ring(z, r0, r1):                                     # 원형 작업 발판
             N = 72
             for k in range(N):
                 a = TAU*k/N; b = TAU*(k+1)/N; [g.rod((q*math.cos(a),q*math.sin(a),z),(q*math.cos(b),q*math.sin(b),z),.030,6,IX['gry']) for q in (r0,r1)]; [g.beam((r0*math.cos(e),r0*math.sin(e),z),(r1*math.cos(e),r1*math.sin(e),z),.012,IX['galv']) for e in np.linspace(a,b,5)[:-1]]
                 g.box(-.01,-(r1*math.pi/N),z,.01,r1*math.pi/N,z+.17,IX['yel'],at=(r1*math.cos((a+b)/2),r1*math.sin((a+b)/2),0),rot=(a+b)/2)
             for q in np.linspace(r0+.12,r1-.1,9): g.tube([(q*math.cos(TAU*k/N),q*math.sin(TAU*k/N),z) for k in range(N+1)], .008, 5, IX['galv'])
-            rail(g, [(r1*math.cos(TAU*k/30),r1*math.sin(TAU*k/30),z) for k in range(31)]); [g.beam((r0*.8*math.cos(a),r0*.8*math.sin(a),z-2.3),(r1*math.cos(a),r1*math.sin(a),z-.05),.06,IX['red']) for a in np.linspace(0,TAU,13)[:-1]]; [g.beam((r0*.7*math.cos(a),r0*.7*math.sin(a),z-.06),(r1*math.cos(a),r1*math.sin(a),z-.06),.055,IX['red']) for a in np.linspace(0,TAU,13)[:-1]]
+            rail(g, [(r1*math.cos(TAU*k/30),r1*math.sin(TAU*k/30),z) for k in range(31)])
+            for x, y in s.T:                                     # 까치발: 기둥 벽에서 발판 바깥 테두리까지
+                for da in (-.44,-.22,0,.22,.44):
+                    a = math.atan2(y, x)+da; q = 4.3*math.cos(da)+math.sqrt(2.05**2-(4.3*math.sin(da))**2)-.04; c, e = math.cos(a), math.sin(a)
+                    g.beam((q*c,q*e,z-2.3),(r1*c,r1*e,z-.07),.06,IX['red']); g.beam((q*c,q*e,z-.07),(r1*c,r1*e,z-.07),.055,IX['red']); g.box(-.03,-.16,-2.55,.05,.16,-2.05,IX['gry'],at=(q*c,q*e,z),rot=a)
+            for a in s.G:                                        # 기둥 사이: 가로보와 장선
+                g.box(2.86,-2.0,-.34,3.10,2.0,-.10,IX['red'],at=(0,0,z),rot=a)
+                for y in (-1.1,-.37,.37,1.1): g.beam(rot2(3.0,y,a,z-.07), rot2(math.sqrt(r1*r1-y*y),y,a,z-.07), .055, IX['red'])
         ring(0,6.55,8.7); ring(-9,6.55,8.4); ring(-18,6.55,8.4); [g.rod((8.35*math.cos(a+e),8.35*math.sin(a+e),-18),(8.35*math.cos(a+e),8.35*math.sin(a+e),1.1),.03,8,IX['yel']) for a in (1.1,3.6) for e in (-.03,.03)]; [g.rod((8.35*math.cos(a-.03),8.35*math.sin(a-.03),z),(8.35*math.cos(a+.03),8.35*math.sin(a+.03),z),.014,6,IX['yel']) for a in (1.1,3.6) for z in np.arange(-17.8,1,.3)]
         for a in (.44,2.53,4.63):                                # 유압 잭
             x, y = 3.0*math.cos(a), 3.0*math.sin(a); g.tube([(x,y,2.2),(x,y,4.9)],.34,24,IX['red']); g.tube([(x,y,4.9),(x,y,7.6)],.19,24,IX['chrome']); g.box(-.6,-.6,7.6,.6,.6,7.9,IX['yel'],at=(x,y,0),rot=a); g.tube([(x+.34,y,2.6),(x+.9,y+.2,2.3),(x*1.6,y*1.6,.6),(x*2.3,y*2.3,.15)],.03,8,IX['hose'])
@@ -454,7 +476,7 @@ class Hero:
         if on:
             small = min(f.rs[min(n,S.NF-1)]) < 26
             for i in range(n, S.NF): V(f.co[i], small and i <= n+2)
-            for i, o in enumerate(f.scr): o.location.z = max(0, (n-3+i)*S.FH+.5)
+            for i, o in enumerate(f.scr): o.location.z = (n-3+i)*S.FH+.5
             a = 1.2+.55*math.sin(t*1.3); s.place(a, z)
     def place(s, a, z): A = (.95,.12,-.38,-1.02); s.bm.set(1.5, 0, z+20.5, a, A, V3(1.5,0,z+20.5)+sum((V3(l*math.cos(e)*math.cos(a), l*math.cos(e)*math.sin(a), l*math.sin(e)) for l, e in zip(s.bm.L, A)), V3(0,0,-6.)))
 NF_ = 110

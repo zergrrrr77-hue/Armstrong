@@ -518,7 +518,12 @@ class Film:
                         for j in range(2):
                             if R0.random() < .8: c0 = R0.random(); q.box(-.95, -2.3, .35, .95, 2.3, 1.05, 1 if c0 > .6 else 0, c0, at=(-17+i*2.9, -4+j*7, 0)); q.box(-.8, -1.2, 1.05, .8, 1.1, 1.65, 11, at=(-17+i*2.9, -4+j*7, 0))
                 else:                                          # 흙더미
-                    for i in range(3): q.blob(-12+i*11, R0.uniform(-3, 3), 0, R0.uniform(6, 9), 10, rnd=R0, sq=.55, n=13)
+                    for i in range(3):
+                        y0, rr = R0.uniform(-3, 3), R0.uniform(6, 9); Mesh().blob(0, 0, 0, rr, 10, rnd=R0, sq=.55, n=13)      # (난수 순서 유지)
+                        pz = rr*31+sec*7; lob = lambda b: 1+.09*math.sin(2*b+pz)+.05*math.sin(5*b+pz*2)+.025*math.sin(11*b+pz*3)
+                        def pt(j, b): u = j/16; w = rr*u*lob(b); return (-12+i*11+w*math.cos(b), y0+w*math.sin(b), max(-.3, rr*.52*(1-u)**1.0*(1-.35*math.exp(-(u/.16)**2))+.20*math.sin(b*7+u*9+pz)*u*(1-u)*2+.12*math.sin(b*17+u*23+pz)*(1-u)-(.3 if j == 16 else 0)))
+                        for j in range(16):
+                            for b in range(56): b0, b1 = TAU*b/56, TAU*(b+1)/56; q.face([pt(j, b0), pt(j+1, b0), pt(j+1, b1)] + ([pt(j, b1)] if j else []), None, 10, .5)
                 lo, hi = zr(cx, cy, 18, ro, 8); (k if lo > -.35 and hi < .6 else k2).add(q, cx, cy, 0, ro)
         for i in range(150):                                  # 가설 울타리
             a0, a1 = TAU*i/150, TAU*(i+.96)/150; k.face([(300*math.cos(a0),300*math.sin(a0),0), (300*math.cos(a1),300*math.sin(a1),0), (300*math.cos(a1),300*math.sin(a1),2.6), (300*math.cos(a0),300*math.sin(a0),2.6)], [(0,0),(12,0),(12,2.6),(0,2.6)], 0 if i % 9 else 12, .5)
@@ -555,7 +560,8 @@ class Film:
         for y in (-560, -1300, 1500, 2300): road((-6000, y), (6000, y), 26, .6)
         for x in (-1900, -1250, -620, 620, 1250, 1900): road((x, -5000), (x, 4200), 24, .5)
         ring = [(520*math.cos(TAU*i/48), 520*math.sin(TAU*i/48)) for i in range(49)]
-        for p, q in zip(ring, ring[1:]): road(p, q, 22, .65)
+        for i in range(240):                                  # 순환도로: 이음새 없이 이어 붙인다
+            u, v = TAU*i/240, TAU*(i+1)/240; a.face([(509*math.cos(u),509*math.sin(u),.65), (509*math.cos(v),509*math.sin(v),.65), (531*math.cos(v),531*math.sin(v),.65), (531*math.cos(u),531*math.sin(u),.65)][::-1], [(1,520*u),(1,520*v),(-1,520*v),(-1,520*u)][::-1])
         obj('roads', a.build('roads', [m['road']]))
         far = Mesh(); R2 = random.Random(12)
         def shape(w, l, k, sc=1.):
@@ -574,7 +580,7 @@ class Film:
                 if st < .3: [q.box(sx*w*.5-.5, -l*.16, 0, sx*w*.5+.5, l*.16, h+7, 0, (r+.4) % 1) for sx in (-1, 1)]
             else:
                 q.wall(P, 0, h+1., 0, r); q.cap(P, h, 0, r)
-                if R2.random() > .55: q.box(-w/2, -l/2, 0, -w*.05, l/2, h*R2.uniform(1.2, 1.7)+2, 0, r)
+                if R2.random() > .55: q.box(-w/2, -l/2, h+1., -w*.05, l/2, h*R2.uniform(1.2, 1.7)+2, 0, r)
                 if detail:
                     for _ in range(R2.randint(2, 5)): a0, b0 = R2.uniform(-w*.4, w*.32), R2.uniform(-l*.4, l*.32); q.box(a0, b0, h, a0+R2.uniform(1.5, 5), b0+R2.uniform(1.5, 4), h+R2.uniform(1.2, 3.2), 0, R2.random())
             ms.add(q, x, y)
@@ -646,7 +652,7 @@ class Film:
         for i in range(NF):
             s.st[i].scale = (1, 1, clamp(F - i, .12, 1)); s.co[i].scale = (1, 1, clamp(F + 4 - i, .1, 1))
         for i in range(NF): s.gl[i].scale = (1, 1, clamp(G - i, .05, 1))
-        for i, o in enumerate(s.scr): V(o, 0 < F and t < T_TOP + .25); o.data = s.scrm[top]; o.location = (0, 0, max(0, (F - 2.2 + i*1.0)*FH))
+        for i, o in enumerate(s.scr): V(o, 0 < F and F - 2.2 + i > -1 and t < T_TOP + .25); o.data = s.scrm[top]; o.location = (0, 0, (F - 2.2 + i*1.0)*FH)
         tip = NF*FH
         for i, (o, z0, z1) in enumerate(s.sp):
             a = lerp(T_TOP-.1, T_SPIRE, i/6.4); k = smooth(a, a+.95, t); V(o, k > .01); o.location = (0, 0, lerp(570, z0, k)); o.scale = (1, 1, max(.05, k)); tip = max(tip, o.location.z + (z1-z0)*k) if k > .01 else tip
