@@ -59,9 +59,9 @@ def overlay(im,T):
     if .5<u<13.7:
         z=shots.ascent(np.clip(u/14,0,1))[0][2]; z=min(83.8,z*83.8/76.2); f=min(sm01(.5,1.6,u),1-sm01(13.0,13.65,u)); x=int(W*.905); y0,y1=int(H*.20),int(H*.80); k=H/1080; w=max(1,int(1.6*k)); im[y0:y1,x:x+w]=im[y0:y1,x:x+w]*(1-.55*f)+.55*f; yc=int(y1-(y1-y0)*z/83.8); im[yc:y1,x-w:x+2*w]=im[yc:y1,x-w:x+2*w]*(1-f)+f*np.float32([1,.86,.62]); 
         for m in range(0,81,10): yy=int(y1-(y1-y0)*m/83.8); im[yy:yy+w,x:x+int(12*k)]=im[yy:yy+w,x:x+int(12*k)]*(1-.6*f)+.6*f
-        put(im,f'{z:.0f} m',.888,yc/H,54,f,'CormorantGaramond[wght].ttf',2,align='r')
+        put(im,f'{z:.0f} m',.888,yc/H,60,f,'CormorantGaramond[wght].ttf',2,align='r')
         for lo,hi,txt in((37,56,'여기서야 첫 번째 큰 가지가 시작된다'),(68,84.5,'아파트 약 30층 높이')):
-            g=min(sm01(lo,lo+3,z),1-sm01(hi-3,hi,z) if hi<84 else 1)*f; put(im,txt,.888,yc/H+.055,27,g,align='r',track=2)
+            g=min(sm01(lo,lo+3,z),1-sm01(hi-3,hi,z) if hi<84 else 1)*f; put(im,txt,.888,yc/H+.058,32,g,align='r',track=2,shadow=1.15)
     a,b=TITLE
     if a<T<b:
         out=1-sm01(b-1.2,b,T); F=lambda d,l=1.4:sm01(a+d,a+d+l,T)*out; gx=np.clip(1-np.abs(np.linspace(0,1,W)-.27)/.36,0,1)**1.3; gy=np.clip(1-np.abs(np.linspace(0,1,H)-.48)/.46,0,1)**1.1; im*=1-(.60*F(0,2)*gx[None,:]*gy[:,None])[...,None]
