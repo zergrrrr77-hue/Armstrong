@@ -26,7 +26,7 @@ def shot(n,t,W,H,seed):
         if hi-lo<=1: hi=lo; u=0
         else: u=np.clip((x-lo)/(hi-lo),0,1)
         c1,z1,m1=key(n,lo); c2,z2,m2=key(n,hi); c=c1*(1-u)+c2*u; cam=(m1*(1-u)+m2*u).astype(np.float32); z=z1
-        al=c[...,3]; bl=gaussian_filter(c,(5,5,0)); far_=gaussian_filter((z>10.5).astype(np.float32),3); w=np.clip(gaussian_filter(((al>.002)&(al<.998)).astype(np.float32),4)*2.2,0,1)*np.clip(far_*2,0,1); c=c*(1-w[...,None])+bl*w[...,None]
+        al=c[...,3]; bl=gaussian_filter(c,(5,5,0)); far_=gaussian_filter((z>10.5).astype(np.float32),3); w=np.clip(gaussian_filter(((al>.002)&(al<.998)).astype(np.float32),4)*2.2,0,1)*np.clip(far_*2,0,1)*(1-np.clip(gaussian_filter((z<9).astype(np.float32),4)*4,0,1)); c=c*(1-w[...,None])+bl*w[...,None]
         c=zoom(c,(H/c.shape[0],W/c.shape[1],1),order=1 if H<720 else 2); z=zoom(z,(H/z.shape[0],W/z.shape[1]),order=0); a_=np.clip(c[...,3:],0,1); x=np.clip(c[...,:3],0,None)+(1-a_)*seed_bg(cam,W,H)
         sm,sc=smap(n); p=list(SEED['fog']); p[6]=t*1.5; z=np.where(a_[...,0]<.5,13,np.minimum(z,13)).astype(np.float32); F=fog_full(z,cam,sm,sc,p,4,48,seed); F=zoom(gaussian_filter(F[::4,::4],(3,3,0)),(4,4,1),order=1); x=x*F[...,3:]+F[...,:3]; x=np.ascontiguousarray(x,np.float32)
         r=np.random.default_rng(6).random((420,5)).astype(np.float32); B=np.float32([12,14,7]); q=r[:,:3]*B+np.float32([.22,.1,-.06])*t+.25*np.sin(t*.7+r[:,:3]*40); pos=(np.mod(q,B)-B/2+np.float32([0,0,2.5])).astype(np.float32); L.motes(x,z,W,H,cam,sm.ctypes.data,sm.shape[0],sc,np.ascontiguousarray(pos),(.3+r[:,4]**4*3).astype(np.float32),len(pos),np.float32([1,.75,.45]),.011,6.6,.02); return grade(x,SEED['expo'],seed=seed)
