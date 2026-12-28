@@ -432,7 +432,7 @@ class Hero:
     def spread(s):
         """굴착기·천공기가 서로, 또 트럭과 겹치지 않게 밀어낸다"""
         f = s.f; vis = lambda o: not o.hide_render
-        T = [(q[0], 3.2) for q in f.trk if vis(q[0])]; E = [([b, a], 7.6) for b, a, *_ in f.exc if vis(b)]
+        T = [(q[0], 3.2) for q in f.trk if vis(q[0])]; E = [([b, a], 7.6) for b, a, *_ in f.exc]
         s.push(E, T); s.push([([o], 7.2) for o in f.rig if vis(o)], T+[(o[0], k) for o, k in E])     # 천공기가 굴착기를 피한다
     def push(s, G, T):
         n = len(G)
