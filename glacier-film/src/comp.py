@@ -46,15 +46,16 @@ for f in frames:
     V=np.zeros((H,W,4),'f'); V[...,3]=1; sh=np.ones((H,W,2),'f'); RF=np.zeros((H,W,4),'f'); RF[...,3]=1; tv=time.time()
     lib.vmarch(W,H,cam,np.ascontiguousarray(dist),n,wm,Es,As,1.5,f,V,sh,RF)
     from scipy.ndimage import gaussian_filter as gf, maximum_filter as mx, minimum_filter as mn, uniform_filter as uf
-    dd=np.minimum(dist,9e3); eg=np.clip((mx(dd,3)-mn(dd,3)-6)/8,0,1)[...,None]      # one depth per pixel: soften plume/surface edges
-    V=V*(1-eg)+np.stack([uf(V[...,i],3) for i in range(4)],-1)*eg; sh=sh*(1-eg)+np.stack([uf(sh[...,i],3) for i in range(2)],-1)*eg
+    # Depth has one sample per pixel but colour is antialiased: feather the plume and use the brighter shadow term along silhouettes
+    dd=np.minimum(dist,9e3); eg=np.clip((mx(dd,3)-mn(dd,3)-4)/6,0,1); eg=np.clip(gf(mx(eg,3),.8),0,1)[...,None]
+    V=V*(1-eg)+np.stack([gf(V[...,i],1.3) for i in range(4)],-1)*eg; sh=sh*(1-eg)+np.stack([gf(mx(sh[...,i],5),1.) for i in range(2)],-1)*eg
     ww=gf(wm.astype('f'),(W/900,W/500))+1e-4; RF=np.stack([gf(np.where(wm>0,RF[...,i],0),(W/900,W/500))/ww for i in range(4)],-1); RF=np.where(wm[...,None]>0,RF,np.array([0,0,0,1],'f'))
     c=sun*sh[...,:1]+sky*(.25+.75*sh[...,1:])
     # plume mirrored in the water
     vd=(F[None,None]+R*u[None,:,None]+U*v[:,None,None])/k[...,None]; cs=np.clip(-(vd*n).sum(-1),0.02,1); fr_=(.02+.98*(1-cs)**5)*wm; fr_=np.minimum(fr_,.75)[...,None]; c=c*(1-fr_*(1-RF[...,3:])*.8)+.7*fr_*RF[...,:3]
     ob=(z<9e4)[...,None]; ha=np.exp(-np.maximum(dist-150,0)/30000.)[...,None]; c=np.where(ob,c*ha+HAZE*(1-ha),c)
     c=c*V[...,3:]+V[...,:3]
-    pa=np.zeros((H,W,4),'f'); lib.vpoints(f'{sim}/p{f:04d}.pts'.encode(),W,H,cam,np.ascontiguousarray(dist),Es,As,float(os.environ.get('PT','.085')),pa); cv=1-np.exp(-pa[...,3:]); c=c*(1-cv)+pa[...,:3]/np.maximum(pa[...,3:],1e-6)*cv
+    pa=np.zeros((H,W,4),'f'); lib.vpoints(f'{sim}/p{f:04d}.pts'.encode(),W,H,cam,np.ascontiguousarray(dist),Es,As,float(os.environ.get('PT','.085')),pa); cv=1-np.exp(-pa[...,3:]); c=np.maximum(c,c*(1-cv)+pa[...,:3]/np.maximum(pa[...,3:],1e-6)*cv)   # droplets only ever add sparkle
     c=c+.045*(blur(np.minimum(c,6),W/170)-c)+.02*(blur(np.minimum(c,6),W/40)-c)   # lens veiling glare
     yy,xx=np.mgrid[0:H,0:W]; c=c*(1-.20*(((xx/W-.5)*1.0)**2+((yy/H-.5)*.7)**2)*1.9)[...,None]
     q=(lambda a:(lambda b:b*.25+.75*b*b*(3-2*b))(np.clip(a-.022,0,1)/.978))(agx(c*float(os.environ.get('EXP','1.5')))); r=np.random.default_rng(f); q=q+r.normal(0,.0055,(H,W,1))*(1.1-q)
