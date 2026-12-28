@@ -3,7 +3,7 @@ import sys,os,subprocess,glob; os.environ.setdefault('OMP_NUM_THREADS','1')
 from look import *; from timeline import *; from PIL import Image,ImageDraw,ImageFont,ImageFilter
 from functools import lru_cache
 FD=os.environ.get('FONTS','./fonts'); K=sys.argv[1]
-KS=shots.S; SEED=dict(dur=9,sun=(-.45,.72,.55),sc=(1,.72,.42),expo=1.15,fog=shots.P(.010,.0,1,8,6,.7,.55,40,(1.9,1.15,.55),(.030,.045,.050),jit=.12))
+KS=shots.S; SEED=dict(dur=9,sun=(-.45,.72,.55),sc=(1,.72,.42),expo=1.15,fog=shots.P(.0125,.0,1,8,6,.8,.55,13,(1.55,.90,.42),(.010,.018,.018),sh=.0,jit=.10))
 @lru_cache(6)
 def key(n,k): p=f'{K}/{n}_{k:03d}'; c,z=load(p+'.exr'); return c,z,np.load(p+'.npy')
 @lru_cache(3)
@@ -17,7 +17,7 @@ def seed_bg(cam,W,H):
     if _bg is None:
         r=np.random.default_rng(3); im=np.zeros((360,1000,3),np.float32); yy,xx=np.mgrid[0:360,0:1000]; im+=np.float32([.010,.020,.017])*(1+1.6*np.exp(-((xx-330)/260)**2-((yy-60)/170)**2))[...,None]
         for i in range(70):
-            x,y=r.random()*1000,r.random()**1.4*300; R=r.uniform(9,26); d=np.hypot(xx-x,yy-y); c=np.array([.9,.62,.25]) if r.random()<.35 else np.array([.35,.5,.16]); im+=np.clip((R-d)/2.5+.5,0,1)[...,None]*(1+.5*np.clip(d/R,0,1)**4)[...,None]*c*r.uniform(.015,.11)*np.exp(-((x-360)/330)**2)
+            x,y=r.random()*1000,r.random()**1.4*300; R=r.uniform(9,26); d=np.hypot(xx-x,yy-y); c=1.7*np.array([.9,.62,.25]) if r.random()<.35 else np.array([.35,.5,.16]); im+=np.clip((R-d)/2.5+.5,0,1)[...,None]*(1+.5*np.clip(d/R,0,1)**4)[...,None]*c*r.uniform(.015,.11)*np.exp(-((x-360)/330)**2)
         _bg=im
     ox=int(150+cam[0]*28); q=_bg[10:10+270,ox:ox+480]; return zoom(q,(H/270,W/480,1),order=1)
 def shot(n,t,W,H,seed):
@@ -26,9 +26,9 @@ def shot(n,t,W,H,seed):
         if hi-lo<=1: hi=lo; u=0
         else: u=np.clip((x-lo)/(hi-lo),0,1)
         c1,z1,m1=key(n,lo); c2,z2,m2=key(n,hi); c=c1*(1-u)+c2*u; cam=(m1*(1-u)+m2*u).astype(np.float32); z=z1
-        al=c[...,3]; bl=gaussian_filter(c,(2.2,2.2,0)); w=np.clip(gaussian_filter(((al>.002)&(al<.998)).astype(np.float32),2.5)*1.6,0,1)*np.clip((gaussian_filter(z,3)-7.2)/1.0,0,1); c=c*(1-w[...,None])+bl*w[...,None]
+        al=c[...,3]; bl=gaussian_filter(c,(5,5,0)); far_=gaussian_filter((z>10.5).astype(np.float32),3); w=np.clip(gaussian_filter(((al>.002)&(al<.998)).astype(np.float32),4)*2.2,0,1)*np.clip(far_*2,0,1); c=c*(1-w[...,None])+bl*w[...,None]
         c=zoom(c,(H/c.shape[0],W/c.shape[1],1),order=1 if H<720 else 2); z=zoom(z,(H/z.shape[0],W/z.shape[1]),order=0); a_=np.clip(c[...,3:],0,1); x=np.clip(c[...,:3],0,None)+(1-a_)*seed_bg(cam,W,H)
-        sm,sc=smap(n); p=list(SEED['fog']); p[6]=t*1.5; z=np.where(a_[...,0]<.5,40,np.minimum(z,40)).astype(np.float32); F=fog_full(z,cam,sm,sc,p,4,40,seed); x=x*F[...,3:]+F[...,:3]; x=np.ascontiguousarray(x,np.float32)
+        sm,sc=smap(n); p=list(SEED['fog']); p[6]=t*1.5; z=np.where(a_[...,0]<.5,13,np.minimum(z,13)).astype(np.float32); F=fog_full(z,cam,sm,sc,p,4,48,seed); F=zoom(gaussian_filter(F[::4,::4],(3,3,0)),(4,4,1),order=1); x=x*F[...,3:]+F[...,:3]; x=np.ascontiguousarray(x,np.float32)
         r=np.random.default_rng(6).random((420,5)).astype(np.float32); B=np.float32([12,14,7]); q=r[:,:3]*B+np.float32([.22,.1,-.06])*t+.25*np.sin(t*.7+r[:,:3]*40); pos=(np.mod(q,B)-B/2+np.float32([0,0,2.5])).astype(np.float32); L.motes(x,z,W,H,cam,sm.ctypes.data,sm.shape[0],sc,np.ascontiguousarray(pos),(.3+r[:,4]**4*3).astype(np.float32),len(pos),np.float32([1,.75,.45]),.011,6.6,.02); return grade(x,SEED['expo'],seed=seed)
     s=KS[n]; x=t*24/s['step']; nk=shots.nkeys(n); k=int(np.clip(np.floor(x),0,nk-2)); u=float(np.clip(x-k,0,1)); A,zA,cA=key(n,k); B,zB,cB=key(n,k+1); C=camvec(s['f'],t/s['dur'],cA,cB,u)
     c,z=interp(A,zA,cA,B,zB,cB,C,u,W,H); sm,sc=smap(n); return grade(shade(c,z,C,s,n,t,sm,sc,True,seed),s['expo'],s.get('night'),seed)
@@ -53,7 +53,7 @@ sm01=lambda a,b,x:(lambda q:q*q*(3-2*q))(np.clip((x-a)/(b-a),0,1))
 def overlay(im,T):
     H,W=im.shape[:2]
     for a,b,txt,sz in TEXT:
-        if a<T<b: f=min(sm01(a,a+.9,T),1-sm01(b-.8,b,T)); put(im,txt,.5,.835,sz,f,blur=(1-sm01(a,a+.9,T))*7)
+        if a<T<b: f=min(sm01(a,a+.9,T),1-sm01(b-.8,b,T)); end=a>START['ending']; put(im,txt,.36 if end else .5,.90 if end else .835,sz,f,blur=(1-sm01(a,a+.9,T))*7)
     # 고도계
     u=T-START['ascent']
     if .5<u<13.7:

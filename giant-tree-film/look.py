@@ -24,9 +24,9 @@ def starfield():
 def night(d,t):
     """은하수 배경 (별은 stars_draw 에서 별도)"""
     v,b,c,pole=starfield(); q=rot(d,-.050*t); h=np.abs(q@pole); n=sn.fbm(q[...,0]*3.2,q[...,1]*3.2,q[...,2]*3.2,6); n2=sn.fbm(q[...,0]*7+4,q[...,1]*7,q[...,2]*7,6)
-    band=np.exp(-(h/.20)**2)*(1+.9*n); dust=np.clip(1-1.9*np.exp(-(h/.085)**2)*np.clip(n2+.32,0,1),0,1); core=np.exp(-((q-np.float32([-.42,.1,.85]))**2).sum(-1)*1.6)
+    band=np.exp(-(h/.17)**2)*np.clip(.55+1.5*n,.05,2); dust=np.clip(1-1.9*np.exp(-(h/.085)**2)*np.clip(n2+.32,0,1),0,1); core=np.exp(-((q-np.float32([-.42,.1,.85]))**2).sum(-1)*1.6)
     z=np.clip(d[...,2],0,1); base=np.float32([.007,.012,.024])*(1+1.6*np.exp(-z*4))[...,None]
-    return (base+(band*dust)[...,None]*(np.float32([.060,.066,.092])+core[...,None]*np.float32([.15,.090,.055]))).astype(np.float32)
+    return (base+(band*dust)[...,None]*(np.float32([.034,.042,.066])+core[...,None]*np.float32([.10,.062,.040]))).astype(np.float32)
 def stars_draw(cam,W,H,t,trail=14):
     v,b,c,_=starfield(); im=np.zeros((H,W,3),np.float32)
     for i in range(trail):
