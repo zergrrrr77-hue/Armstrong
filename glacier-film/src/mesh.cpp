@@ -6,7 +6,7 @@
 #include <omp.h>
 #include <unordered_map>
 using namespace std;
-struct Mesh{vector<V3>v;vector<int>q;vector<float>fresh;};
+struct Mesh{vector<V3>v;vector<int>q;vector<uint32_t>fresh;};
 template<class F> void nets(V3 lo,int nx,int ny,int nz,float h,F&f,Mesh&m){ // naive surface nets on a dense block
   vector<float>g((size_t)nx*ny*nz);auto id=[&](int i,int j,int k){return(size_t)(k*ny+j)*nx+i;};
   bool a=0,b=0;
@@ -25,10 +25,12 @@ template<class F> void nets(V3 lo,int nx,int ny,int nz,float h,F&f,Mesh&m){ // n
     if(in!=(g[id(i,j+1,k)]<0))quad(vi[id(i-1,j,k-1)],vi[id(i-1,j,k)],vi[id(i,j,k)],vi[id(i,j,k-1)],!in);
     if(in!=(g[id(i,j,k+1)]<0))quad(vi[id(i-1,j-1,k)],vi[id(i,j-1,k)],vi[id(i,j,k)],vi[id(i-1,j,k)],!in);}
 }
-// two channels per vertex: fresh fracture (0..1) and openness (0 = deep crack, 1 = open air)
+// per vertex RGBA8: sRGB ice colour + fresh-fracture mask in alpha
 void attrs(Mesh&m){vector<V3>n(m.v.size(),V3{0,0,0});for(size_t i=0;i<m.q.size();i+=4){V3 a=m.v[m.q[i]],b=m.v[m.q[i+1]],c=m.v[m.q[i+2]],d=m.v[m.q[i+3]];V3 u=cross(c-a,d-b);for(int k=0;k<4;k++)n[m.q[i+k]]=n[m.q[i+k]]+u;}
-  for(size_t i=0;i<m.v.size();i++){V3 p=m.v[i],d=n[i]*(1/(len(n[i])+1e-9f));m.fresh.push_back(sstep(.25f,1.8f,-glacier(p)));
-    float o=.5f*glacier(p+d*3.5f,0)/3.5f+.5f*glacier(p+d*9,0)/9;m.fresh.push_back(sat(o));}}
+  auto e=[](float x){x=sat(x);return (uint32_t)(255*(x<.0031308f?12.92f*x:1.055f*powf(x,1/2.4f)-.055f)+.5f);};
+  for(size_t i=0;i<m.v.size();i++){V3 p=m.v[i],d=n[i]*(1/(len(n[i])+1e-9f));float fr=sstep(.25f,1.8f,-glacier(p));
+    float o=sat(.5f*glacier(p+d*3.5f,0)/3.5f+.5f*glacier(p+d*9,0)/9);V3 c=iceColor(p,d,fr,o);
+    m.fresh.push_back(e(c.x)|e(c.y)<<8|e(c.z)<<16|(uint32_t)(fr*255)<<24);}}
 template<class T>void wr(string f,const vector<T>&v){FILE*o=fopen(f.c_str(),"wb");fwrite(v.data(),sizeof(T),v.size(),o);fclose(o);}
 struct Seeds{vector<V3>s;unordered_map<int,vector<int>>g;float c=16;
   int key(int i,int j,int k){return (i+200)*160000+(j+200)*400+k+100;}
@@ -47,7 +49,7 @@ int main(int c,char**av){
   printf("seeds %d dynamic %d\n",N,nd);
   const float ZS=.62f; // metric squashed in z -> taller blocks
   auto M=[&](V3 a){a.z*=ZS;return a;};
-  if(what!="static"){
+  if(what=="test"){}else if(what!="static"){
     vector<int>ids;for(int i=0;i<N;i++)if(dyn[i])ids.push_back(i);
     vector<Mesh>ms(ids.size());
     #pragma omp parallel for schedule(dynamic,4)
@@ -62,7 +64,7 @@ int main(int c,char**av){
       auto f=[&](V3 p){float cd=cell(warp(p))-.9f*hp;if(p.z<-23)return 1.f;if(cd>1.6f*hp)return cd;return max(cd,glacier(p));};
       nets(lo,(hi.x-lo.x)/hp+2,(hi.y-lo.y)/hp+2,(hi.z-lo.z)/hp+2,hp,f,ms[n]);
       attrs(ms[n]);}
-    vector<V3>V;vector<int>Q,off;vector<float>F,phys;vector<V3>hull;int np=0;vector<int>hoff;
+    vector<V3>V;vector<int>Q,off;vector<uint32_t>F;vector<float>phys;vector<V3>hull;int np=0;vector<int>hoff;
     for(size_t n=0;n<ids.size();n++){Mesh&m=ms[n];if(m.q.size()<4*60)continue;
       double vol=0;double cx=0,cy=0,cz=0;V3 o=m.v[0];
       for(size_t i=0;i<m.q.size();i+=4)for(int t=0;t<2;t++){V3 a=m.v[m.q[i]]-o,b=m.v[m.q[i+1+t]]-o,d=m.v[m.q[i+2+t]]-o;double w=dot(a,cross(b,d))/6;vol+=w;cx+=w*(a.x+b.x+d.x)/4;cy+=w*(a.y+b.y+d.y)/4;cz+=w*(a.z+b.z+d.z)/4;}
@@ -81,15 +83,16 @@ int main(int c,char**av){
     // near = fine marching, back = coarser
     struct Reg{V3 lo,hi;float h;const char*n;};
     vector<Reg>regs={{{-620,-70,-6},{620,175,200},hs,"s0"},{{-1500,-70,-6},{-620,330,230},hs*2.0f,"s1"},{{620,-70,-6},{1500,330,230},hs*2.0f,"s2"},{{-620,175,40},{620,480,240},hs*1.6f,"s3"}};
+    if(what=="test")regs={{{-470,-70,-6},{-225,120,190},hs,"s0"}};
     for(auto&r:regs){int B=24;float w=B*r.h;int nx=ceil((r.hi.x-r.lo.x)/w),ny=ceil((r.hi.y-r.lo.y)/w),nz=ceil((r.hi.z-r.lo.z)/w);
       vector<Mesh>ms(nx*ny*nz);
       #pragma omp parallel for schedule(dynamic,4)
       for(int n=0;n<nx*ny*nz;n++){int i=n%nx,j=n/nx%ny,k=n/nx/ny;V3 lo{r.lo.x+i*w,r.lo.y+j*w,r.lo.z+k*w};
-        float cc=glacier(lo+V3{w/2,w/2,w/2},0);if(cc>w*1.1f+9)continue;
+        float cc=glacier(lo+V3{w/2,w/2,w/2},0);if(cc>w*1.7f+10)continue;
         auto f=[&](V3 p){float g=glacier(p);if(g>3*r.h)return g;return max(g,dynSdf(p)+.03f);};
         nets(lo-V3{r.h,r.h,r.h},B+2,B+2,B+2,r.h,f,ms[n]);
         attrs(ms[n]);}
-      vector<V3>V;vector<int>Q;vector<float>F;for(auto&m:ms){int b=V.size();V.insert(V.end(),m.v.begin(),m.v.end());for(int q:m.q)Q.push_back(q+b);F.insert(F.end(),m.fresh.begin(),m.fresh.end());}
+      vector<V3>V;vector<int>Q;vector<uint32_t>F;for(auto&m:ms){int b=V.size();V.insert(V.end(),m.v.begin(),m.v.end());for(int q:m.q)Q.push_back(q+b);F.insert(F.end(),m.fresh.begin(),m.fresh.end());}
       printf("%s verts %zu quads %zu\n",r.n,V.size(),Q.size()/4);
       wr(out+"/"+r.n+"_v.bin",V);wr(out+"/"+r.n+"_q.bin",Q);wr(out+"/"+r.n+"_f.bin",F);}
   }
