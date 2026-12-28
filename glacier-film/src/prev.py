@@ -1,0 +1,10 @@
+import sys,time; sys.path.insert(0,__file__.rsplit('/',1)[0])
+from scene import *
+d,out=sys.argv[1:3]; t=time.time()
+s=setup(1280,720,12); mat=ice_material(); load_glacier(d,mat); sun()
+w=bpy.data.worlds.new('w'); s.world=w; w.use_nodes=True; w.node_tree.nodes['Background'].inputs[0].default_value=(.36,.52,.75,1)
+W=mesh('water',np.array([-5000,-5000,0,5000,-5000,0,5000,5000,0,-5000,5000,0],'f'),np.array([0,1,2,3],'i'))
+m,n=newmat('w'); n('ShaderNodeOutputMaterial',{0:n('ShaderNodeBsdfPrincipled',{'Base Color':(.02,.07,.09,1),'Roughness':.15})},out=None); W.data.materials.append(m)
+C=eval(sys.argv[3]) if len(sys.argv)>3 else ((40,-640,135),(0,0,62),50)
+camera(*C)
+s.render.filepath=out; bpy.ops.render.render(write_still=True); print('T',time.time()-t)
