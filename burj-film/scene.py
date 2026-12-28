@@ -433,7 +433,7 @@ class Film:
         for r in rr[1:]: v += [(r*math.cos(TAU*i/nA), r*math.sin(TAU*i/nA), 0) for i in range(nA)]
         f += [(0, 1+i, 1+(i+1)%nA) for i in range(nA)]
         for k in range(len(rr)-2): f += [(1+k*nA+i, 1+(k+1)*nA+i, 1+(k+1)*nA+(i+1)%nA, 1+k*nA+(i+1)%nA) for i in range(nA)]
-        me = bpy.data.meshes.new('ground'); me.from_pydata(v, [], f); me.materials.append(m['ground']); me.polygons.foreach_set('use_smooth', [True]*len(f)); s.gme = me; s.gv = np.array(v, np.float32); obj('ground', me)
+        me = bpy.data.meshes.new('ground'); me.from_pydata(v, [], f); me.materials.append(m['ground']); me.polygons.foreach_set('use_smooth', [True]*len(f)); s.gme = me; s.grr, s.gnA = np.array(rr, float), nA; s.gv = np.array(v, np.float32); obj('ground', me)
         R = np.hypot(s.gv[:,0], s.gv[:,1]); A = np.arctan2(s.gv[:,1], s.gv[:,0]); ramp = np.exp(-((np.mod(A - 1.1 + np.pi, TAU) - np.pi)/.19)**4)
         w = 4.5*np.sin(A*3+1) + 2.5*np.sin(A*7) + 1.1*np.sin(A*31+2*np.sin(A*5)) + .7*np.sin(A*67+R*.3); s.gd = (.5*np.clip((112 + w - R)/8, 0, 1) + .5*np.clip((93 + w - R)/8, 0, 1))*(1-ramp) + ramp*np.clip((150 - R)/75, 0, 1); s.gspoil = np.exp(-((R-152)/20)**2)*np.clip(np.sin(A*5+.6)+.2, 0, 1)*9*(1-ramp); s.ang = A
         P = outline((71, 71, 71), 4)                               # 말뚝 194개: 기초 윤곽 안의 격자
@@ -474,11 +474,14 @@ class Film:
         rig = d.build('rig', [m['yellow'], m['red'], m['dark'], m['lamp'], m['steel'], m['cab']]); s.rig = [obj('rig', rig) for _ in range(7)]
         # 작업자: 타임랩스라 몇 프레임마다 자리가 바뀐다
         w = Mesh(); w.box(-.16,-.2,0,.16,.2,.85,1); w.box(-.18,-.3,.85,.18,.3,1.5,0); w.box(-.11,-.11,1.5,.11,.11,1.7,2); w.cyl(0,0,.17,1.68,1.85,3,n=7); rw = random.Random(21); s.men = []
+        s.menp = []
         for k in range(6):
-            a = Mesh()
+            a = Mesh(); s.menp.append([])
             for i in range(110):
-                g0 = i//6; ga = g0*2.4+k*.12; gr = 78*math.sqrt((g0+.5)/19); an, r0 = ga + rw.gauss(0, 3.4)/max(gr, 12), gr + rw.gauss(0, 3.); q = Mesh(); q.add(w); q.m = [4 if (x == 0 and i % 3 == 0) else x for x in q.m]; a.add(q, r0*math.cos(an), r0*math.sin(an), 0, rw.random()*TAU, 1.15)
+                g0 = i//6; ga = g0*2.4+k*.12; gr = 78*math.sqrt((g0+.5)/19); an, r0 = ga + rw.gauss(0, 3.4)/max(gr, 12), gr + rw.gauss(0, 3.); q = Mesh(); q.add(w); q.m = [4 if (x == 0 and i % 3 == 0) else x for x in q.m]; a.add(q, r0*math.cos(an), r0*math.sin(an), 0, rw.random()*TAU, 1.15); s.menp[-1].append((r0*math.cos(an), r0*math.sin(an)))
             s.men.append(obj('men', a.build('men', [m['vest'], m['blue'], m['skin'], m['white'], m['vest2']])))
+        s.raftpoly = poly; s.menv = []
+        for o in s.men: c = np.empty(len(o.data.vertices)*3, np.float32); o.data.vertices.foreach_get('co', c); s.menv.append(c.reshape(-1, 3))
         # 현장: 가설 사무소, 자재 더미, 조명탑
         k = Mesh(); mats = [m['white'], m['cont'], m['rebar'], m['yellow'], m['conc'], m['lamp'], m['dark'], m['red'], m['wood'], m['steel'], m['dirt'], m['cab'], m['tarp']]; R0 = random.Random(77)
         def bars(q, L, nx, nz, r, mt):
@@ -610,6 +613,9 @@ class Film:
         s.fl = [bpy.data.lights.new('FL', 'POINT') for _ in range(2)]; s.flo = [obj('FL', l) for l in s.fl]
         for l in s.fl: l.shadow_soft_size = 25
     def show(s, o, v): o.hide_render = o.hide_viewport = not v
+    def gz(s, x, y):                                              # 이번 프레임의 지면 높이(극좌표 격자 보간)
+        r = math.hypot(x, y); k = max(1, min(len(s.grr)-2, int(np.searchsorted(s.grr, r)) - 1)); u = clamp((r-s.grr[k])/(s.grr[k+1]-s.grr[k])); a = (math.atan2(y, x) % TAU)/TAU*s.gnA; i = int(a) % s.gnA; w = a - int(a); j = (i+1) % s.gnA
+        g = lambda k, i: float(s.gzz[1+(k-1)*s.gnA+i]); return lerp(lerp(g(k, i), g(k, j), w), lerp(g(k+1, i), g(k+1, j), w), u)
     def set(s, t):
         V = s.show; F, G, Z = floors(t), skin(t), height(t); sky = s.sky; sky.set(t); ng = sky.night; ctl = s.M.ctl
         def C(k, v): [setattr(o, 'default_value', v) for o in ctl.get(k, [])]
@@ -617,12 +623,18 @@ class Film:
         s.M.hazecol.default_value = (*sky.haze, 1); s.M.hazestr.default_value = 1; s.M.dens.default_value = 1/lerp(14000, 9500, ng)
         # 굴착 → 되메우기
         fill = .84*smooth(4.6, 5.9, t) + .16*smooth(7.4, 9.6, t); rough = .9*np.sin(s.gv[:,0]*.09+1)*np.sin(s.gv[:,1]*.11)*(1-smooth(1.8, 3, t))*s.gd; jag = float(np.clip(1.25*smooth(-2.2, 2.6, t) - .12, 0, 1)); z = (rough - 24*s.gd*jag)*(1-fill) + s.gspoil*smooth(-1, 2.4, t)*(1-fill); bot = -24*(1-fill)
-        co = s.gv.copy(); co[:,2] = z - (3. if t > 19.6 else 0)*0; s.gme.vertices.foreach_set('co', co.ravel()); s.gme.update()
+        s.gzz = z; co = s.gv.copy(); co[:,2] = z - (3. if t > 19.6 else 0)*0; s.gme.vertices.foreach_set('co', co.ravel()); s.gme.update()
         pz = -24*float(np.clip(1.25*smooth(-2.2, 2.6, t)-.12, 0, 1))*(1-fill)
         for i, (o, p) in enumerate(s.piles): k = smooth(0, .22, t - T_PILE - i/194*1.35); V(o, k > 0 and t < T_UP-.15); o.location = (*p, pz + 1.6*k - 5*(1-k))
         k = smooth(T_RAFT-.2, T_RAFT+.2, t); V(s.cage, k > 0 and t < T_UP+.4); s.cage.location = (0, 0, pz+.2); s.cage.scale = (1, 1, max(k, .01)); k = smooth(T_RAFT+.35, T_UP-.1, t); V(s.raft, k > .01 and t < 11); s.raft.location = (0, 0, float(-24*(1-fill))); s.raft.scale = (1, 1, max(k, .01))
         zf = pz + (3.75*smooth(T_RAFT+.35, T_UP-.1, t) if t > T_RAFT else .05)
         for i, o in enumerate(s.men): V(o, i == int(t*8) % 6 and t < T_UP+.5); o.location = (0, 0, zf); o.rotation_euler = (0, 0, int(t*8)//6*1.7)
+        if T_RAFT+.35 < t < T_UP+.5:                              # 기초판 위 사람만 판 높이에, 나머지는 땅에 세운다
+            i = int(t*8) % 6; ra = int(t*8)//6*1.7; cs, sn = math.cos(ra), math.sin(ra); c = s.menv[i].copy(); n = len(c)//len(s.menp[i])
+            for j, (x, y) in enumerate(s.menp[i]):
+                X, Y = x*cs-y*sn, x*sn+y*cs
+                if not s.raftpoly.buffer(.3).contains(Point(X, Y)): c[j*n:(j+1)*n, 2] += s.gz(X, Y) + .05 - zf
+            s.men[i].data.vertices.foreach_set('co', c.ravel()); s.men[i].data.update()
         # 골조는 기초판(-13.3m)에서 출발해 지상 0층으로: 앞의 몇 층은 지하
         
         for i in range(NF):
@@ -646,7 +658,7 @@ class Film:
             on = T_UP-.6 < t < 23.9 - .35*i; r = lerp(24, 13.5, smooth(9, 19, t)); hz = max(4, F*FH + 27 + 9*i + (22*smooth(T_TOP, 22, t) if i == 0 else 0)); x, y = r*math.cos(an), r*math.sin(an)
             for o in c.values(): V(o, on)
             sl = an + .9*math.sin(t*1.25+i*2.1) + .5*math.sin(t*2.3+i); lf = math.radians(48 + 14*math.sin(t*1.1+i*1.7)); u = Vector((math.cos(sl), math.sin(sl), 0)); p = Vector((x, y, hz)); tp = p + u*(3 + 54*math.cos(lf)) + Vector((0, 0, 1.5+54*math.sin(lf)))
-            c['mast'].location = c['body'].location = p; c['body'].rotation_euler = (0, 0, sl); c['jib'].location = p + u*3 + Vector((0,0,1.5)); c['jib'].rotation_euler = (0, -lf, sl)
+            c['mast'].location = c['body'].location = p; c['mast'].scale = (1, 1, clamp((hz - bot + 1)/46, 1, 1.75)); c['body'].rotation_euler = (0, 0, sl); c['jib'].location = p + u*3 + Vector((0,0,1.5)); c['jib'].rotation_euler = (0, -lf, sl)
             L = 22 + 26*(.5+.5*math.sin(t*2.6+i*2)); c['cable'].location = tp; c['cable'].scale = (1, 1, L); c['load'].location = tp - Vector((0, 0, L+3)); c['load'].rotation_euler = (0, 0, sl+t)
             ap = p - u*6 + Vector((0, 0, 13)); d = ap - tp; c['tie'].location = ap; c['tie'].scale = (1, 1, d.length); c['tie'].rotation_euler = d.to_track_quat('Z', 'Y').to_euler()
         # 장비
@@ -658,7 +670,7 @@ class Film:
         for i, (o, p0, dr) in enumerate(s.trk):
             V(o, t < 19.6); q = (p0 + dr*t*.05) % 1; pit = 0.
             if i < 9 and act:                                     # 경사로를 오르내린다
-                q = (i//2/(4+(i+1)%2) + t*.24) % 1; r = lerp(50, 210, q if i % 2 else 1-q); an = 1.1 + (6.5 if i % 2 else -6.5)/r; zz = -24*clamp((150-r)/75)*float(np.clip(1.25*smooth(-2.2, 2.6, t)-.1, 0, 1)); hd = an if i % 2 else an+math.pi; pit = (math.atan(.32*jag) if 75 < r < 150 else 0)*(-1 if i % 2 else 1)
+                q = (i//2/(4+(i+1)%2) + t*.24) % 1; r = lerp(50, 210, q if i % 2 else 1-q); an = 1.1 + (6.5 if i % 2 else -6.5)/r; zz = -24*clamp((150-r)/75)*float(np.clip(1.25*smooth(-2.2, 2.6, t)-.1, 0, 1))*(1-fill); hd = an if i % 2 else an+math.pi; pit = (math.atan(.32*jag*(1-fill)) if 75 < r < 150 else 0)*(-1 if i % 2 else 1)
             else: r = 236 + 12*(i % 3) + (0 if dr > 0 else 44); an = q*TAU; zz = 0; hd = an + dr*math.pi/2
             o.location = (r*math.cos(an), r*math.sin(an), zz+.2); o.rotation_euler = (0, pit, hd); o.scale = (1.4,)*3
         for i, o in enumerate(s.rig):
