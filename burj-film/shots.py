@@ -480,17 +480,17 @@ class Hero:
             for o in O: o.location.x += d[0]; o.location.y += d[1]
         s.gap = float((L-R[:n,None]-R[None]).min())
     def __call__(s, t):
-        f = s.f; F = S.floors(t); s.spread(); n = int(F); on = t > S.T_UP and t < S.T_TOP; V = f.show; z = n*S.FH+.45; v = int(t*8) % 3; [V(o, False) for q in s.W.values() for o in q[1]]
+        f = s.f; F = S.floors(t); s.spread(); n = int(F); on = t > S.T_UP and t < S.T_TOP; V = f.show; z = n*S.FH+.45; v = int(t*8) % 3; g = lambda d: max(.02, S.smooth(S.T_UP+d, S.T_UP+d+.36, t)); [V(o, False) for q in s.W.values() for o in q[1]]
         for w, o in enumerate(s.top):
             R = S.wing_r(w, min(n, S.NF-1)); k = [x for x in s.W if x <= R+.01]; vis = on and bool(k) and R >= 26; V(o, vis)
-            if vis: K = max(k); o.data = s.W[K][0]; M = Matrix.Translation((0,0,z))@Matrix.Rotation(math.radians(120*w+90),4,'Z'); o.matrix_world = M; q = s.W[K][1][(v+w) % 3]; V(q, True); q.matrix_world = M
-        V(s.C, on); s.C.matrix_world = Matrix.Translation((0,0,z))@Matrix.Rotation(math.pi/2,4,'Z'); s.bm.show(on)
+            if vis: K = max(k); o.data = s.W[K][0]; M = Matrix.Translation((0,0,z))@Matrix.Rotation(math.radians(120*w+90),4,'Z'); k = g(.08*(w+1)); o.matrix_world = M@Matrix.Scale(k, 4, V3(0,0,1)); q = s.W[K][1][(v+w) % 3]; V(q, k > .99); q.matrix_world = M      # 첫 층은 코어부터 날개까지 차례로 자란다
+        V(s.C, on); s.C.matrix_world = Matrix.Translation((0,0,z))@Matrix.Rotation(math.pi/2,4,'Z')@Matrix.Scale(g(0.), 4, V3(0,0,1)); s.up = clamp((t-S.T_UP-.12)/.6); s.bm.show(on and s.up > 0)
         if on:
             small = min(f.rs[min(n,S.NF-1)]) < 26
             for i in range(n, S.NF): V(f.co[i], small and i <= n+2)
             for i, o in enumerate(f.scr): o.location.z = (n-3+i)*S.FH+.5
             a = 1.2+.55*math.sin(t*1.3); s.place(a, z)
-    def place(s, a, z): A = (.95,.12,-.38,-1.02); s.bm.set(1.5, 0, z+20.5, a, A, V3(1.5,0,z+20.5)+sum((V3(l*math.cos(e)*math.cos(a), l*math.cos(e)*math.sin(a), l*math.sin(e)) for l, e in zip(s.bm.L, A)), V3(0,0,-6.)))
+    def place(s, a, z): k = S.smooth(.45, 1, s.up); A = tuple(lerp(p, q, k) for p, q in zip((1.53,-1.53,1.53,-1.53), (.95,.12,-.38,-1.02))); z -= 24*(1-S.smooth(0, .5, s.up)); s.bm.set(1.5, 0, z+20.5, a, A, V3(1.5,0,z+20.5)+sum((V3(l*math.cos(e)*math.cos(a), l*math.cos(e)*math.sin(a), l*math.sin(e)) for l, e in zip(s.bm.L, A)), V3(0,0,-6.)))
 NF_ = 110
 def upgrade(f): f.hero = Hero(f)
 
