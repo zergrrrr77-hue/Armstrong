@@ -652,7 +652,7 @@ class Film:
         for i in range(NF):
             s.st[i].scale = (1, 1, clamp(F - i, .12, 1)); s.co[i].scale = (1, 1, clamp(F + 4 - i, .1, 1))
         for i in range(NF): s.gl[i].scale = (1, 1, clamp(G - i, .05, 1))
-        for i, o in enumerate(s.scr): V(o, 0 < F and F - 2.2 + i > -1 and t < T_TOP + .25); o.data = s.scrm[top]; o.location = (0, 0, (F - 2.2 + i*1.0)*FH)
+        for i, o in enumerate(s.scr): V(o, 0 < F and F - 2.2 + i > -1 and t < T_TOP + .25); o.scale = (1, 1, 1-.95*smooth(T_TOP, T_TOP+.25, t)); o.data = s.scrm[top]; o.location = (0, 0, (F - 2.2 + i*1.0)*FH)
         tip = NF*FH
         for i, (o, z0, z1) in enumerate(s.sp):
             a = lerp(T_TOP-.1, T_SPIRE, i/6.4); k = smooth(a, a+.95, t); V(o, k > .01); o.location = (0, 0, lerp(570, z0, k)); o.scale = (1, 1, max(.05, k)); tip = max(tip, o.location.z + (z1-z0)*k) if k > .01 else tip
@@ -663,7 +663,7 @@ class Film:
             an = s.hoist[i % 2][1]; V(o, F > 12 and t < 22.5); z = (.5+.5*math.sin(t*(1.7+.3*i)+i*1.9))*(F-6)*FH; r = 21.5; side = 3.1 if i > 1 else -3.1; o.location = (r*math.cos(an)-side*math.sin(an), r*math.sin(an)+side*math.cos(an), max(0, z)); o.rotation_euler = (0, 0, an+math.pi/2)
         # 크레인
         for i, (c, an) in enumerate(zip(s.cr, CR)):
-            ta = T_UP-.75 + .2*i; km = smooth(ta, ta+.36, t); kj = smooth(ta+.3, ta+.66, t); on = ta < t < 23.9 - .35*i; r = lerp(24, 13.5, smooth(9, 19, t)); hz = max(4, F*FH + 27 + 9*i + (22*smooth(T_TOP, 22, t) if i == 0 else 0)); hz = lerp(bot+1.5, hz, km) if km < 1 else hz; x, y = r*math.cos(an), r*math.sin(an)
+            ta = T_UP-.75 + .2*i; km = smooth(ta, ta+.36, t); te = 23.9 - .35*i; kj = smooth(ta+.3, ta+.66, t)*(1-smooth(te-.6, te-.3, t)); on = ta < t < te; r = lerp(24, 13.5, smooth(9, 19, t)); hz = max(4, F*FH + 27 + 9*i + (22*smooth(T_TOP, 22, t) if i == 0 else 0)); hz = lerp(bot+1.5, hz, km) - 60*smooth(te-.3, te, t); x, y = r*math.cos(an), r*math.sin(an)
             for n_, o in c.items(): V(o, on and (n_ == 'mast' or kj > (.02 if n_ in ('body', 'jib', 'tie') else .98)))   # 기둥 → 팔 → 자재 순서로 조립
             sl = an + .9*math.sin(t*1.25+i*2.1) + .5*math.sin(t*2.3+i); lf = math.radians(48 + 14*math.sin(t*1.1+i*1.7)); u = Vector((math.cos(sl), math.sin(sl), 0)); p = Vector((x, y, hz)); LJ = 54*max(kj, .02); tp = p + u*(3 + LJ*math.cos(lf)) + Vector((0, 0, 1.5+LJ*math.sin(lf)))
             c['mast'].location = c['body'].location = p; c['mast'].scale = (1, 1, clamp((hz - bot + 1)/46, 1 if km >= 1 else .03, 1.75)); c['body'].rotation_euler = (0, 0, sl); c['jib'].location = p + u*3 + Vector((0,0,1.5)); c['jib'].rotation_euler = (0, -lf, sl); c['jib'].scale[0] = LJ/54
