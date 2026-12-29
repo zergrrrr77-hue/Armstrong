@@ -670,7 +670,6 @@ class Film:
             L = 22 + 26*(.5+.5*math.sin(t*2.6+i*2)); c['cable'].location = tp; c['cable'].scale = (1, 1, L); c['load'].location = tp - Vector((0, 0, L+3)); c['load'].rotation_euler = (0, 0, sl+t)
             ap = p - u*(6 if s.hero is None else 2.4) + Vector((0, 0, 13 if s.hero is None else 11)); d = ap - tp; c['tie'].location = ap; c['tie'].scale = (*((1, 1) if s.hero is None else (1.8, .45)), d.length); c['tie'].rotation_euler = d.to_track_quat('Z', 'Y').to_euler()
         # 장비
-        act = t < T_UP + 1.6
         for i, (b, a, p0, r, h) in enumerate(s.exc):
             V(b, t < T_PILE-.5 + .16*i); V(a, t < T_PILE-.5 + .16*i); an = p0 + .16*math.sin(t*.9+i); r2 = r + 6*math.sin(t*.7+i); x, y = r2*math.cos(an), r2*math.sin(an); zz = -24*jag; sw = h + 1.5*math.sin(t*4+i*2)
             k, ax, ay, az = s.exk
@@ -678,8 +677,13 @@ class Film:
             b.location = (x, y, zz); b.rotation_euler = (0, 0, sw); a.location = (x+ax*math.cos(sw), y+ax*math.sin(sw), zz+az); a.rotation_euler = (0, (.45 if s.hero is None else .16)*math.sin(t*6.5+i), sw)
         for i, (o, p0, dr) in enumerate(s.trk):
             V(o, t < 19.6); q = (p0 + dr*t*.05) % 1; pit = 0.
-            if i < 9 and act:                                     # 경사로를 오르내린다
-                q = (i//2/(4+(i+1)%2) + t*.24) % 1; r = lerp(50, 210, q if i % 2 else 1-q); an = 1.1 + (6.5 if i % 2 else -6.5)/r; zz = -24*clamp((150-r)/75)*float(np.clip(1.25*smooth(-2.2, 2.6, t)-.1, 0, 1))*(1-fill); hd = an if i % 2 else an+math.pi; pit = (math.atan(.32*jag*(1-fill)) if 75 < r < 150 else 0)*(-1 if i % 2 else 1)
+            if i < 9 and t < 9.1:                                 # 경사로를 오르내린다. 양 끝에서 U턴하는 닫힌 길이라 중간에 사라지지 않는다
+                w = 6.5; r0, r1 = 66., 206.; l = r1-r0; c = math.pi*w; d = (i/9*2*(l+c) + t*38.4) % (2*(l+c))
+                if d < l: r, y, hd = r0+d, w, 0.
+                elif d < l+c: k = (d-l)/w; r, y, hd = r1+w*math.sin(k), w*math.cos(k), -k
+                elif d < 2*l+c: r, y, hd = r1-(d-l-c), -w, -math.pi
+                else: k = (d-2*l-c)/w; r, y, hd = r0-w*math.sin(k), -w*math.cos(k), -math.pi-k
+                zz = -24*clamp((150-r)/75)*float(np.clip(1.25*smooth(-2.2, 2.6, t)-.1, 0, 1))*(1-fill); pit = (math.atan(.32*jag*(1-fill)) if 75 < r < 150 else 0)*(-1 if y > 0 else 1); an = 1.1 + math.atan2(y, r); r = math.hypot(r, y); hd += 1.1
             else: r = 236 + 12*(i % 3) + (0 if dr > 0 else 44); an = q*TAU; zz = 0; hd = an + dr*math.pi/2
             o.location = (r*math.cos(an), r*math.sin(an), zz+.2); o.rotation_euler = (0, pit, hd); o.scale = (s.trs,)*3
         for i, o in enumerate(s.rig):
