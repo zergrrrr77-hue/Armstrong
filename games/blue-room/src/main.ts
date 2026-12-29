@@ -94,6 +94,8 @@ for (const key of ['easy', 'buzz'] as const) { const e = $<HTMLInputElement>(key
 addEventListener('pointerdown', () => sound.unlock(), { capture: true }); addEventListener('keydown', e => { sound.unlock(); if (e.key === 'Escape') { if (screen === 'ride') pause(); else if (screen === 'rest') show(back); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && screen === 'ride') pause(); sound.suspend(document.hidden); last = 0; });
 
+if (location.hash === '#hall') frame.classList.add('hall'); // 전시관 안에서는 돌아가기 단추 자리를 비운다
+
 // ---- 매 장면
 function tick(now: number): void {
   requestAnimationFrame(tick); const real = last ? now - last : 16; last = now; const dt = clamp(real / 1000, 0, .05);
@@ -109,4 +111,4 @@ const glue = () => ride.place();
 (window as never as Record<string, unknown>).blue = { get ride() { return ride; }, get screen() { return screen; }, stage, thumb, save, show, finish, set spot(i: number) { spot = SPOTS[i]; } };
 const bar = document.querySelector<HTMLElement>('#load .bar i')!; let a = 0, b = 0; const progress = () => { bar.style.width = `${(a * .7 + b * .3) * 100}%`; };
 sound.setVolume(save.fx / 100, save.music / 100);
-void Promise.all([loadRider(stage.renderer, v => { a = v; progress(); }).then(r => stage.setRider(r)), sound.load(v => { b = v; progress(); }).catch(() => {})]).catch(e => { console.error(e); }).then(() => { title(); stage.renderer.compile(stage.scene, stage.camera); $('dark').classList.add('off'); requestAnimationFrame(tick); });
+void Promise.all([loadRider(stage.renderer, (n, all = 1) => { a = n / all; progress(); }).then(r => stage.setRider(r)), sound.load(v => { b = v; progress(); }).catch(() => {})]).catch(e => { console.error(e); }).then(() => { title(); stage.renderer.compile(stage.scene, stage.camera); $('dark').classList.add('off'); requestAnimationFrame(tick); });

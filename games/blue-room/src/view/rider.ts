@@ -50,11 +50,11 @@ export class Rider implements RiderView {
 const ONE = new THREE.Vector3(1, 1, 1), P = new THREE.Vector3(), T = new THREE.Vector3(), N = new THREE.Vector3(), Q = new THREE.Vector3(), COS = Array.from({ length: RING }, (_, i) => Math.cos(i / RING * Math.PI * 2)), SIN = Array.from({ length: RING }, (_, i) => Math.sin(i / RING * Math.PI * 2));
 
 export const loadRider: LoadRider = async (renderer, progress) => {
-  const names = ['rider_color', 'rider_normal', 'rider_orm', 'board_color'], total = names.length + 1; let loaded = 0;
+  const names = ['rider_color', 'rider_normal', 'rider_orm', 'board_color', 'board_orm'], total = names.length + 1; let loaded = 0;
   const step = <V>(p: Promise<V>) => p.then(v => { progress?.(++loaded, total); return v; }), images = new THREE.TextureLoader();
   const image = (name: string) => step(images.loadAsync(`${BASE}${name}.webp`).then(t => { t.flipY = false; t.colorSpace = name.endsWith('color') ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); renderer.initTexture(t); return t; }));
-  const [model, map, normalMap, orm, deckMap] = await Promise.all([step(new GLTFLoader().loadAsync(`${BASE}rider.glb`)), ...names.map(image)] as const) as unknown as [{ scene: THREE.Group }, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture];
+  const [model, map, normalMap, orm, deckMap, deckOrm] = await Promise.all([step(new GLTFLoader().loadAsync(`${BASE}rider.glb`)), ...names.map(image)] as const) as unknown as [{ scene: THREE.Group }, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture];
   const geometry = (n: string) => (model.scene.getObjectByName(n) as THREE.Mesh).geometry;
-  const skin = new THREE.MeshStandardMaterial({ map, normalMap, aoMap: orm, roughnessMap: orm, roughness: 1, metalness: 0 }), deck = new THREE.MeshStandardMaterial({ map: deckMap, roughness: 0.32, metalness: 0 });
+  const skin = new THREE.MeshStandardMaterial({ map, normalMap, aoMap: orm, roughnessMap: orm, roughness: 1, metalness: 0 }), deck = new THREE.MeshStandardMaterial({ map: deckMap, roughnessMap: deckOrm, roughness: 1, metalness: 0 });
   if (COUNT > 128) throw new Error('뼈가 너무 많습니다'); return new Rider({ body: geometry('body'), board: geometry('board'), skin, deck });
 };

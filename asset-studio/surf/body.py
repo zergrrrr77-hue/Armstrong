@@ -1,0 +1,189 @@
+"""몸을 웻슈트, 머리, 손, 발로 나누고 게임용 밀도로 줄인 뒤 머리카락을 붙인다."""
+import gzip, json, os
+import numpy as np
+import bpy, bmesh
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+from rig import BI, BONES, norm
+from human import DATA
+
+ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+TIE = np.array([0, 1.664, -.050])          # 머리를 묶은 자리
+NAPE = norm(np.array([0, .30, -.95]))      # 묶은 자리에서 바깥으로 나가는 방향
+TRIS = dict(suit=6000, head=4900, hand=1250, foot=680)
+HAIRLINE = np.array([[0, 1.680], [25, 1.677], [42, 1.666], [56, 1.640], [66, 1.612], [74, 1.590], [82, 1.584], [90, 1.600], [104, 1.604], [118, 1.580], [132, 1.545], [150, 1.518], [180, 1.505]])
+
+
+def hairline(p):
+    """머리선에서 안쪽(위)으로 얼마나 들어갔는지(m)"""
+    a = np.degrees(np.arctan2(np.abs(p[:, 0]), p[:, 2] - .035)); return p[:, 1] - np.interp(a, HAIRLINE[:, 0], HAIRLINE[:, 1])
+
+
+class Src:
+    """원본 표면에서 가중치, 법선, 칠하기용 가면을 옮겨 온다."""
+    def __init__(s, H):
+        f = H.f[H.groups == 'body']; s.f, s.v = f, H.v; n = np.zeros_like(H.v); q = H.v[f]; fn = np.cross(q[:, 2] - q[:, 0], q[:, 3] - q[:, 1])
+        for i in range(4): np.add.at(n, f[:, i], fn)
+        s.n = norm(n); mask = {}
+        for k in ('lips', 'eyelids', 'scalp'):
+            ids = np.array([int(i) for i in json.load(gzip.open(f'{DATA}/uv_layers/{k}_solid.json.gz'))]); m = np.zeros(len(H.v)); m[np.unique(H.f[ids])] = 1; mask[k] = m
+        ear = np.zeros(len(H.v))
+        for side in 'lr':
+            for line in gzip.open(f'{DATA}/targets/ears/{side}-ear-scale-incr.target.gz', 'rt'):
+                p = line.split()
+                if len(p) == 4 and p[0][0] != '#': ear[int(p[0])] = min(1, np.linalg.norm([float(x) for x in p[1:]]) * 12)
+        s.A = np.stack([mask['lips'], mask['eyelids'], ear], 1); s.S = H.S
+        s.tri = np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]]); s.bvh = BVHTree.FromPolygons([Vector(x) for x in H.v], s.tri.tolist())
+
+    def at(s, pts, sides=None):
+        """→ 가중치, 가면"""
+        W, A = np.zeros((len(pts), s.S.shape[1])), np.zeros((len(pts), s.A.shape[1]))
+        for i, p in enumerate(pts):
+            q, _, j, _ = s.bvh.find_nearest(Vector(p)); t = s.tri[j]; a, b, c = s.v[t]; e, g, r = b - a, c - a, np.array(q) - a
+            M = np.array([[e @ e, e @ g], [e @ g, g @ g]]); u = np.linalg.lstsq(M, np.array([r @ e, r @ g]), rcond=None)[0]; w = np.clip([1 - u.sum(), *u], 0, 1); w /= w.sum(); W[i], A[i] = w @ s.S[t], w @ s.A[t]
+        return W, A
+
+
+def _bm(v, f, vt, ft):
+    use, inv = np.unique(f, return_inverse=True); f = inv.reshape(f.shape); b = bmesh.new(); vs = [b.verts.new(x) for x in v[use]]; l = b.loops.layers.uv.new('uv')
+    for q, t in zip(f, ft):
+        k = [i for i in range(4) if q[i] != q[(i + 1) % 4]]
+        try: face = b.faces.new([vs[q[i]] for i in k])
+        except ValueError: continue
+        for c, i in zip(face.loops, k): c[l].uv = vt[t[i]]
+    b.normal_update(); return b
+
+
+def _cut(b, co, no, keep, where):
+    """평면으로 자르고 keep쪽(+1이면 법선 방향)만 남긴다. where: 평면이 닿아도 되는 면"""
+    fs = [f for f in b.faces if where(f.calc_center_median())]; geom = list({e for f in fs for e in f.edges}) + list({v for f in fs for v in f.verts}) + fs
+    bmesh.ops.bisect_plane(b, geom=geom, plane_co=Vector(co), plane_no=Vector(no), dist=1e-5, clear_outer=keep < 0, clear_inner=keep > 0)
+
+
+def _arrays(b):
+    b.verts.index_update(); l = b.loops.layers.uv[0]; v = np.array([x.co[:] for x in b.verts]); F, UV = [], []
+    for f in b.faces: F.append([x.vert.index for x in f.loops]); UV.append([x[l].uv[:] for x in f.loops])
+    return v, F, UV
+
+
+def _decimate(b, tris, sym=True):
+    me = bpy.data.meshes.new('d'); b.to_mesh(me); ob = bpy.data.objects.new('d', me); bpy.context.collection.objects.link(ob)
+    t = ob.modifiers.new('t', 'TRIANGULATE'); n = sum(len(f.verts) - 2 for f in b.faces); m = ob.modifiers.new('m', 'DECIMATE'); m.ratio = min(1, tris / n); m.use_symmetry = sym; m.symmetry_axis = 'X'
+    ev = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); r = bmesh.new(); r.from_mesh(ev); bmesh.ops.triangulate(r, faces=r.faces); r.normal_update(); return r
+
+
+def _smooth_normals(b):
+    v, F, _ = _arrays(b); n = np.zeros_like(v)
+    for f in F:
+        for i in range(1, len(f) - 1):
+            c = np.cross(v[f[i]] - v[f[0]], v[f[i + 1]] - v[f[0]]); n[f[0]] += c; n[f[i]] += c; n[f[i + 1]] += c
+    return norm(n)
+
+
+def _surface(b, fine, normals):
+    """줄인 메시의 법선은 줄이기 전 표면에서 가져온다."""
+    v, F, _ = _arrays(fine); T = [[f[0], f[i], f[i + 1]] for f in F for i in range(1, len(f) - 1)]; tree = BVHTree.FromPolygons([Vector(x) for x in v], T); own = _smooth_normals(b); out = []
+    for i, x in enumerate(b.verts):
+        q, _, j, _ = tree.find_nearest(x.co); t = T[j]; d = np.linalg.norm(v[t] - np.array(q), axis=1); w = 1 / (d + 1e-5); n = norm((normals[t] * w[:, None]).sum(0) / w.sum()); out.append(n if n @ own[i] > .3 else own[i])
+    return np.array(out)
+
+
+def _lap(v, F):
+    from scipy.sparse import coo_matrix, diags
+    E = {(min(a, b), max(a, b)) for f in F for a, b in zip(f, f[1:] + f[:1])}; E = np.array(list(E)); i = np.concatenate([E[:, 0], E[:, 1]]); j = np.concatenate([E[:, 1], E[:, 0]]); M = coo_matrix((np.ones(len(i)), (i, j)), shape=(len(v),) * 2).tocsr(); return diags(1 / np.maximum(np.asarray(M.sum(1)).ravel(), 1)) @ M
+
+
+def suit(H, hem):
+    """네오프렌은 오목한 곳을 메우고 지나간다. 피부에서 3mm 띄우고 목, 손목, 발목에서 끝난다."""
+    k = H.groups == 'body'; f, ft = H.f[k], H.ft[k]; far = H.v[f].mean(1); use = far[:, 1] < 1.56; b = _bm(H.v, f[use], H.vt, ft[use])
+    for co, no, keep, where in hem: _cut(b, co, no, keep, where)
+    loose = [v for v in b.verts if not v.link_faces]; bmesh.ops.delete(b, geom=loose, context='VERTS')
+    v, F, _ = _arrays(b); L = _lap(v, F); rim = np.zeros(len(v), bool); rim[[x.index for x in b.verts if x.is_boundary]] = True; y = v[:, 1]; torso = ss(.80, .88, y) * ss(1.45, 1.34, y) * (np.abs(v[:, 0]) < .19)
+    def nrm(v):
+        for x, p in zip(b.verts, v): x.co = p
+        b.normal_update(); return np.array([x.normal[:] for x in b.verts])
+    for it in range(46):
+        n = nrm(v); d = L @ v - v; dn = (d * n).sum(1, keepdims=True); d = np.where(dn > 0, dn * n * .75, 0) + (d - dn * n) * .15 + np.where(dn < 0, dn * n, 0) * (.55 * torso[:, None] * (it < 9)); v = v + d * np.where(rim, 0, .10 + .90 * torso)[:, None]
+    for _ in range(3):
+        d = (L @ v - v) * ~rim[:, None]; v = v + .5 * d; d = (L @ v - v) * ~rim[:, None]; v = v - .5 * d
+    n = nrm(v); v = v + n * .0032; nrm(v); fine = b; N = _smooth_normals(fine); r = _decimate(fine, TRIS['suit']); n = _surface(r, fine, N)
+    # 끝단: 안쪽으로 접힌 두께
+    r.verts.index_update(); r.verts.ensure_lookup_table(); edges = [e for e in r.edges if e.is_boundary]; ids = {x.index for e in edges for x in e.verts}; base = {i: (np.array(r.verts[i].co), n[i]) for i in ids}; ring = [np.array(r.verts[i].co) for i in ids]
+    g = bmesh.ops.extrude_edge_only(r, edges=edges)['geom']; new = [x for x in g if isinstance(x, bmesh.types.BMVert)]; keys = list(base); P = np.array([base[i][0] for i in keys]); r.verts.index_update(); n = np.concatenate([n, np.zeros((len(new), 3))])
+    for x in new: i = keys[int(np.linalg.norm(P - np.array(x.co), axis=1).argmin())]; x.co = Vector(base[i][0] - base[i][1] * .0052); n[x.index] = base[i][1]
+    bmesh.ops.triangulate(r, faces=[f for f in r.faces if len(f.verts) > 3]); return r, n
+
+
+def clump(path, width, thick, normal, sides=5, uv=(0, 1), taper=.75):
+    """끝이 뾰족한 머리 다발. path (n,3), 단면은 납작한 타원"""
+    path = np.asarray(path, float); n = len(path); T = norm(np.gradient(path, axis=0)); V, N, UV, F = [], [], [], []; up = np.asarray(normal, float); s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]); s /= s[-1]
+    for i in range(n):
+        up = norm(up - T[i] * (up @ T[i])); side = np.cross(T[i], up); q = s[i]; w = width * (1 - q ** (1 / max(1 - taper, .05)) if taper > 0 else 1) * (.55 + .45 * ss(0, .12, q)); w = max(w, width * .02); h = thick * w / width
+        for j in range(sides + 1):
+            a = 2 * np.pi * j / sides; V.append(path[i] + side * np.cos(a) * w + up * np.sin(a) * h); N.append(norm(side * np.cos(a) / w + up * np.sin(a) / h)); UV.append([uv[0] + (uv[1] - uv[0]) * j / sides, q])
+    for i in range(n - 1):
+        for j in range(sides): a = i * (sides + 1) + j; b = a + sides + 1; F += [[a, b, a + 1], [a + 1, b, b + 1]]
+    return np.array(V), np.array(N), np.array(UV), np.array(F), np.repeat(s, sides + 1)
+
+
+def bez(P, n): P = np.asarray(P, float); t = np.linspace(0, 1, n)[:, None]; return (1 - t) ** 3 * P[0] + 3 * t * (1 - t) ** 2 * P[1] + 3 * t * t * (1 - t) * P[2] + t ** 3 * P[3]
+
+
+def hair(H):
+    """말총머리와 옆머리 다발 → [(v, n, uv, f, W)], 뼈 위치도 정한다."""
+    rng = np.random.default_rng(11); J = H.J; out = []; T = TIE + NAPE * .012
+    axis = bez([T, T + [0, .035, -.075], T + [0, -.09, -.105], T + [0, -.335, -.075]], 64); s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(axis, axis=0), axis=1))]); at = lambda q: np.stack([np.interp(q * s[-1], s, axis[:, k]) for k in range(3)], -1)
+    for i in range(4): J[f'pony{i + 1}'] = at(i / 4)
+    H.hair = dict(pony=[*(at(i / 4).tolist() for i in range(5))])
+    cent = (np.arange(4) + .5) / 4
+    def ponyw(q):
+        W = np.zeros((len(q), len(BONES)))
+        for i in range(4): W[:, BI[f'pony{i + 1}']] = np.clip(1 - np.abs(q - cent[i]) * 4, 0, 1)
+        W[q < cent[0], :] = 0; W[q < cent[0], BI['pony1']] = 1; W[q > cent[3], :] = 0; W[q > cent[3], BI['pony4']] = 1; return W
+    C = [(0, 0, 1.0, .021)] + [(a + rng.uniform(-.2, .2), .55 + .2 * rng.random(), rng.uniform(.74, 1.06), rng.uniform(.0125, .017)) for a in np.linspace(0, 2 * np.pi, 9)[:-1]] + [(rng.uniform(0, 6.3), 1.0, rng.uniform(.55, .95), rng.uniform(.005, .008)) for _ in range(5)]
+    for k, (a, r, ln, w) in enumerate(C):
+        q = np.linspace(0, 1, 10) * ln; p = at(np.clip(q, 0, 1)); tw = a + 1.1 * q; R = .020 * r * (.55 + .95 * np.sin(np.clip(q * 1.25, 0, 1) * np.pi) ** .8 + .9 * q ** 2 * (k > 8 or r > .6)); t = norm(np.gradient(p, axis=0)); e1 = np.array([1., 0, 0]); e2 = norm(np.cross(t, e1)); p = p + (np.cos(tw) * R)[:, None] * e1 + (np.sin(tw) * R)[:, None] * e2
+        nn = e1 * np.cos(a) + e2[0] * np.sin(a) if r else e2[0]; v, n, uv, f, qq = clump(p, w, w * .55, nn, 5 if w > .01 else 4, (rng.random() * .75, 0), taper=.72); uv[:, 0] = uv[:, 0] - 0; uv[:, 0] = (uv[0, 0] + (np.tile(np.arange((5 if w > .01 else 4) + 1), len(p)) / 5) * .25); out.append((v, n, uv, f, ponyw(qq * ln)))
+    # 머리끈: 산호색 고리
+    ring = np.array([[np.cos(t), np.sin(t)] for t in np.linspace(0, 2 * np.pi, 13)]); e1 = np.array([1., 0, 0]); e2 = norm(np.cross(NAPE, e1)); V, N = [], []; c = T + NAPE * .002
+    for r, h in ((.0165, -.008), (.0215, -.004), (.0215, .006), (.0165, .010)):
+        for x, y in ring: V.append(c + (e1 * x + e2 * y) * r + NAPE * h); N.append(norm(e1 * x + e2 * y + NAPE * (h / .010) * .6))
+    F = [q for i in range(3) for j in range(12) for q in ([i * 13 + j, i * 13 + j + 1, i * 13 + 13 + j], [i * 13 + j + 1, i * 13 + 14 + j, i * 13 + 13 + j])]; W = np.zeros((len(V), len(BONES))); W[:, BI['head']] = 1; V, N, F = np.array(V), np.array(N), np.array(F); g = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); F = F if (g * N[F[:, 0]]).sum() > 0 else F[:, ::-1]
+    H.band = (V, N, F, W)
+    # 관자놀이에서 흘러내린 젖은 머리
+    for s, k in (('L', 1), ('R', -1)):
+        a, b, c = np.array([k * .058, 1.672, .098]), np.array([k * .083, 1.606, .098]), np.array([k * .077, 1.525, .088]); J['lock' + s + '1'], J['lock' + s + '2'] = a, b; H.hair['lock' + s] = [a.tolist(), b.tolist(), c.tolist()]
+        for d, ln, w in (((0, 0, 0), 1.0, .0052), ((k * .003, .004, -.010), .82, .0040), ((-k * .004, .004, .006), .66, .0026)):
+            d = np.array(d); p = bez([a + d * .6 + [-k * .006, .006, -.004], a + d + [k * .022, -.014, .008], b + d + [k * .006, -.005, .004], b + (c - b) * ln + d * 1.6], 8); v, n, uv, f, q = clump(p, w, w * .5, [k, 0, .4], 4, (0, .2), taper=.7); uv[:, 0] += rng.random() * .75
+            t = ss(.30, .72, q * ln); W = np.zeros((len(v), len(BONES))); W[:, BI['lock' + s + '1']] = 1 - t; W[:, BI['lock' + s + '2']] = t; out.append((v, n, uv, f, W))
+    return out
+
+
+def build(H):
+    """→ 부위 목록. 부위: dict(name, v, n, F, UV(면별), W, A, share)"""
+    bpy.ops.wm.read_factory_settings(use_empty=True); src = Src(H); J = H.J; k = H.groups == 'body'; f, ft = H.f[k], H.ft[k]; mid = H.v[f].mean(1); parts = []
+    fore = norm(J['handL'] - J['foreL']); wrist = J['handL'] - fore * .022; collar, cn = np.array([0, 1.482, 0]), norm(np.array([0, 1, .55])); ankle = np.array([0, .122, 0])
+    mx = np.array([-1, 1, 1]); arm = lambda s: (lambda c: c.x * s > .36); hem = [(collar, cn, -1, lambda c: c.y > 1.38 and abs(c.x) < .12), (ankle, [0, 1, 0], 1, lambda c: c.y < .3), (wrist, fore, -1, arm(1)), (wrist * mx, fore * mx, -1, arm(-1))]
+    r, n = suit(H, hem); parts.append(('suit', r, n))
+    def skin(name, use, co, no, keep, tris, sym):
+        b = _bm(H.v, f[use], H.vt, ft[use]); _cut(b, co, no, keep, lambda c: True); bmesh.ops.delete(b, geom=[v for v in b.verts if not v.link_faces], context='VERTS')
+        if name == 'head':   # 입안 깊은 곳은 버린다
+            bmesh.ops.delete(b, geom=[x for x in b.faces if abs(x.calc_center_median().x) < .03 and 1.49 < x.calc_center_median().y < 1.56 and .05 < x.calc_center_median().z < .108 and x.calc_center_median().y > 1.505], context='FACES')
+            bmesh.ops.delete(b, geom=[v for v in b.verts if not v.link_faces], context='VERTS')
+            v = np.array([x.co[:] for x in b.verts]); _, A = src.at(v); h = hairline(v) ; lump = .55 + .45 * np.sin(v[:, 0] * 95 + v[:, 2] * 25) ** 2; t = (.0125 + .002 * lump) * ss(.0, .042, h) * (1 - ss(.10, .40, A[:, 2])); t *= 1 - .35 * ss(.02, .09, v[:, 2])
+            for x, p, d in zip(b.verts, v, t): x.co = Vector(p) + x.normal * float(d)
+            b.normal_update()
+        N = _smooth_normals(b); r = _decimate(b, tris, sym); parts.append((name, r, _surface(r, b, N)))
+    skin('head', mid[:, 1] > 1.40, collar - cn * .016, cn, 1, TRIS['head'], True)
+    skin('hand', mid[:, 0] > .36, wrist - fore * .014, fore, 1, TRIS['hand'], False)
+    skin('foot', (mid[:, 1] < .3) & (mid[:, 0] > 0), ankle + [0, .014, 0], [0, 1, 0], -1, TRIS['foot'], False)
+    out = []
+    for name, b, n in parts:
+        v, F, UV = _arrays(b); W, A = src.at(v); out.append(dict(name=name, v=v, n=n, F=np.array(F), UV=np.array(UV), W=W, A=A)); print(name, len(F))
+    # 눈: 앞쪽 반구만. 위(y)와 옆(x) 좌표를 그대로 텍스처에 쓴다
+    e = H.f[H.groups == 'helper-l-eye']; c = H.J['eyeL']; use, inv = np.unique(e, return_inverse=True); v = H.v[use]; e = inv.reshape(e.shape); c = (v.min(0) + v.max(0)) / 2; R = np.ptp(v, axis=0).max() / 2; e = e[(v[e].mean(1)[:, 2] - c[2]) > R * .25]; T = np.concatenate([e[:, :3], e[:, [0, 2, 3]]]); T = T[np.array([len(set(t)) == 3 for t in T])]; use, inv = np.unique(T, return_inverse=True); v = v[use]; W = np.zeros((len(v), len(BONES))); W[:, BI['eyeL']] = 1
+    H.eye = (c, R); out.append(dict(name='eye', v=v, n=norm(v - c), F=inv.reshape(-1, 3), uvv=np.stack([(v[:, 0] - c[0]) / R * .5 + .5, .5 - (v[:, 1] - c[1]) / R * .5], 1), W=W))
+    e = H.f[H.groups == 'helper-upper-teeth']; use, inv = np.unique(e, return_inverse=True); v = H.v[use]; e = inv.reshape(e.shape); e = e[v[e].mean(1)[:, 2] > np.percentile(v[:, 2], 35)]; T = np.concatenate([e[:, :3], e[:, [0, 2, 3]]]); T = T[np.array([len(set(t)) == 3 for t in T])]; W = np.zeros((len(v), len(BONES))); W[:, BI['head']] = 1; c = v.mean(0); out.append(dict(name='teeth', v=v, n=norm((v - c) * [1, .2, 1] + [0, 0, .012]), F=T, uvv=np.stack([(v[:, 0] - v[:, 0].min()) / np.ptp(v[:, 0]), (v[:, 1].max() - v[:, 1]) / np.ptp(v[:, 1])], 1), W=W))
+    for i, (v, n, uv, F, W) in enumerate(hair(H)): out.append(dict(name='hair', v=v, n=n, F=F, uvv=uv, W=W))
+    v, n, F, W = H.band; out.append(dict(name='band', v=v, n=n, F=F, uvv=np.tile([.5, .5], (len(v), 1)), W=W))
+    return out

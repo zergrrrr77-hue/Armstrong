@@ -15,6 +15,9 @@ for (const page of ['warriors', 'arena', 'audio']) {
   writeFileSync(join(target, page + '.html'), readFileSync(from, 'utf8').replaceAll('../', './'));
 }
 rmSync(join(target, 'dev'), { recursive: true });
+const surf = resolve(here, '../games/blue-room');
+if (!existsSync(join(surf, 'node_modules'))) execFileSync('npm', ['ci'], { cwd: surf, stdio: 'inherit' });
+execFileSync(join(surf, 'node_modules/.bin/vite'), ['build', '--outDir', join(out, 'blue-room'), '--emptyOutDir'], { cwd: surf, stdio: 'inherit' });
 mkdirSync(join(out, 'images'), { recursive: true });
-for (const f of ['index.html', 'images', 'title.woff2', 'OFL.txt']) cpSync(join(here, f), join(out, f), { recursive: true });
+for (const f of ['index.html', 'images', 'title.woff2', 'wave.woff2', 'OFL.txt']) cpSync(join(here, f), join(out, f), { recursive: true });
 console.log('완성: ' + out);

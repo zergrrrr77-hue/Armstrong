@@ -83,6 +83,7 @@ export class Sound implements SurfSound {
   private mixedAt = -1;
   private askedAt = -1e9;
   private patience: number;
+  private progress: Progress | null = null;
 
   /** context는 화면 없는 검사(OfflineAudioContext)에서, fetchFile은 파일을 HTML에 묻을 때 쓴다. */
   constructor(options: { context?: BaseAudioContext; fetchFile?: (file: string) => Promise<ArrayBuffer> } = {}) {
@@ -102,9 +103,10 @@ export class Sound implements SurfSound {
   // ---- 준비 ----
   /** 연속음, 효과음, 지금 장소의 타이틀 곡까지 받으면 끝난다. 나머지는 뒤에서 이어 받는다. 거절되지 않고, 느려도 8초 넘게 붙잡지 않는다. */
   load(progress?: Progress): Promise<void> {
+    if (progress) this.progress = progress;
     if (this.loading) return this.loading;
     let late = false, timer: ReturnType<typeof setTimeout>;
-    const report: Progress = (a, b) => { if (!late) try { progress?.(a, b); } catch (error) { console.warn(error); } };
+    const report: Progress = (a, b) => { if (!late) try { this.progress?.(a, b); } catch (error) { console.warn(error); } };
     const all = this.fetchAll(report).catch(error => { console.warn('소리를 준비하지 못했습니다', error); }).finally(() => clearTimeout(timer));
     return this.loading = Promise.race([all, new Promise<void>(done => { timer = setTimeout(() => { report(1, 1); late = true; done(); }, this.patience); })]);
   }
@@ -154,8 +156,8 @@ export class Sound implements SurfSound {
   private build(c: BaseAudioContext): void {
     const limiter = new DynamicsCompressorNode(c, { threshold: -7, knee: 5, ratio: 20, attack: 0.002, release: 0.16 });
     // 압축기가 놓친 순간 최고점은 부드럽게 깎는다. 곡선은 입력 ±2를 다루고 출력은 0.87(-1.2dB)을 넘지 않는다.
-    // 압축기는 스스로 약 3dB를 키우므로 그만큼 되돌린다.
-    const half = new GainNode(c, { gain: 0.35 }), curve = new Float32Array(4097).map((_, i) => {
+    // 압축기는 스스로 약 3dB를 키우므로 그 일부를 되돌린다.
+    const half = new GainNode(c, { gain: 0.42 }), curve = new Float32Array(4097).map((_, i) => {
       const x = (i / 2048 - 1) * 2, a = Math.abs(x);
       return Math.sign(x) * (a < 0.65 ? a : 0.65 + 0.22 * Math.tanh((a - 0.65) / 0.22));
     });

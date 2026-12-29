@@ -43,7 +43,7 @@ export class Strand {
   // ---- 리쉬 ----
   lay(a: Vector3, b: Vector3, back: Vector3): void { const n = this.at.length; this.at.forEach((p, i) => { const t = i / (n - 1); p.lerpVectors(a, b, t).addScaledVector(back, Math.sin(t * Math.PI) * 0.6); this.old[i].copy(p); this.speed[i].set(0, 0, 0); }); }
   rope(h: number, a: Vector3, b: Vector3, push: Vector3, wind: Vector3, board: Vector3, up: Vector3, wet: number): void {
-    const { at, speed, old, length } = this, n = at.length, damp = Math.exp(-(1.5 + wet * 3) * h); FULL.copy(wind).multiplyScalar(0.55);
+    const { at, speed, old, length } = this, n = at.length, damp = Math.exp(-(1.5 + wet * 3) * h); FULL.copy(wind).multiplyScalar(0.30);
     for (let i = 1; i < n - 1; i++) { const p = at[i], v = speed[i]; old[i].copy(p); v.y -= 9.8 * h * (1 - 0.8 * wet); v.lerp(FULL, 1 - damp); p.addScaledVector(v, h).add(push); }
     at[0].copy(a); at[n - 1].copy(b); old[n - 1].copy(b);
     for (let it = 0; it < 6; it++) {

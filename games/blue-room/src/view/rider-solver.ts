@@ -68,7 +68,7 @@ export class RiderSolver {
   /** 머리카락과 리쉬 */
   readonly pony = new Strand(RIG.hair.pony.map(p => new Vector3().fromArray(p)), 0.30);
   readonly locks = [new Strand(RIG.hair.lockR.map(p => new Vector3().fromArray(p)), 0.55), new Strand(RIG.hair.lockL.map(p => new Vector3().fromArray(p)), 0.55)];
-  readonly leash = Strand.rope(13, 1.75);
+  readonly leash = Strand.rope(13, 1.55);
   readonly value: Pose = Float64Array.from(STANCE);
   /** 시선을 끄는 곳(월드). null이면 갈 길을 본다 */
   gaze: Vector3 | null = null;
@@ -165,7 +165,7 @@ export class RiderSolver {
       E.copy(A).negate(); F.crossVectors(E, D).normalize(); QC.setFromRotationMatrix(M.makeBasis(E, D, F)); this.frameQ.slerp(QC, flat); const seat = -0.22; A.set(seat, surfaceAt(seat), 0).applyQuaternion(this.boardQuat).add(this.boardPos); this.frameP.lerp(A, smooth(1.2, 2.2, w));
     }
     if (free > 1e-4) {
-      const w = this.state === 'wipeout' ? t : 2.6, s = this.fallSide, e = 1 - Math.exp(-2.4 * Math.max(0, w - 0.08)); P.set(0.25 * e, 0.20 + 0.50 * Math.sin(Math.PI * clamp((w - 0.05) / 0.85)) - 0.62 * smooth(0.55, 1.2, w) + 0.42 * smooth(1.3, 2.1, w) + 0.03 * Math.sin(this.time * 2), 0.85 * e * s);
+      const w = this.state === 'wipeout' ? t : 2.6, s = this.fallSide, e = 1 - Math.exp(-2.4 * Math.max(0, w - 0.08)); P.set(0.25 * e, 0.20 + 0.50 * Math.sin(Math.PI * clamp((w - 0.05) / 0.85)) - 0.62 * smooth(0.55, 1.2, w) + 0.06 * smooth(1.3, 2.1, w) + 0.03 * Math.sin(this.time * 2), 0.85 * e * s);
       const a = Math.PI * 2 * 1.0 * (1 - Math.exp(-1.9 * Math.max(0, w - 0.05))) / (1 - Math.exp(-1.9 * 2.2)); A.set(0.80 * s, 0.25, -0.55).normalize(); QA.setFromAxisAngle(A, a); QB.copy(QA).multiply(this.fallQ);
       // 물 위로 떠오를 때는 머리가 위로
       QC.setFromAxisAngle(Y, Math.PI * 0.5 * (s > 0 ? 1.4 : 0.4)); QB.slerp(QC, smooth(1.15, 1.95, w)); this.frameQ.slerp(QB, free); this.frameP.lerp(P, free);

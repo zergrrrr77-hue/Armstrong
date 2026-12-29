@@ -30,7 +30,7 @@ const BASE: Part = {
   bn: -0.33, by: -0.07, bw: 0.16, bSwivel: 20, bTurn: 0, bFlex: -18, bCurl: 0.12,
   ffx: FRONT_X, ffz: 0.012, ffOpen: 30, ffLift: 0, ffHeel: 0, fKnee: 4, bfx: BACK_X, bfz: 0.004, bfOpen: 8, bfLift: 0, bfHeel: 0, bKnee: 16,
   fln: 0.16, fly: -0.66, flw: 0.02, bln: -0.16, bly: -0.62, blw: 0.02,
-  attach: 1, prone: 0, free: 0, tilt: 0, deckF: 0, deckB: 0, shaka: 0, smile: 0.12, jaw: 0, brow: 0, lid: 0.10,
+  attach: 1, prone: 0, free: 0, tilt: 0, deckF: 0, deckB: 0, shaka: 0, smile: 0.12, jaw: 0, brow: 0, lid: 0.20,
 };
 export function make(part: Part, from?: Pose): Pose {
   const p = from ? Float64Array.from(from) : new Float64Array(N);
@@ -72,7 +72,7 @@ const surface = make({ ...loose, pitch: 6, cPitch: 8, gOpen: 0, gPitch: 22, fn: 
 export const TUMBLE: readonly (readonly [number, Pose])[] = [[0, throwUp], [0.16, throwUp], [0.42, star], [0.80, ball], [1.25, drift], [1.75, surface], [2.6, surface]];
 
 // ---- 끝: 보드에 걸터앉아 숨을 고른다 / 파도를 빠져나오며 기뻐한다 ----
-export const SIT = make({ attach: 0, free: 0, pn: -0.02, ph: 0.125, pw: 0, open: 90, pitch: -6, roll: 0, cOpen: 0, cPitch: 14, cRoll: 0, gOpen: 90, gPitch: 0, fn: 0.14, fy: -0.42, fw: -0.10, bn: 0.12, by: -0.42, bw: 0.10, fSwivel: 8, bSwivel: 8, fFlex: -30, bFlex: -30, fCurl: 0.2, bCurl: 0.2, fln: 0.27, fly: -0.42, flw: 0.20, bln: -0.27, bly: -0.44, blw: 0.12, fKnee: 0, bKnee: 0, smile: 0.7, lid: 0.12 });
+export const SIT = make({ attach: 0, free: 0, pn: -0.02, ph: 0.125, pw: 0, open: 90, pitch: -6, roll: 0, cOpen: 0, cPitch: 14, cRoll: 0, gOpen: 90, gPitch: 0, fn: 0.14, fy: -0.42, fw: -0.10, bn: 0.12, by: -0.42, bw: 0.10, fSwivel: 8, bSwivel: 8, fFlex: -30, bFlex: -30, fCurl: 0.2, bCurl: 0.2, fln: 0.37, fly: -0.44, flw: 0.20, bln: -0.37, bly: -0.46, blw: 0.13, fKnee: 42, bKnee: 42, smile: 0.7, lid: 0.12 });
 export const CHEER = make({ ph: 0.70, pw: -0.05, open: 44, pitch: 4, cPitch: -10, cOpen: 22, roll: -2, gOpen: 100, gPitch: 16, fn: 0.20, fy: 0.46, fw: -0.06, bn: -0.22, by: 0.45, bw: -0.06, fSwivel: 20, bSwivel: 20, fCurl: 1, bCurl: 1, fFlex: 0, bFlex: 0, smile: 1, jaw: 0.6, brow: 0.7 });
 export const PROUD = make({ ph: 0.725, pw: -0.05, open: 52, pitch: 6, cPitch: 2, cOpen: 24, gOpen: 106, gPitch: 4, fn: 0.26, fy: 0.02, fw: 0.05, fSwivel: 2, fTurn: 24, fFlex: 0, shaka: 1, bn: -0.16, by: -0.44, bw: 0.06, bSwivel: 10, smile: 0.9, jaw: 0.12, brow: 0.3 });
 

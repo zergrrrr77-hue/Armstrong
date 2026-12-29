@@ -3,10 +3,11 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Armstrong 전시관</title>
-<meta name="claude:search" content="Armstrong 게임 스튜디오의 전시관. 3D 검투 게임 Ashen Edge를 바로 플레이하고, 전투원, 전투장, 소리를 뷰어로 살펴본다. 석양의 폐수도원 사진이 크게 걸린 어두운 페이지. 소울라이크 보스전, 게임 갤러리.">
+<meta name="claude:search" content="Armstrong 게임 스튜디오의 전시관. 휴대폰 서핑 게임 Blue Room과 3D 검투 게임 Ashen Edge를 바로 플레이하고, 전투원, 전투장, 소리를 뷰어로 살펴본다. 석양의 폐수도원 사진이 크게 걸린 어두운 페이지. 소울라이크 보스전, 게임 갤러리.">
 <link rel="icon" href="data:,">
 <style>
 :root{color-scheme:dark;--ink:#f1e9df;--dim:#b9aca0;--fire:#ff8c46;--night:#12141d}
+@font-face{font-family:Wave;src:url(wave.woff2);font-weight:200 900;font-display:swap}
 @font-face{font-family:Title;src:url(title.woff2);font-display:swap}
 *{box-sizing:border-box}body{margin:0;background:var(--night);color:var(--ink);font:17px/1.65 system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all}
 h1,h2{font-family:Title,Batang,"Nanum Myeongjo",serif;font-weight:700;line-height:1.15;margin:0;text-wrap:balance}
@@ -20,6 +21,9 @@ figcaption{display:grid;gap:6px;padding-top:18px}h2{font-size:clamp(26px,3vw,42p
 @media(min-width:900px){.wide{grid-column:1/-1}.left{grid-column:span 7}.right{grid-column:span 5;align-self:end}.right img{aspect-ratio:5/4}}
 footer{padding:0 clamp(20px,5vw,72px) 56px;color:var(--dim);font-size:15px}
 #room{position:fixed;inset:0;background:#000;z-index:2}#room[hidden]{display:none}#room iframe{width:100%;height:100%;border:0;display:block}#room button{position:absolute;right:14px;top:14px;font:inherit;font-size:15px;min-height:44px;padding:8px 16px;background:#0b0c12b3;color:var(--ink);border:1px solid #ffffff40;border-radius:3px;cursor:pointer}#room button:hover{background:#0b0c12}#room button:focus-visible{outline:3px solid #fff}
+.surf{background:#06303f;padding:clamp(40px,6vw,88px) clamp(20px,5vw,72px);display:grid;gap:36px;align-items:center}.surf h2{font:900 clamp(52px,8vw,112px)/.86 Wave,sans-serif;letter-spacing:-.05em}.surf h2 span{display:block}.surf h2 span+span{padding-left:.34em}.surf p{margin:20px 0 26px;font-size:clamp(17px,1.5vw,21px)}.surf .play{background:#ff6a45;color:#2a0b02;border-radius:32px}.surf .play:hover{background:#ff8767}
+.shots{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(8px,1.4vw,20px)}.shots img{width:100%;display:block;aspect-ratio:9/18;object-fit:cover;border-radius:clamp(10px,1.4vw,22px)}
+@media(min-width:900px){.surf{grid-template-columns:5fr 7fr}}
 </style>
 </head>
 <body>
@@ -28,18 +32,20 @@ footer{padding:0 clamp(20px,5vw,72px) 56px;color:var(--dim);font-size:15px}
   <p>석양이 지는 폐수도원에서 벌이는 일대일 검투. 막고, 튕겨내고, 무너뜨리세요.</p>
   <a class="play" href="ashen-edge/index.html">결투 시작</a>
 </div></header>
+<section class="surf"><div><h2><span>Blue</span><span>Room</span></h2><p>엄지 하나로 타는 휴대폰 서핑 게임. 무너지는 물에 가까이 붙을수록 빨라지고, 배럴 깊숙이 버틸수록 점수가 오릅니다.</p><a class="play" href="blue-room/index.html#hall">파도 타기</a></div>
+<div class="shots"><img src="images/surf-dawn.jpg" alt="새벽 해를 보며 파도 꼭대기에서 꺾는 서퍼" loading="lazy"><img src="images/surf-noon.jpg" alt="청록색 배럴 안을 달리는 서퍼" loading="lazy"><img src="images/surf-night.jpg" alt="푸른빛이 도는 밤바다 배럴 안의 서퍼" loading="lazy"></div></section>
 <main>
   <figure class="left"><img src="images/boss.jpg" alt="석양을 등진 검은 판금 갑옷의 기사" loading="lazy"><figcaption><h2>재의 검객</h2><p>공격 열한 가지를 모두 느린 화면으로 돌려 볼 수 있습니다. 체력이 반으로 줄면 갑옷 틈에서 불씨가 타오릅니다.</p><a href="ashen-edge/warriors.html">전투원 보기</a></figcaption></figure>
   <figure class="right"><img src="images/hero.jpg" alt="두건과 망토를 두른 검사" loading="lazy"><figcaption><h2>떠돌이 검사</h2><p>망토와 두건 자락은 움직임에 따라 실시간으로 흔들립니다.</p><a href="ashen-edge/warriors.html">전투원 보기</a></figcaption></figure>
   <figure class="wide"><img src="images/arena.jpg" alt="무너진 장미창과 화로가 있는 폐수도원" loading="lazy"><figcaption><h2>폐수도원</h2><p>카메라 열다섯 곳에서 석양과 2단계의 붉은 하늘을 비교해 보세요.</p><a href="ashen-edge/arena.html">전투장 보기</a></figcaption></figure>
   <figure class="wide"><figcaption><h2>칼 소리와 음악</h2><p>칼이 부딪히는 소리, 발소리, 상황에 따라 바뀌는 음악까지 소리 파일 123개를 담았습니다.</p><a href="ashen-edge/audio.html">사운드보드 열기</a></figcaption></figure>
 </main>
-<footer>비상업 연구용 작업입니다. 외부 소재는 모두 CC0이며, 출처는 저장소의 ASSETS.md에 있습니다.</footer>
+<footer>비상업 연구용 작업입니다. 외부 소재는 게임별로 정리했으며, 출처는 저장소의 ASSETS.md에 있습니다.</footer>
 <div id="room" hidden><button type="button">전시관으로</button></div>
 <script type="module">
 // 게임과 뷰어를 이 화면 안에 띄운다. 스크립트가 막히면 평범한 링크로 동작한다.
 const room = document.getElementById('room'), back = room.querySelector('button'); let from;
-for (const a of document.querySelectorAll('a[href^="ashen-edge/"]')) a.addEventListener('click', e => {
+for (const a of document.querySelectorAll('a[href^="ashen-edge/"],a[href^="blue-room/"]')) a.addEventListener('click', e => {
   if (e.ctrlKey || e.metaKey || e.shiftKey) return;
   e.preventDefault(); from = a;
   const f = document.createElement('iframe'); f.src = a.getAttribute('href'); f.title = a.textContent; f.allow = 'autoplay; fullscreen; gamepad';
