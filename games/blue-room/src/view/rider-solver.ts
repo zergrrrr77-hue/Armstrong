@@ -54,7 +54,7 @@ function limb(s: string, names: [string, string, string, string, string, string]
   const [half, a, mid, low, twist, end] = names.map(n => I[n + s]), u = REST[low].clone().sub(REST[a]), v = REST[end].clone().sub(REST[low]), h = hinge ? hinge.clone() : V().crossVectors(u, v).normalize();
   return { a, half, mid, low, twist, end, l1: u.length(), l2: v.length(), hinge: h, q1: basis(new Quaternion(), u, h).clone().invert(), q2: basis(new Quaternion(), v, h).clone().invert() };
 }
-const ARMS = ['R', 'L'].map(s => limb(s, ['delt', 'upper', 'elbow', 'fore', 'wrist', 'hand'])), LEGS = ['R', 'L'].map(s => limb(s, ['glute', 'thigh', 'knee', 'shin', 'shin', 'foot'], V(1, 0, 0)));
+const ARMS = ['R', 'L'].map(s => limb(s, ['delt', 'upper', 'elbow', 'fore', 'wrist', 'hand'])), LEGS = ['R', 'L'].map(s => limb(s, ['glute', 'thigh', 'knee', 'shin', 'calf', 'foot'], V(1, 0, 0)));
 export const LEG = LEGS[0].l1 + LEGS[0].l2, ARM = ARMS[0].l1 + ARMS[0].l2;
 const HANDS = ['R', 'L'].map(s => { const w = J('hand' + s), f = new Vector3().fromArray(RIG.mid[s]).sub(w), len = f.length(), curl = new Vector3().fromArray(RIG.curl[s]).normalize(); f.normalize(); const palm = V().crossVectors(curl, f).normalize(), axis = w.clone().sub(J('fore' + s)).normalize(); return { f, palm, curl, axis, rest: basis(new Quaternion(), f, palm).clone().invert(), contact: f.clone().multiplyScalar(len * 0.85).addScaledVector(palm, 0.016) }; });
 /** 발바닥의 기준점(기본 자세). 앞발, 뒷발 순서 */
@@ -202,8 +202,11 @@ export class RiderSolver {
     // 다리
     for (let s = 0; s < 2; s++) {
       const l = LEGS[s]; A.copy(REST[l.a]).sub(REST[I.hips]).applyQuaternion(hq).add(hip); D.set(0, 0, 1).applyQuaternion(fq[s]); E.set(0, 0, 1).applyQuaternion(hq); D.multiplyScalar(0.62).add(E.multiplyScalar(0.75)); // 무릎은 발끝과 골반 앞쪽 사이로
-      B.subVectors(target[s], A); D.applyQuaternion(QA.setFromAxisAngle(E.copy(B).normalize(), (s ? 1 : -1) * v[s ? C.bKnee : C.fKnee] * RAD)); this.two(l, A, target[s], D, hq, 1);
-      rot[l.end].copy(fq[s]); pos[l.end].copy(target[s]); const toe = I['toe' + SIDES[s]], bend = Math.max(0, v[s ? C.bfHeel : C.ffHeel]) * RAD * attach; rot[toe].copy(fq[s]).multiply(QA.setFromAxisAngle(X, -bend)); this.at(toe, l.end);
+      B.subVectors(target[s], A); D.applyQuaternion(QA.setFromAxisAngle(E.copy(B).normalize(), (s ? 1 : -1) * v[s ? C.bKnee : C.fKnee] * RAD)); this.track(A, target[s], D, fq[s], s, attach); this.two(l, A, target[s], D, hq);
+      rot[l.end].copy(fq[s]); pos[l.end].copy(target[s]);
+      // 종아리 아래쪽은 발이 정강이에서 비틀린 만큼을 절반 나눠 갖는다
+      E.copy(REST[l.end]).sub(REST[l.low]).normalize(); QA.copy(rot[l.low]).invert().multiply(fq[s]); let a = 2 * Math.atan2(QA.x * E.x + QA.y * E.y + QA.z * E.z, QA.w); if (a > Math.PI) a -= Math.PI * 2; if (a < -Math.PI) a += Math.PI * 2; rot[l.twist].copy(rot[l.low]).multiply(QB.setFromAxisAngle(E, clamp(a, -1.2, 1.2) * 0.5));
+      const toe = I['toe' + SIDES[s]], bend = Math.max(0, v[s ? C.bfHeel : C.ffHeel]) * RAD * attach; rot[toe].copy(fq[s]).multiply(QA.setFromAxisAngle(X, -bend)); this.at(toe, l.end);
     }
     // 팔
     const touch = smooth(0, 1, clamp(finite(p.touch, 0))) * (1 - free) * (1 - v[C.prone]), grab = smooth(0.25, 1, clamp(finite(p.grab, 0))) * attach;
@@ -220,7 +223,7 @@ export class RiderSolver {
         basis(QC, H, F.copy(G).negate()).multiply(hand.rest); E.copy(D).sub(F.copy(hand.contact).applyQuaternion(QC)); B.lerp(E, palm); QD.copy(QC);
       }
       F.set(k * 0.35, -0.75, -0.62).applyQuaternion(cq); // 팔꿈치는 아래와 뒤, 바깥으로
-      F.applyQuaternion(QA.setFromAxisAngle(E.subVectors(B, A).normalize(), -k * v[o + 3] * RAD)); this.two(l, A, B, F, rot[clav], -1);
+      F.applyQuaternion(QA.setFromAxisAngle(E.subVectors(B, A).normalize(), -k * v[o + 3] * RAD)); this.two(l, A, B, F, rot[clav]);
       // 손목: 팔뚝을 따라 비틀고 굽힌다
       const turn = v[o + 4] * k * RAD, hq2 = rot[l.end].copy(rot[l.low]).multiply(QA.setFromAxisAngle(hand.axis, turn)).multiply(QA.setFromAxisAngle(hand.curl, v[o + 5] * RAD)); if (palm > 0) hq2.slerp(QD, palm); this.hands[s].copy(pos[l.end]);
       // 팔뚝 뼈는 손의 비틀림을 절반 나눠 갖는다
@@ -234,13 +237,18 @@ export class RiderSolver {
   /** 자식 뼈의 위치: 부모를 따라간다 */
   private at(i: number, parent: number): void { this.pos[i].copy(REST[i]).sub(REST[parent]).applyQuaternion(this.rot[parent]).add(this.pos[parent]); }
 
-  /** 두 마디 IK. from에서 to까지, pole 쪽으로 굽힌다. sign은 굽힘 방향 */
-  private two(l: Limb, from: Vector3, to: Vector3, pole: Vector3, parent: Quaternion, sign: number): void {
+  /** 무릎은 발끝을 따라간다. 뒷무릎은 안으로 모이되 관절이 견디는 만큼만 어긋난다. */
+  private track(hip: Vector3, ankle: Vector3, pole: Vector3, foot: Quaternion, side: number, weight: number): void {
+    if (weight < 0.01) return; const k = side ? -1 : 1, max = (side ? 21 : 14) * RAD, min = -10 * RAD; A2.subVectors(ankle, hip).normalize(); QC.copy(foot).invert();
+    for (let i = 0; i < 4; i++) { B2.copy(pole).addScaledVector(A2, -pole.dot(A2)); C2.crossVectors(B2, A2).applyQuaternion(QC); const a = Math.atan2(-C2.z, C2.x) * k, over = a > max ? a - max : a < min ? a - min : 0; if (Math.abs(over) < 0.01) return; pole.applyQuaternion(QE.setFromAxisAngle(A2, k * over * weight)); }
+  }
+  /** 두 마디 IK. from에서 to까지, pole 쪽으로 굽힌다. */
+  private two(l: Limb, from: Vector3, to: Vector3, pole: Vector3, parent: Quaternion): void {
     const { pos, rot } = this; A2.subVectors(to, from); let d = A2.length(); if (d < 1e-5) { A2.set(0, -1, 0); d = 1e-5; } else A2.divideScalar(d); const max = (l.l1 + l.l2) * 0.999, min = Math.abs(l.l1 - l.l2) + 0.05, len = clamp(d, min, max);
     const cos = clamp((l.l1 * l.l1 + len * len - l.l2 * l.l2) / (2 * l.l1 * len), -1, 1), sin = Math.sqrt(1 - cos * cos); B2.copy(pole).addScaledVector(A2, -pole.dot(A2)); if (B2.lengthSq() < 1e-8) B2.set(0, 0, 1).applyQuaternion(parent).addScaledVector(A2, -A2.z); B2.normalize();
     pos[l.a].copy(from); C2.copy(from).addScaledVector(A2, cos * l.l1).addScaledVector(B2, sin * l.l1); pos[l.low].copy(C2); pos[l.end].copy(from).addScaledVector(A2, len);
-    D2.crossVectors(A2, B2).multiplyScalar(sign > 0 ? -1 : -1); // 굽힘축
-    if (sign > 0) D2.negate(); basis(QA, E2.subVectors(C2, from), D2); rot[l.a].copy(QA).multiply(l.q1); basis(QA, E2.subVectors(pos[l.end], C2), D2); rot[l.low].copy(QA).multiply(l.q2);
+    D2.crossVectors(B2, A2); // 굽힘축. 무릎과 팔꿈치 모두 기본 자세의 축(넓적다리 × 정강이)과 같은 쪽이어야 살이 비틀리지 않는다
+    basis(QA, E2.subVectors(C2, from), D2); rot[l.a].copy(QA).multiply(l.q1); basis(QA, E2.subVectors(pos[l.end], C2), D2); rot[l.low].copy(QA).multiply(l.q2);
     rot[l.half].copy(parent).slerp(rot[l.a], 0.5); pos[l.half].copy(from); rot[l.mid].copy(rot[l.a]).slerp(rot[l.low], 0.5); pos[l.mid].copy(C2);
     if (l.twist !== l.low) pos[l.twist].copy(REST[l.twist]).sub(REST[l.low]).applyQuaternion(rot[l.low]).add(C2);
   }
@@ -261,7 +269,7 @@ export class RiderSolver {
 
   // ---- 머리카락과 리쉬: 몸이 멈춘 뒤에도 남아서 흔들린다 ----
   private strands(p: RiderPose, dt: number, n: number, first: boolean): void {
-    const head = this.pos[I.head], hq = this.rot[I.head], foot = LEGS[1].end; A.set(-0.055, 0.10, -0.01).applyQuaternion(this.rot[foot]); G.copy(this.pos[foot]).addScaledVector(D.subVectors(this.pos[LEGS[1].low], this.pos[foot]).normalize(), 0.075); G.addScaledVector(A.set(0, 0, -0.045).applyQuaternion(this.rot[I.shinL]), 1); H.set(-0.86, deckHeight(-0.86) + 0.006, 0).applyQuaternion(this.boardQuat).add(this.boardPos);
+    const head = this.pos[I.head], hq = this.rot[I.head], foot = LEGS[1].end; A.set(-0.055, 0.10, -0.01).applyQuaternion(this.rot[foot]); G.copy(this.pos[foot]).addScaledVector(D.subVectors(this.pos[LEGS[1].low], this.pos[foot]).normalize(), 0.075); G.addScaledVector(A.set(0, 0, -0.045).applyQuaternion(this.rot[I.calfL]), 1); H.set(-0.86, deckHeight(-0.86) + 0.006, 0).applyQuaternion(this.boardQuat).add(this.boardPos);
     if (first) { this.headP.copy(head); this.headQ.copy(hq); this.ankleP.copy(G); this.tailP.copy(H); this.pony.reset(head, hq, REST[I.head]); for (const l of this.locks) l.reset(head, hq, REST[I.head]); this.leash.lay(G, H, F.set(-1, 0, 0).applyQuaternion(this.quat)); }
     const wet = this.state === 'wipeout' ? smooth(0.5, 0.9, p.t) * smooth(2.5, 1.9, p.t) : 0; // 물속에서는 느리게 떠다닌다
     this.push.copy(this.move).clampLength(0, 0.35).multiplyScalar(-0.8 / n); const wind = F.set(1, 0, 0).applyQuaternion(this.quat).multiplyScalar(-Math.min(16, Math.max(0, finite(p.speed, 0))) * (this.state === 'wipeout' ? 0.2 : this.state === 'done' ? 0.35 : 1)); wind.y += 0.5; const h = dt / n;

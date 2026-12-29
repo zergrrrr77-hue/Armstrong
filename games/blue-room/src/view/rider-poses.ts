@@ -23,12 +23,12 @@ export const N = CHANNELS.length;
 export const C = Object.fromEntries(CHANNELS.map((c, i) => [c, i])) as Record<Channel, number>;
 export type Part = Partial<Record<Channel, number>>;
 
-export const FRONT_X = 0.13, BACK_X = -0.665; // 앞발과 뒷발이 서는 자리(보드의 x)
+export const FRONT_X = 0.10, BACK_X = -0.65; // 앞발과 뒷발이 서는 자리(보드의 x)
 const BASE: Part = {
-  pn: 0, ph: 0.62, pw: -0.07, open: 34, pitch: 24, roll: -4, cOpen: 26, cPitch: 17, cRoll: 0, gOpen: 84, gPitch: -4, gRoll: 0,
-  fn: 0.33, fy: -0.13, fw: 0.20, fSwivel: 10, fTurn: 0, fFlex: -14, fCurl: 0.12,
-  bn: -0.33, by: -0.07, bw: 0.16, bSwivel: 20, bTurn: 0, bFlex: -18, bCurl: 0.12,
-  ffx: FRONT_X, ffz: 0.012, ffOpen: 30, ffLift: 0, ffHeel: 0, fKnee: 4, bfx: BACK_X, bfz: 0.004, bfOpen: 8, bfLift: 0, bfHeel: 0, bKnee: 16,
+  pn: -0.045, ph: 0.67, pw: -0.075, open: 38, pitch: 20, roll: -3, cOpen: 24, cPitch: 13, cRoll: 0, gOpen: 84, gPitch: -4, gRoll: 0,
+  fn: 0.35, fy: -0.24, fw: 0.20, fSwivel: 4, fTurn: 0, fFlex: -10, fCurl: 0.14,
+  bn: -0.31, by: -0.20, bw: 0.15, bSwivel: 12, bTurn: 0, bFlex: -14, bCurl: 0.14,
+  ffx: FRONT_X, ffz: 0.012, ffOpen: 38, ffLift: 0, ffHeel: 0, fKnee: 0, bfx: BACK_X, bfz: 0.004, bfOpen: 10, bfLift: 0, bfHeel: 0, bKnee: 6,
   fln: 0.16, fly: -0.66, flw: 0.02, bln: -0.16, bly: -0.62, blw: 0.02,
   attach: 1, prone: 0, free: 0, tilt: 0, deckF: 0, deckB: 0, shaka: 0, smile: 0.12, jaw: 0, brow: 0, lid: 0.20,
 };
@@ -40,27 +40,28 @@ export function make(part: Part, from?: Pose): Pose {
 }
 export const STANCE = make({});
 /** 선 자세와 완전히 웅크린 자세. crouch가 둘 사이를 잇는다. */
-export const TALL = make({ ph: 0.735, pw: -0.03, open: 40, pitch: 11, cPitch: 7, cOpen: 24, fn: 0.34, fy: -0.20, fw: 0.14, bn: -0.31, by: -0.17, bw: 0.10 });
-export const LOW = make({ ph: 0.385, pw: -0.125, pn: 0.01, open: 30, pitch: 40, cPitch: 26, cOpen: 26, roll: -6, gPitch: -1, fn: 0.37, fy: -0.10, fw: 0.23, bn: -0.34, by: 0.02, bw: 0.17, bKnee: 26, fKnee: 6, bfHeel: 10 });
+export const TALL = make({ ph: 0.775, pw: -0.035, open: 42, pitch: 9, cPitch: 6, cOpen: 22, fn: 0.33, fy: -0.32, fw: 0.14, bn: -0.27, by: -0.31, bw: 0.10 });
+export const LOW = make({ ph: 0.465, pw: -0.12, pn: -0.035, open: 36, pitch: 34, cPitch: 20, cOpen: 24, roll: -4, gPitch: 0, fn: 0.39, fy: -0.17, fw: 0.22, bn: -0.34, by: -0.08, bw: 0.17, bKnee: 10, fKnee: 0, bfHeel: 8 });
 /** 바텀 턴: 벽 쪽으로 깊게 눕고 뒷손이 물을 스친다. 앞손이 갈 곳을 가리킨다. */
-export const TOESIDE = make({ ph: 0.50, pw: 0.02, pn: 0.03, open: 40, pitch: 30, roll: 2, cOpen: 16, cPitch: 26, cRoll: -6, gOpen: 62, gPitch: 22, gRoll: -8, fn: 0.38, fy: 0.13, fw: 0.25, fSwivel: 24, bn: -0.16, by: -0.40, bw: 0.20, bSwivel: -6, bFlex: -30, bCurl: 0.04, bKnee: 28, fKnee: 2, bfHeel: 14, tilt: 25, brow: 0.35, jaw: 0.10 });
+export const TOESIDE = make({ ph: 0.575, pw: 0.01, pn: -0.03, open: 42, pitch: 27, roll: 2, cOpen: 18, cPitch: 20, cRoll: -6, gOpen: 60, gPitch: 24, gRoll: -8, fn: 0.40, fy: 0.10, fw: 0.26, fSwivel: 20, bn: -0.20, by: -0.40, bw: 0.20, bSwivel: -6, bFlex: -26, bCurl: 0.06, bKnee: 10, fKnee: 0, bfHeel: 8, tilt: 25, brow: 0.35, jaw: 0.10 });
 /** 탑 턴과 컷백: 뒤꿈치로 눌러 앉으며 몸을 펴고, 어깨가 먼저 바깥으로 열린다. */
-export const HEELSIDE = make({ ph: 0.60, pw: -0.17, pn: -0.03, open: 50, pitch: 10, roll: -8, cOpen: 40, cPitch: 16, cRoll: 9, gOpen: 124, gPitch: -12, gRoll: 7, fn: 0.13, fy: 0.02, fw: -0.42, fSwivel: 6, fFlex: -24, bn: 0.02, by: 0.20, bw: 0.40, bSwivel: 34, bFlex: -22, bKnee: 8, fKnee: 12, ffHeel: 0, tilt: -21, smile: 0.25, brow: 0.2 });
+export const HEELSIDE = make({ ph: 0.62, pw: -0.15, pn: -0.05, open: 48, pitch: 13, roll: -6, cOpen: 40, cPitch: 16, cRoll: 8, gOpen: 122, gPitch: -12, gRoll: 7, fn: 0.16, fy: -0.04, fw: -0.40, fSwivel: 6, fFlex: -20, bn: 0.04, by: 0.08, bw: 0.43, bSwivel: 28, bFlex: -20, bKnee: 4, fKnee: 0, ffHeel: 0, tilt: -19, smile: 0.2, brow: 0.2 });
 /** 배럴: 낮게 접고 뒤팔을 앞으로 모은다. */
-export const TUBE = make({ ph: 0.365, pw: -0.115, pn: 0.05, open: 44, pitch: 46, roll: 4, cOpen: 24, cPitch: 30, cRoll: 0, gOpen: 88, gPitch: 7, fn: 0.40, fy: 0.02, fw: 0.22, fSwivel: 16, bn: 0.12, by: -0.06, bw: 0.42, bSwivel: 26, bFlex: -10, bKnee: 34, fKnee: 4, bfHeel: 24, tilt: 4, smile: 0.35, brow: 0.3 });
+export const TUBE = make({ ph: 0.425, pw: -0.11, pn: 0.0, open: 44, pitch: 38, roll: 3, cOpen: 24, cPitch: 22, cRoll: 0, gOpen: 88, gPitch: 6, fn: 0.40, fy: -0.06, fw: 0.20, fSwivel: 14, bn: 0.08, by: -0.14, bw: 0.42, bSwivel: 18, bFlex: -10, bfOpen: 20, bKnee: 14, fKnee: 0, bfHeel: 20, tilt: 4, smile: 0.35, brow: 0.3 });
 /** 공중 잡기: 뒷손이 발가락 쪽 레일을 잡고 앞팔은 균형을 위해 높이 던진다. */
-export const GRAB = make({ ph: 0.350, pw: -0.05, pn: -0.03, open: 20, pitch: 54, roll: -14, cOpen: 6, cPitch: 42, cRoll: -20, gOpen: 74, gPitch: -6, fn: 0.33, fy: 0.36, fw: -0.12, fSwivel: 30, fFlex: 6, fCurl: 0.04, bKnee: 38, fKnee: -16, bCurl: 0.8, tilt: 6, smile: 0.45, jaw: 0.2 });
+export const GRAB = make({ ph: 0.350, pw: -0.05, pn: -0.03, open: 20, pitch: 54, roll: -14, cOpen: 6, cPitch: 42, cRoll: -20, gOpen: 74, gPitch: -6, fn: 0.33, fy: 0.36, fw: -0.12, fSwivel: 30, fFlex: 6, fCurl: 0.04, bKnee: 12, fKnee: -4, bCurl: 0.8, tilt: 6, smile: 0.45, jaw: 0.2 });
 /** 떠 있는 동안의 기본: 무릎을 당기고 팔을 넓게 */
-export const AIR = make({ ph: 0.47, pw: -0.09, open: 36, pitch: 30, cPitch: 20, cOpen: 20, gOpen: 88, gPitch: -16, fn: 0.35, fy: 0.20, fw: 0.10, bn: -0.35, by: 0.24, bw: 0.02, bKnee: 24, fKnee: -2, smile: 0.25, jaw: 0.12 });
+export const AIR = make({ ph: 0.47, pw: -0.09, open: 36, pitch: 30, cPitch: 20, cOpen: 20, gOpen: 88, gPitch: -16, fn: 0.35, fy: 0.20, fw: 0.10, bn: -0.35, by: 0.24, bw: 0.02, bKnee: 10, fKnee: 0, smile: 0.25, jaw: 0.12 });
 
 // ---- 엎드려 젓기 ----
 export const PRONE = make({ pn: 0.03, ph: 0.115, pw: 0, open: 0, pitch: 0, roll: 0, cOpen: 0, cPitch: -24, cRoll: 0, gOpen: 90, gPitch: 5, gRoll: 0, fn: 0.40, fy: -0.10, fw: -0.10, bn: 0.40, by: -0.10, bw: 0.10, fSwivel: 0, bSwivel: 0, fFlex: 0, bFlex: 0, fCurl: 0.16, bCurl: 0.16, fln: 0.045, fly: -0.78, flw: -0.03, bln: -0.045, bly: -0.78, blw: -0.03, attach: 0, prone: 1, bKnee: 0, fKnee: 0, smile: 0.05, ffLift: 0.1, bfLift: 0.1 });
 // ---- 일어서기: 웅크려 모으고, 밀고, 발을 던져 넣고, 낮게 받아 낸다 ----
-const push = make({ ph: 0.135, cPitch: -40, fn: -0.10, fy: -0.27, fw: -0.05, bn: -0.10, by: -0.27, bw: 0.05, deckF: 1, deckB: 1, fln: 0.05, bln: -0.05, fSwivel: 20, bSwivel: 20, gPitch: 6, brow: 0.5 }, PRONE);
-const spring = make({ pn: 0.02, ph: 0.40, prone: 0.62, open: 26, pitch: 50, cPitch: 4, attach: 0.35, ffx: -0.18, ffz: 0.03, ffLift: 0.10, bfx: BACK_X, bfLift: 0.05, bfHeel: 24, bfOpen: 30, ffOpen: 46, bKnee: 30, fKnee: 0, fn: 0.02, fy: -0.42, fw: -0.12, bn: 0.10, by: -0.40, bw: 0.10, deckF: 1, deckB: 1, gOpen: 70, gPitch: 0, jaw: 0.2 }, PRONE);
-const plant = make({ ph: 0.34, pn: 0.02, open: 36, pitch: 52, cPitch: 24, cOpen: 12, fn: 0.24, fy: -0.24, fw: 0.22, bn: -0.16, by: -0.24, bw: 0.24, gOpen: 80, bKnee: 34, bfHeel: 16, brow: 0.4 });
-const rise = make({ ph: 0.60, fn: 0.36, fy: 0.02, fw: 0.16, bn: -0.35, by: 0.08, bw: 0.10, smile: 0.2 });
-export const POPUP: readonly (readonly [number, Pose])[] = [[0, PRONE], [0.09, push], [0.25, spring], [0.36, plant], [0.62, rise], [0.9, STANCE]];
+const push = make({ ph: 0.34, pn: -0.02, cPitch: -36, fn: -0.06, fy: -0.33, fw: -0.05, bn: -0.06, by: -0.33, bw: 0.05, deckF: 1, deckB: 1, fln: 0.05, bln: -0.05, fly: -0.80, bly: -0.80, fSwivel: 20, bSwivel: 20, gPitch: 6, brow: 0.5 }, PRONE);
+const spring = make({ pn: -0.10, ph: 0.76, prone: 0.55, open: 20, pitch: 62, cPitch: 2, attach: 0.80, ffx: -0.34, ffz: 0.03, ffLift: 0.13, ffHeel: 20, bfx: BACK_X - 0.02, bfLift: 0.03, bfHeel: 26, bfOpen: 24, ffOpen: 40, bKnee: 6, fKnee: 0, fn: 0.10, fy: -0.46, fw: -0.10, bn: 0.14, by: -0.46, bw: 0.10, deckF: 1, deckB: 1, gOpen: 74, gPitch: 4, jaw: 0.2 }, PRONE);
+const swing = make({ pn: -0.05, ph: 0.60, prone: 0.12, open: 30, pitch: 60, cPitch: 16, cOpen: 8, ffx: -0.05, ffLift: 0.09, ffHeel: 14, bfHeel: 18, fn: 0.20, fy: -0.42, fw: 0.10, bn: 0.02, by: -0.42, bw: 0.22, deckF: 0.7, deckB: 0.4, gOpen: 80, brow: 0.4 });
+const plant = make({ ph: 0.45, pn: -0.03, open: 36, pitch: 44, cPitch: 22, cOpen: 14, fn: 0.28, fy: -0.26, fw: 0.24, bn: -0.18, by: -0.24, bw: 0.24, gOpen: 80, bKnee: 8, bfHeel: 12, brow: 0.4 });
+const rise = make({ ph: 0.64, fn: 0.36, fy: -0.08, fw: 0.16, bn: -0.33, by: -0.04, bw: 0.10, smile: 0.2 });
+export const POPUP: readonly (readonly [number, Pose])[] = [[0, PRONE], [0.09, push], [0.22, spring], [0.31, swing], [0.41, plant], [0.64, rise], [0.9, STANCE]];
 
 // ---- 구르기: 몸을 던지고, 말고, 펴고, 떠오른다 ----
 const loose: Part = { attach: 0, free: 1, tilt: 0, open: 0, roll: 0, lid: 0.7, jaw: 0.3, brow: -0.6, smile: 0 };

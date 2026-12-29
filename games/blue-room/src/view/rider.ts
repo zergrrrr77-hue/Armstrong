@@ -32,9 +32,9 @@ export class Rider implements RiderView {
   }
   /** 어두운 물 앞에서도 윤곽이 읽히도록 가장자리에 하늘빛을 얹는다 */
   private rim(m: THREE.MeshStandardMaterial): void {
-    m.onBeforeCompile = s => { s.uniforms.uRim = this.glow; s.uniforms.uFill = this.fill; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform float uFill;').replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n{ float e = 1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.); totalEmissiveRadiance += diffuseColor.rgb * uFill + uRim * e * e * e * (.25 + diffuseColor.rgb); }'); }; m.customProgramCacheKey = () => 'rider-rim';
+    m.onBeforeCompile = s => { s.uniforms.uRim = this.glow; s.uniforms.uFill = this.fill; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform float uFill;').replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n{ float e = 1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.); totalEmissiveRadiance += diffuseColor.rgb * uFill * vec3(1.25, .98, .84) + uRim * e * e * e * (.25 + diffuseColor.rgb); }'); }; m.customProgramCacheKey = () => 'rider-rim';
   }
-  setLight(environment: THREE.Texture | null, intensity: number): void { const dark = THREE.MathUtils.clamp((intensity - 1) / 2, 0, 1); this.fill.value = 0.03 + 0.13 * dark; this.glow.value.setRGB(0.10 + 0.12 * dark, 0.10 + 0.34 * dark, 0.10 + 0.50 * dark); for (const m of [this.assets.skin, this.assets.deck, this.line]) { m.envMap = environment; m.envMapIntensity = intensity; m.needsUpdate = true; } }
+  setLight(environment: THREE.Texture | null, intensity: number): void { const dark = THREE.MathUtils.clamp((intensity - 1) / 2, 0, 1); this.fill.value = 0.11 + 0.08 * dark; this.glow.value.setRGB(0.10 + 0.12 * dark, 0.10 + 0.34 * dark, 0.10 + 0.50 * dark); for (const m of [this.assets.skin, this.assets.deck, this.line]) { m.envMap = environment; m.envMapIntensity = intensity; m.needsUpdate = true; } }
   dispose(): void { this.skeleton.dispose(); this.assets.body.dispose(); this.assets.board.dispose(); this.leash.geometry.dispose(); this.line.dispose(); for (const m of [this.assets.skin, this.assets.deck]) { m.map?.dispose(); m.normalMap?.dispose(); m.roughnessMap?.dispose(); m.dispose(); } }
 
   private tube(): THREE.BufferGeometry {

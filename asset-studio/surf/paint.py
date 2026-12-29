@@ -1,17 +1,17 @@
-"""텍셀의 자리(기본 자세의 m 좌표)를 보고 웻슈트, 피부, 머리카락, 보드를 칠한다. 모든 무늬는 여기서 수식으로 만든다."""
+"""텍셀의 자리(기본 자세의 m 좌표)를 보고 보드쇼츠, 피부, 머리카락, 보드를 칠한다. 모든 무늬는 여기서 수식으로 만든다."""
 import os, pickle
 import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter, minimum_filter
 import atlas
 from surface import fbm, fill, noise, srgb, ss
-from body import NAPE, TIE, hairline
+from body import CROWN, WHORL, hairline
 from rig import norm
 
 SS, OUTPX = 2048, 1024
 def hexa(h): c = np.array([int(h[i:i + 2], 16) for i in (0, 2, 4)]) / 255; return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
 INK, DEEP, CORAL, EMBER, CREAM, SAND = map(hexa, ('1c2942', '0e1626', 'ff5a30', 'c93a1e', 'f6e7cf', 'e2b98a'))
-SKIN, FLUSH, SHADE, LIP, HAIRD, HAIRL = map(hexa, ('d29a74', 'cc6a4c', 'a2603f', 'b4554b', '3d2214', 'c58244'))
+SKIN, FLUSH, SHADE, LIP, HAIRD, HAIRL = map(hexa, ('c98d64', 'c4694a', '93532f', 'a8584a', '2c1a10', 'b98a50'))
 mix = lambda a, b, k: a + (np.asarray(b) - a) * np.asarray(k)[..., None]
 line = lambda d, w, s=.0008: ss(w + s, w - s, np.abs(d))     # 가운데가 0인 띠
 
@@ -21,49 +21,71 @@ def seg(P, a, b):
     d = b - a; t = (P - a) @ d / (d @ d); q = a + np.clip(t, 0, 1)[:, None] * d; return t, np.linalg.norm(P - q, axis=1)
 
 
-def suit(H, P, N, ao):
-    J = H.J; n1, n2, n3 = fbm(P, 7), fbm(P, 60, 3), fbm(P, 260, 2); x, y, z = P.T; ax = np.abs(x); c = np.tile(INK, (len(P), 1)); r = np.full(len(P), .46); h = np.zeros(len(P))
-    s = np.where(x > 0, 1, -1)[:, None]; Q = P * np.concatenate([s, np.ones_like(s), np.ones_like(s)], 1); tu, du = seg(Q, J['upperL'], J['foreL']); tf, df = seg(Q, J['foreL'], J['handL']); arm = (tu > .0) & (ax > .15) & (y > .95) & (np.minimum(du, df) < .09); at = np.where(df < du, 1 + np.clip(tf, 0, 1), np.clip(tu, 0, 1)); at = np.where(arm, at, 0)   # 0 어깨, 1 팔꿈치, 2 손목
-    back = z < -.012 + .02 * (y - 1.2)
-    # 요크: 가슴에서는 얕은 V, 등에서는 깊은 V로 내려온다
-    cut = np.where(back, 1.165 + .62 * ax, 1.232 + .30 * ax); edge = np.where(arm & (at > .05), .05 + .1 * at, y - cut); yoke = ss(-.0008, .0008, edge)
-    c = mix(c, DEEP, ss(.018, .0, np.abs(z - .008)) * (ax > .09) * (y > .93) * (y < 1.3) * (1 - yoke) * .0)
-    side = ss(.030, .028, np.abs(z - .004 + .10 * (y - 1.05))) * (y > .985) * (~arm) * (ax > .06); c = mix(c, DEEP, side * (1 - yoke)); r = r - .20 * side * (1 - yoke)
-    c = mix(c, CORAL * 1.0, yoke); c = mix(c, EMBER, yoke * ss(.35, 1.6, at) * .38)
-    c = mix(c, CREAM, ss(-.0118, -.0110, edge) * (1 - yoke)); c = mix(c, CORAL, ss(-.0195, -.0188, edge) * ss(-.0152, -.0160, edge)); seam = [np.where(arm, 9, edge), np.where(arm, 9, edge + .0114)]
-    # 팔: 아래쪽 매끈한 고무, 팔꿈치 덧댐, 손목 띠
-    c = mix(c, INK, ss(1.80, 1.805, at)); c = mix(c, CREAM, ss(1.755, 1.76, at) * ss(1.80, 1.795, at)); seam += [np.where(arm, (at - 1.80) * .24, 9), np.where(arm, (at - 1.757) * .24, 9)]
-    cl, cd = J['deltL'] + [-.012, .03, 0], norm(np.array([.80, -.42, 0])); hole = (Q - cl) @ cd - .012; seam.append(np.where((y > 1.22) & (ax < .24), hole, 9))
-    # 등의 떠오르는 해: 크림색 원과 물결
-    by, bx = y - 1.300, x; R = np.hypot(bx, by); bk = back & ~arm; sun = ss(.0608, .0600, R) * bk; wave = by + .006 * np.sin(bx * 95) ; cutw = np.zeros(len(P))
-    for i in range(4): cutw = np.maximum(cutw, ss(.0042 - .0005 * i, .0034 - .0005 * i, np.abs(wave + .004 + i * .0135)))
-    c = mix(c, CREAM, sun * (1 - cutw)); ring = ss(.0012, .0006, np.abs(R - .067) - .0014) * bk; c = mix(c, CREAM, ring)
-    # 가슴의 작은 표식
-    fx, fy = x - .062, y - 1.315; q = np.hypot(fx, fy); fr = (~back) & (ax < .14); m = ss(.0125, .0115, q) * (fy > -.002) + ss(.0012, .0008, np.abs(fy + .006 + .0015 * np.sin(fx * 300))) * (np.abs(fx) < .0135) + ss(.0012, .0008, np.abs(fy + .011 + .0015 * np.sin(fx * 300))) * (np.abs(fx) < .010); c = mix(c, CREAM, np.clip(m, 0, 1) * fr)
-    # 가슴 지퍼 덮개
-    zx = np.clip(x, -.078, .078); zipd = np.hypot(x - zx, y - (1.352 + .16 * zx + 1.1 * zx ** 2)); zk = (~back) & (np.abs(x) < .1) & (y > 1.30); c = mix(c, EMBER, ss(.0052, .0044, zipd) * zk * .9); h += .0008 * ss(.0065, .004, zipd) * zk; c = mix(c, CREAM, ss(.0042, .0034, np.hypot(x - .078, y - (1.352 + .16 * .078 + 1.1 * .078 ** 2))) * zk)
-    # 목깃
-    collar = y + .55 * z - 1.448; ck = (ax < .1) & (y > 1.36); c = mix(c, INK, ss(0, .0010, collar) * ck); c = mix(c, CREAM, line(collar + .0014, .0016) * ck); h += .0008 * ss(-.001, .001, collar) * ck
-    # 허리 아래: 보드쇼츠처럼 나뉜 허벅지 판과 옆 물결 줄
-    leg = (y < .93) & ~arm; hem = y - (.655 + .035 * np.sin((np.arctan2(z - .03, (ax - .11)) ) * 1.0)); c = mix(c, hexa('26375a'), ss(0, .001, hem) * leg * .40); c = mix(c, CREAM, line(hem + .004, .0035) * leg); c = mix(c, CORAL, line(hem + .0145, .0040) * leg); seam += [np.where(leg, hem, 9)]
-    waist = y - .985 + .05 * z; belt = ~arm; c = mix(c, hexa('26375a'), ss(.0, -.001, waist) * (y > .92) * belt * .40); c = mix(c, CREAM, line(waist, .0022) * belt * (1 - yoke)); h += .0005 * ss(.001, -.001, waist) * belt * (y > .9)
-    r = r + .10 * (y < .985) * (y > .62) * belt
-    lt = np.clip((.985 - y) / .33, 0, 1); outer = np.arctan2(z - .022, ax - .10 - .03 * lt); flow = outer - .30 * np.sin(y * 22) ; sk = (y < .982) & (hem > .0015) & belt & (ax > .08); c = mix(c, CORAL, ss(.21, .19, np.abs(flow)) * sk); c = mix(c, CREAM, line(np.abs(flow) - .27, .030, .010) * sk)
-    # 무릎 덧댐과 종아리
-    kc = J['kneeL'] + [0, .005, .04]; kd = np.linalg.norm((Q - kc) * [1.0, .66, .55], axis=1) - .050; pad = ss(.0008, -.0008, kd) * (z > .02); u, w = x * 105, y * 105; hexg = np.abs(np.sin(u * 1.0) * np.sin(u * .5 + w * .866) * np.sin(u * .5 - w * .866)); c = mix(c, DEEP * 1.15, pad); h += pad * (.0010 + .0007 * ss(.06, .35, hexg)); r = r + .12 * pad; seam.append(np.where(z > .02, kd, 9))
-    cal = y - .235 - .10 * (z - .01) * np.where(x > 0, 1, 1); c = mix(c, CORAL, ss(.0225, .0215, np.abs(cal)) * leg * (y < .4)); c = mix(c, CREAM, line(np.abs(cal) - .0265, .0024) * leg * (y < .4)); seam.append(np.where(leg, y - .138, 9)); c = mix(c, DEEP, ss(.138, .137, y))
-    # 박음질: 골과 땀
-    d = np.min(np.abs(np.stack(seam)), 0); st = ss(.0032, .0020, np.abs(d - .0036)) * ss(.2, .5, np.sin((x + y * 1.3 + z * .8) * 900)); h += -.0010 * ss(.0018, .0002, d) + .0005 * ss(.0065, .003, d); c = mix(c, c.mean(1, keepdims=True) * .5 + c * .7, st * .5); c *= (1 - .35 * ss(.0016, .0003, d))[:, None]
-    # 주름: 굽는 곳에서 팔다리를 가로지르는 잔주름
-    fold = np.zeros(len(P)); arm3 = lambda j, r0, amp, fr: amp * ss(r0, r0 * .3, np.linalg.norm(Q - j, axis=1)) * ss(-.15, .85, np.sin(((Q - j) @ fr[0]) * fr[1] + 2.4 * noise(P * 24)))
-    fold += arm3(J['foreL'], .11, .0022, (norm(J['handL'] - J['foreL']), 330)); fold += arm3(J['kneeL'] + [0, 0, -.05], .13, .0026, (np.array([0, 1, 0]), 260)); fold += arm3(J['deltL'] + [-.02, -.07, 0], .11, .0024, (norm(np.array([1, .7, 0])), 230)); fold += arm3(J['gluteL'] + [.0, -.01, .06], .12, .0020, (norm(np.array([-.35, 1, 0])), 250)); fold += arm3(np.array([0, 1.06, 0]), .16, .0016, (np.array([.12, 1, 0]), 240)); fold += .0016 * ss(.13, .03, y - .12) * ss(-.1, .8, np.sin(y * 400 + 3 * noise(P * 20))) * leg + np.where(arm, .0013 * ss(1.5, 1.95, at) * ss(0, .8, np.sin(at * 95 + 3 * noise(P * 26))), 0)
-    h += fold * (1 - .6 * pad); h += .00005 * n3 + .0005 * fbm(P, 18, 2)
-    c = c * (1 + .07 * n1 + .05 * n2)[:, None]; r = r + .07 * n1 - .12 * ss(.1, .7, fbm(P * [1, .35, 1], 16, 3, s=4)); return np.clip(c, 0, 1), np.clip(r, .2, .9), h
+def shorts(H, P, N, ao):
+    """남색 보드쇼츠: 허리끈, 옆선을 따라 흐르는 물결, 산호색 밑단"""
+    J = H.J; x, y, z = P.T; ax = np.abs(x); n1, n2, n3 = fbm(P, 7), fbm(P, 60, 3), fbm(P, 420, 2); c = np.tile(INK, (len(P), 1)); r = np.full(len(P), .72); h = np.zeros(len(P))
+    up = (P - H.waist) @ H.wn; hy = y - H.hem; T = (y - H.hem) / (H.waist[1] - H.hem); a = np.arctan2(z - .015, ax - .115)          # 0 바깥, +90 앞
+    # 옆 물결: 엉덩이에서 밑단으로 내려오며 앞뒤로 넓어진다
+    for i, (col, o, w) in enumerate(((CORAL, 0, .30), (CREAM, .44, .085), (hexa('ffb24d'), .66, .055), (hexa('2f4a78'), .92, .11), (hexa('2f4a78'), -.52, .10))):
+        d = a - o * (1.25 - .5 * T) - .26 * np.sin(y * 30 + 1.1 + .35 * i) - .10 * np.sin(y * 61 + i); c = mix(c, col, ss(w * (1.25 - .75 * T) + .02, w * (1.25 - .75 * T), np.abs(d)) * (ax > .07) * ss(.86, .84, T))
+    # 떠오르는 해: 왼쪽 앞자락
+    sx, sy = x - .118, y - (H.hem + .070); R = np.hypot(sx, sy); front = z > .03; sun = ss(.0315, .0307, R) * front; cut = np.zeros(len(P))
+    for i in range(3): cut = np.maximum(cut, ss(.0026 - .0003 * i, .0019 - .0003 * i, np.abs(sy + .003 + .003 * np.sin(sx * 170) + i * .0085)))
+    c = mix(c, INK, ss(.040, .038, R) * front); c = mix(c, CREAM, sun * (1 - cut))
+    # 밑단, 허리단, 끈
+    c = mix(c, CORAL, ss(.0165, .0160, hy)); c = mix(c, CREAM, line(hy - .0195, .0018)); band = ss(-.0395, -.0385, up); c = mix(c, DEEP, band * .75); c = mix(c, CREAM, line(up + .0395, .0011) * .8); r = r - .10 * band
+    fly = (z > .05) & (ax < .05); lace = np.minimum(np.abs(np.abs(x) - .0085 - .10 * np.maximum(0, -up - .020)), 9) ; lk = ss(.0024, .0016, lace) * (up < -.012) * (up > -.085) * fly; c = mix(c, CREAM, lk); h += .0016 * lk; knot = ss(.0075, .0060, np.hypot(x, (up + .018) * 1.2)) * fly; c = mix(c, CREAM * .92, knot); h += .0022 * knot
+    # 솔기와 박음질
+    seam = np.stack([np.where(np.abs(a + .02) < 1, (a + .02) * .10, 9), hy - .0165, up + .0395, np.where(ax < .03, x, 9), np.where(z < 0, (up + .115) + .10 * ax, 9)]); d = np.min(np.abs(seam), 0); h -= .0007 * ss(.0014, .0002, d); st = ss(.0030, .0020, np.abs(d - .0034)) * ss(.2, .5, np.sin((x + y * 1.3 + z) * 900)); c = mix(c, c * .5 + .25, st * .35); c *= (1 - .35 * ss(.0014, .0003, d))[:, None]
+    # 주름: 사타구니에서 부채꼴로 퍼지고, 밑단 쪽은 세로로 흐른다
+    q = np.stack([ax - .03, y - (H.waist[1] - .16), z - .06], 1); rr = np.linalg.norm(q, axis=1); ang = np.arctan2(q[:, 1], q[:, 0]); h += .0030 * ss(.19, .02, rr) * ss(-.3, .9, np.sin(ang * 9 + 2.5 * noise(P * 16))) * (z > -.01); h += .0024 * ss(.75, .1, T) * ss(-.2, .9, np.sin(a * 8 + y * 14 + 2.2 * noise(P * 14))); h += .0018 * (z < 0) * ss(.55, .3, np.abs(T - .45)) * ss(-.1, .9, np.sin((y + .5 * ax) * 130 + 3 * noise(P * 18)))
+    h += .00005 * n3 + .00012 * np.sin((x + z) * 2600) * np.sin(y * 2600); c = c * (1 + .06 * n1 + .05 * n2)[:, None]; r = r - .16 * ss(.0, .6, fbm(P * [1, .4, 1], 14, 3, s=4)); return np.clip(c, 0, 1), np.clip(r, .35, .9), h
+
+
+def muscles(H, P, N):
+    """마른 근육의 골과 볼록함(높이, m)과 그늘. 관절 자리를 기준으로 잡는다. P는 왼쪽 절반"""
+    J = H.J; x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; fr, bk = ss(.05, .45, N[:, 2]), ss(.05, .45, -N[:, 2]); h, dark = np.zeros(len(P)), np.zeros(len(P)); torso = x < J['deltL'][0] - .01
+    cy, hy = J['clavL'][1], H.waist[1]; nip = cy - .118; low = nip - .052; nav = hy + .052; G = lambda d, w: np.exp(-(d / w) ** 2)
+    def groove(d, w, amp, m, k=.5): nonlocal h, dark; g = G(d, w) * m; h = h - amp * g; dark = dark + k * g
+    F = fr * torso
+    # 가슴: 아래 선은 옆으로 갈수록 겨드랑이로 올라간다
+    pec = low + .012 * G(x, .02) + 2.6 * np.maximum(0, x - .075) ** 2 * 3; groove(y - pec, .0065, .0022, F * ss(.004, .02, x) * ss(.155, .12, x), .55); groove(x, .0075, .0016, F * (y > low - .01) * (y < cy - .01), .35)
+    h += .0022 * F * G(x - .075, .05) * G(y - nip, .045)
+    # 배: 가운데 골, 바깥 골, 마디 셋
+    ab = F * (y < low) * ss(hy - .06, hy, y); groove(x, .0045, .0020, ab * ss(nav - .06, nav, y), .40); out = .058 + .012 * np.sin((y - hy) * 9); groove(x - out, .008, .0018, ab, .34)
+    step = (low - .012 - nav) / 3
+    for i in range(3): groove(y - (nav + .010 + step * i) - .10 * np.maximum(0, x - .01) * (.4 + .3 * i), .0050, .0017, ab * (x < out) * ss(0, .010, x), .30)
+    for i in range(4): h += .0017 * ab * G(x - out * .5, .020) * G(y - (nav + .010 + step * (i - .5)), step * .33)
+    # 옆구리의 톱니와 골반 위 사선
+    for i in range(4): c = np.array([.122 - .004 * i, low - .012 - .030 * i]); u = (x - c[0]) * .62 + (y - c[1]) * .78; w = -(x - c[0]) * .78 + (y - c[1]) * .62; groove(u, .0050, .0016, ss(-.2, .2, N[:, 2] + .15) * G(w, .024) * torso * (y > hy + .06), .28)
+    groove((y - hy + .012) - 1.05 * (x - .085), .0085, .0026, F * (x > .045) * (x < .15) * (y < hy + .075), .45); navel = np.hypot(x / .8, (y - nav) / 1.25); groove(navel, .0048, .0040, F, .95)
+    # 쇄골과 목 아래
+    cl = cy + .012 + .10 * x; cg = F * ss(.022, .055, x) * ss(.160, .125, x); groove(y - cl + .016, .009, .0014, cg, .20); h += .0016 * G(y - cl, .008) * cg; groove(np.hypot(x, y - cy - .006), .012, .0016, F, .16)
+    # 등: 척추 골, 날갯죽지, 허리 기둥
+    B = bk * torso; groove(x, .0085, .0030, B * (y < cy + .02), .42); sc = np.hypot((x - .092) / .82, (y - (cy - .088)) / 1.25); groove(sc - .058, .014, .0013, B * ss(.135, .09, x) * ss(cy - .055, cy - .10, y), .16); h += .0020 * B * G(x - .034, .018) * (y < cy - .12); groove((x - .066) - .22 * (y - hy - .05), .010, .0014, B * (y < cy - .15), .22); groove(y - (cy - .205) - .55 * x, .010, .0012, B * (x > .03) * (x < .13), .18)
+    # 팔: 어깨세모근의 끝, 이두와 삼두의 사이
+    Q = np.stack([x, y, z], 1); t, d = seg(Q, J['upperL'], J['foreL']); ax = norm(J['foreL'] - J['upperL']); f = norm(np.array([0, 0, 1]) - ax * ax[2]); o = np.cross(ax, f); q = Q - J['upperL']; ang = np.arctan2(q @ o, q @ f); arm = ((t > -.05) & (t < 1.02) & (d < .09) & (x > J['deltL'][0] - .03)).astype(float)
+    groove((t - .47 + .16 * np.cos(ang - .3)) * .25, .0075, .0018, arm * ss(.12, .28, t) * (.35 + .65 * ss(-.6, .5, np.cos(ang))), .20)
+    for g0 in (1.35, -1.45): groove((np.angle(np.exp(1j * (ang - g0)))) * .042, .0060, .0015, arm * ss(.38, .52, t) * ss(1, .85, t), .26)
+    t2, d2 = seg(Q, J['foreL'], J['handL']); ar2 = (t2 > .05) & (t2 < .9) & (d2 < .06) & (x > J['foreL'][0] - .03); q = Q - J['foreL']; a2 = norm(J['handL'] - J['foreL']); f2 = norm(np.array([0, 0, 1]) - a2 * a2[2]); o2 = np.cross(a2, f2); an2 = np.arctan2(q @ o2, q @ f2)
+    for g0 in (.9, 2.3, -1.6): groove(np.angle(np.exp(1j * (an2 - g0 - .5 * t2))) * .032, .0042, .0009, ar2 * ss(.9, .5, t2), .16)
+    vein = np.angle(np.exp(1j * (an2 - .2 - .55 * np.sin(t2 * 7) * .6))) * .030; h += .0007 * G(vein, .0017) * ar2 * ss(.85, .6, t2)
+    # 다리: 무릎뼈, 허벅지 바깥 골, 정강이, 종아리 갈래
+    K = J['kneeL']; leg = (y < H.hem + .1) & (y > .1); kc = np.hypot((x - K[0]) / .9, (y - K[1] - .012) / 1.12); groove(kc - .029, .011, .0011, leg * fr * ss(.02, -.02, y - K[1] - .012), .12); h += .0022 * leg * fr * G(kc, .020); groove(np.hypot((x - K[0] + .040) , (y - K[1] - .060) / 2.4), .010, .0016, leg * fr, .20); groove(np.hypot((x - K[0] - .036), (y - K[1] - .075) / 2.4), .010, .0016, leg * fr, .20)
+    cx = K[0] + (J['footL'][0] - K[0]) * (K[1] - y) / (K[1] - J['footL'][1]); calf = leg * (y < K[1] - .03); h += .0015 * calf * fr * G(x - cx + .008, .006); groove(x - cx, .007, .0018, calf * bk * ss(K[1] - .20, K[1] - .14, y), .26); groove(y - (K[1] - .185) - .5 * np.abs(x - cx), .009, .0015, calf * bk, .22); ham = leg * bk * (y > K[1] - .02); groove(np.abs(x - cx) - .030, .006, .0018, ham * (y < K[1] + .09), .20)
+    ach = leg * bk * (y < .20); groove(np.abs(x - cx) - .013, .006, .0016, ach, .18)
+    return h, np.clip(dark, 0, 1), nip
 
 
 def skin(H, P, N, A, part, ao):
-    n1, n2, n3 = fbm(P, 14), fbm(P, 90, 3), fbm(P, 420, 2); x, y, z = P.T; ax = np.abs(x); c = np.tile(SKIN, (len(P), 1)); r = np.full(len(P), .50); h = .00006 * n3 + .00010 * n2; J = H.J; g = lambda p, s: np.exp(-(((P * [np.where(x > 0, 1, 1)[0], 1, 1] - p) / s) ** 2).sum(1)); m = np.stack([ax, y, z], 1); gm = lambda p, s: np.exp(-(((m - p) / s) ** 2).sum(1))
+    P0 = P; Pm = P * [1, 1, 1]; Pm[:, 0] = np.abs(Pm[:, 0]); n1, n2, n3 = fbm(Pm, 14), fbm(Pm, 90, 3), fbm(Pm, 420, 2); P = H.canon(P) if part == 'head' else P; x, y, z = P.T; ax = np.abs(x); c = np.tile(SKIN, (len(P), 1)); r = np.full(len(P), .50); h = .00006 * n3 + .00010 * n2; J = H.J; g = lambda p, s: np.exp(-(((P * [np.where(x > 0, 1, 1)[0], 1, 1] - p) / s) ** 2).sum(1)); m = np.stack([ax, y, z], 1); gm = lambda p, s: np.exp(-(((m - p) / s) ** 2).sum(1))
     c = c * (1 + .06 * n1 + .05 * n2)[:, None]; c = mix(c, SHADE, ss(.75, .25, ao) * .55)
+    if part == 'skin':
+        mh, dark, nip = muscles(H, P, N); h += mh; c = mix(c, SHADE * .82, dark * .62); J = H.J
+        sunny = ss(.0, .9, N[:, 1] * .8 + .25); c = mix(c, hexa('b8764c'), .30 * sunny * (y > 1.2)); c = mix(c, FLUSH, .16 * gm([J['deltL'][0], J['deltL'][1] + .02, 0], [.06, .05, .08])); c = mix(c, hexa('ddb08c'), .40 * ss(.03, .0, np.abs((P - H.waist) @ H.wn + .015) - .012) * (ax < .25) * (y > .8))
+        q = np.hypot(ax - .098, y - nip) + .4 * np.maximum(0, .05 - N[:, 2]) ; ar = ss(.0125, .0100, q + .0012 * n2) * (N[:, 2] > .2); c = mix(c, hexa('8a4a35'), .72 * ar); h += .0012 * np.exp(-(q / .0036) ** 2) + .0003 * ar
+        c = mix(c, HAIRD, .20 * ss(.35, .75, noise(np.stack([ax * 900, y * 130, z * 600], 1))) * (((y < H.hem) & (y > .13)) | ((np.abs(ax) > J['foreL'][0]) & (y > .8))))
+        kn = np.exp(-(np.linalg.norm(P - J['foreL'] - [0, 0, -.03], axis=1) / .03) ** 2) + np.exp(-(np.linalg.norm(P - J['kneeL'] - [0, .01, .05], axis=1) / .035) ** 2); c = mix(c, FLUSH, .22 * kn); r = r - .12 * ss(-.1, .5, fbm(Pm, 12, 3, s=3)) - .04 * mh * 400; return np.clip(c, 0, 1), np.clip(r, .26, .8), h
     if part != 'head':
         tip = J['tbL'] if part == 'hand' else J['toeL']
         c = mix(c, FLUSH, (.22 if part == 'hand' else .26) * ss(.05, .5, fbm(P, 30, 2) + .15)); 
@@ -76,25 +98,25 @@ def skin(H, P, N, A, part, ao):
             for f in (1, 2, 3, 4, 5):
                 last = 2 if f == 1 else 3; k, t = H.head[f'toe{f}-{last}.L'], H.tail[f'toe{f}-{last}.L']; s = 1.7 if f == 1 else 1; q = P - (k + (t - k) * .72); nail = ss(1.08, .92, np.hypot(q[:, 0] / (.0046 * s), q[:, 2] / (.0046 * s))) * ss(.45, .75, N[:, 1]); c = mix(c, hexa('e6b39c'), nail * .75); r = r - .2 * nail
         r = r - .10 * ss(.0, .6, fbm(P, 25, 2, s=3)); return np.clip(c, 0, 1), np.clip(r, .25, .8), h
-    e = J['eyeL']; lips, lids, ear, inner = A.T
+    e = H.canon(J['eyeL']); lips, lids, ear, inner = A.T
     # 볕에 그을린 볼과 코, 주근깨
-    c = mix(c, FLUSH, .42 * gm([.046, 1.566, .118], [.026, .018, .04]) + .36 * gm([0, 1.560, .160], [.013, .020, .03]) + .22 * ear + .16 * gm([0, 1.482, .13], [.022, .012, .05])); c = mix(c, hexa('dba583'), .35 * gm([0, 1.645, .14], [.05, .022, .06])); fr = ss(.52, .72, noise(P * 430)) * (gm([.034, 1.570, .14], [.026, .013, .05]) + .9 * gm([0, 1.572, .165], [.013, .012, .05])); c = mix(c, SHADE, fr * .50)
+    c = mix(c, FLUSH, .42 * gm([.046, 1.566, .118], [.026, .018, .04]) + .36 * gm([0, 1.560, .160], [.013, .020, .03]) + .22 * ear + .16 * gm([0, 1.482, .13], [.022, .012, .05])); c = mix(c, hexa('dba583'), .35 * gm([0, 1.645, .14], [.05, .022, .06])); c = mix(c, hexa('5d3d2c'), .34 * ss(.15, .75, noise(P0 * 1100) * .5 + .62) * np.maximum(gm([.0, 1.478, .125], [.060, .030, .07]), np.maximum(gm([.060, 1.515, .06], [.022, .045, .05]), gm([0, 1.5335, .150], [.030, .0075, .04])))); fr = ss(.52, .72, noise(P * 430)) * (gm([.034, 1.570, .14], [.026, .013, .05]) + .9 * gm([0, 1.572, .165], [.013, .012, .05])); c = mix(c, SHADE, fr * .28)
     # 눈가: 깊이와 속눈썹 선
     d = np.hypot((ax - e[0]) / 1.35, (y - e[1] + .001) ) ; front = z > e[2] - .01; c = mix(c, SHADE, .52 * ss(.021, .009, d) * front * ss(-.012, .004, y - e[1])); c = mix(c, FLUSH, .22 * ss(.018, .008, d) * front * (y < e[1])); lash = lids * 0 + front * ss(.0105, .0085, d); H.debug = lash
     # 입술
-    q = np.clip(ax / .0245, 0, 1); my = y - H.mouth - .0012 * q ** 2; up, lo = .0068 * (1 - q ** 2.2) * (1 - .16 * np.exp(-(ax / .0035) ** 2)) + .0004, .0088 * (1 - q ** 2.4) + .0003; lp = np.where(my > 0, ss(up + .0009, up - .0011, my), ss(lo + .0012, lo - .0016, -my)) * (ax < .0262) * front; c = mix(c, LIP, lp * .74); c = mix(c, LIP * .40, line(my, .0006, .0011) * (ax < .0252) * front * .75); c = mix(c, hexa('e0907c'), .35 * lp * np.exp(-((my + .0048) / .0022) ** 2) * (1 - q)); r = r - .16 * lp; h += lp * .00008 * n3; c = mix(c, SHADE, .30 * np.exp(-((my + .0125) / .003) ** 2 - (ax / .013) ** 2) * front)
+    q = np.clip(ax / .0245, 0, 1); my = y - H.mouth - .0012 * q ** 2; up, lo = .0068 * (1 - q ** 2.2) * (1 - .16 * np.exp(-(ax / .0035) ** 2)) + .0004, .0088 * (1 - q ** 2.4) + .0003; lp = np.where(my > 0, ss(up + .0009, up - .0011, my), ss(lo + .0012, lo - .0016, -my)) * (ax < .0262) * front; c = mix(c, LIP, lp * .55); c = mix(c, LIP * .40, line(my, .0006, .0011) * (ax < .0252) * front * .75); c = mix(c, hexa('cf8a74'), .28 * lp * np.exp(-((my + .0048) / .0022) ** 2) * (1 - q)); r = r - .16 * lp; h += lp * .00008 * n3; c = mix(c, SHADE, .30 * np.exp(-((my + .0125) / .003) ** 2 - (ax / .013) ** 2) * front)
     inner = ss(.4, .6, inner); c = mix(c, hexa('4a1512') * .7, inner); r = r + .1 * inner
     # 눈썹: 결을 따라 그린 짧은 털
-    bx = np.array([.010, .018, .030, .041, .053, .060]); bys = H.brow + np.array([-.0015, .0008, .0040, .0060, .0030, -.0010]); bw = np.array([.0026, .0036, .0034, .0029, .0018, .0007]); by = np.interp(ax, bx, bys); wd = np.interp(ax, bx, bw); u = (y - by) / wd; hairs = ss(-.5, .6, .8 * noise(np.stack([ax * 900 - (y - by) * 700, (y - by) * 160, ax * 40], 1)) + .5 * n2); bk = ss(1.25, .55, np.abs(u)) * (ax > .0095) * (ax < .0605) * front; c = mix(c, HAIRD * 1.05, bk * (.40 + .42 * hairs)); h += .0002 * bk * hairs
+    bx = np.array([.010, .018, .030, .041, .053, .060]); bys = H.brow + np.array([-.0015, .0008, .0040, .0060, .0030, -.0010]); bw = np.array([.0034, .0048, .0046, .0040, .0027, .0010]); by = np.interp(ax, bx, bys); wd = np.interp(ax, bx, bw); u = (y - by) / wd; hairs = ss(-.5, .6, .8 * noise(np.stack([ax * 900 - (y - by) * 700, (y - by) * 160, ax * 40], 1)) + .5 * n2); bk = ss(1.25, .55, np.abs(u)) * (ax > .0095) * (ax < .0605) * front; c = mix(c, HAIRD * 1.05, bk * (.46 + .44 * hairs)); h += .0002 * bk * hairs
     # 머리카락: 묶은 자리로 모이는 결
-    hl = hairline(P); w = norm(NAPE * np.array([0, 1, 1])); e1 = np.array([1., 0, 0]); e2 = np.cross(w, e1); q = P - TIE; phi = np.arctan2(q @ e2, q @ e1); rad = np.linalg.norm(q, axis=1); strand = np.stack([np.cos(phi) * 26, np.sin(phi) * 26, rad * 9], 1) + .35 * noise(P * 38)[:, None]; f1, f2 = noise(strand * .8), noise(strand * 3.3 + 7); f3 = noise(strand * 8.0 + 3); lock = .55 * f1 + .35 * f2 + .25 * f3; edge = hl + .0050 * f2 + .0035 * f3; hk = ss(-.0012, .0050, edge) * (1 - ss(.22, .42, ear)); baby = ss(-.013, .0, hl + .006 * f3) * ss(.05, .5, f3) * .45 * (1 - ss(.10, .35, ear)); hk = np.maximum(hk, baby)
-    hc = mix(np.tile(HAIRD, (len(P), 1)), HAIRL, np.clip(.30 + .30 * lock + .16 * ss(.10, .0, rad), 0, .8)); hc *= (.74 + .26 * ss(-.7, .3, f1 + .5 * f2))[:, None]; c = mix(c, hc, hk); r = r * (1 - hk) + (.42 + .12 * f2) * hk; h += hk * (.0014 * f1 + .00045 * f2 + .00016 * f3)
+    hl = hairline(P); w = WHORL; e1 = np.array([1., 0, 0]); e2 = np.cross(w, e1); q = P - CROWN; phi = np.arctan2(q @ e2, q @ e1); rad = np.linalg.norm(q, axis=1); strand = np.stack([np.cos(phi) * 26, np.sin(phi) * 26, rad * 14], 1) + .35 * noise(P * 38)[:, None]; f1, f2 = noise(strand * .8), noise(strand * 3.3 + 7); f3 = noise(strand * 8.0 + 3); lock = .55 * f1 + .35 * f2 + .25 * f3; edge = hl + .0050 * f2 + .0035 * f3; hk = ss(-.0012, .0050, edge) * (1 - ss(.22, .42, ear)); baby = ss(-.013, .0, hl + .006 * f3) * ss(.05, .5, f3) * .45 * (1 - ss(.10, .35, ear)); hk = np.maximum(hk, baby)
+    hc = mix(np.tile(HAIRD, (len(P), 1)), HAIRL, np.clip(.10 + .22 * lock, 0, .6)); hc *= (.74 + .26 * ss(-.7, .3, f1 + .5 * f2))[:, None]; c = mix(c, hc, hk); r = r * (1 - hk) + (.42 + .12 * f2) * hk; h += hk * (.0014 * f1 + .00045 * f2 + .00016 * f3)
     r = r - .13 * gm([0, 1.60, .15], [.016, .07, .05]) * (1 - hk); return np.clip(c, 0, 1), np.clip(r, .22, .85), h
 
 
 def hairtex(u, v):
-    P = np.stack([u * 26, v * 1.2, u * 0], 1); f1, f2, f3 = noise(P), noise(P * [3.1, 2, 1] + 5), noise(P * [7, 3, 1] + 9); L = .5 * f1 + .4 * f2 + .3 * f3; c = mix(np.tile(HAIRD, (len(u), 1)), HAIRL, np.clip(.30 + .45 * L + .32 * v, 0, .95)); c *= (.55 + .45 * ss(-.8, .35, f1 + .6 * f2))[:, None] * (.62 + .38 * ss(0, .18, v))[:, None]
-    return np.clip(c, 0, 1), np.clip(.44 + .12 * f2, .28, .7), .0010 * f1 + .0004 * f2 + .00015 * f3
+    P = np.stack([u * 26, v * 1.2, u * 0], 1); f1, f2, f3 = noise(P), noise(P * [3.1, 2, 1] + 5), noise(P * [7, 3, 1] + 9); L = .5 * f1 + .4 * f2 + .3 * f3; c = mix(np.tile(HAIRD, (len(u), 1)), HAIRL, np.clip(.06 + .20 * L + .42 * v ** 1.6, 0, .95)); c *= (.55 + .45 * ss(-.8, .35, f1 + .6 * f2))[:, None] * (.62 + .38 * ss(0, .18, v))[:, None]
+    return np.clip(c, 0, 1), np.clip(.70 + .10 * f2, .55, .85), .0005 * f1 + .0002 * f2
 
 
 def eyetex(u, v, k):
@@ -103,14 +125,14 @@ def eyetex(u, v, k):
 
 
 def rider(H, g, corner, OUT, CACHE, stage):
-    names = g['names']; prim = np.isin(g['part'], [names.index(n) for n in ('suit', 'head', 'hand', 'foot')]) & (g['mir'] == 0); t = g['tri'][prim[g['tri'][:, 0]]]; use, inv = np.unique(t, return_inverse=True); G = {k: g[k][use] for k in ('v', 'n', 'uv', 'A', 'part')}; G['tri'] = inv.reshape(-1, 3); G['mir'] = np.isin(G['part'], [names.index('hand'), names.index('foot')]).astype(int)
+    names = g['names']; prim = np.isin(g['part'], [names.index(n) for n in ('skin', 'shorts', 'head', 'hand', 'foot')]) & (g['mir'] == 0); t = g['tri'][prim[g['tri'][:, 0]]]; use, inv = np.unique(t, return_inverse=True); G = {k: g[k][use] for k in ('v', 'n', 'uv', 'A', 'part')}; G['tri'] = inv.reshape(-1, 3); G['mir'] = np.isin(G['part'], [names.index('skin'), names.index('hand'), names.index('foot')]).astype(int)
     f = CACHE + '/bake.pkl'
     if stage <= 0 or not os.path.exists(f): pickle.dump((atlas.raster(G, SS, ('v', 'n', 'A', 'part')), atlas.bake_ao(G, [], OUTPX, 48, .22)), open(f, 'wb'))
     m, ao = pickle.load(open(f, 'rb')); k = m['mask']; ao = np.where(np.isfinite(ao), ao, 0); ok = minimum_filter(ao > .004, 3); ao = fill(ao, ok); ao = np.asarray(Image.fromarray(ao.astype(np.float32)).resize((SS, SS), Image.BILINEAR)); ao = gaussian_filter(ao, 1.5)
-    lip = H.v[np.unique(H.f[H.groups == 'body'])]; q = g['v'][(g['part'] == names.index('head')) & (g['A'][:, 0] > .5) & (np.abs(g['v'][:, 0]) < .012)]; H.mouth = np.median(q[:, 1]); H.brow = H.J['browL'][1] + .0035;  del lip
+    lip = H.v[np.unique(H.f[H.groups == 'body'])]; q = g['v'][(g['part'] == names.index('head')) & (g['A'][:, 0] > .5) & (np.abs(g['v'][:, 0]) < .012)]; H.mouth = np.median(q[:, 1]); H.brow = H.canon(H.J['browL'])[1] + .0035; H.mouth = H.canon(np.array([0, H.mouth, .15]))[1];  del lip
     C, R, Hh = np.zeros((SS, SS, 3)), np.full((SS, SS), .6), np.zeros((SS, SS)); part = np.round(m['part']).astype(int); px = 1 / np.maximum(np.linalg.norm(np.gradient(m['v'], axis=1), axis=-1), 1e-7); density = {}
-    for name in ('suit', 'head', 'hand', 'foot'):
-        s = k & (part == names.index(name)); P, N, A = m['v'][s].astype(float), norm(m['n'][s].astype(float)), m['A'][s].astype(float); out = suit(H, P, N, ao[s]) if name == 'suit' else skin(H, P, N, A, name, ao[s]); C[s], R[s], Hh[s] = out; density[names.index(name)] = float(np.median(px[s]))
+    for name in ('skin', 'shorts', 'head', 'hand', 'foot'):
+        s = k & (part == names.index(name)); P, N, A = m['v'][s].astype(float), norm(m['n'][s].astype(float)), m['A'][s].astype(float); out = shorts(H, P, N, ao[s]) if name == 'shorts' else skin(H, P, N, A, name, ao[s]); C[s], R[s], Hh[s] = out; density[names.index(name)] = float(np.median(px[s]))
     print('텍셀/m', {names[i]: round(v / 2) for i, v in density.items()}); mask = k.copy(); D = np.zeros((SS, SS)); 
     for i, v in density.items(): D[k & (part == i)] = v
     for name, fn in (('hair', hairtex), ('eye', lambda u, v: eyetex(u, v, 1)), ('teeth', lambda u, v: (np.tile(hexa('e9dfd0'), (len(u), 1)) * (.55 + .45 * ss(0, .25, v) * ss(.0, .2, u) * ss(1, .8, u) * (1 - .5 * line((u * 9) % 1 - .5, .03, .05)))[:, None], np.full(len(u), .25), u * 0)), ('band', lambda u, v: (np.tile(CORAL, (len(u), 1)), np.full(len(u), .5), u * 0))):

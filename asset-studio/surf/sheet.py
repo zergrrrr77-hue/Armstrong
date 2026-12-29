@@ -3,7 +3,7 @@ import numpy as np
 import bpy
 from rig import BONES, norm
 
-DENSITY = dict(suit=1.0, head=2.05, hand=1.55, foot=1.15)      # 1m에 쓰는 텍셀의 비율
+DENSITY = dict(skin=1.0, shorts=.80, head=2.05, hand=1.5, foot=1.15)      # 1m에 쓰는 텍셀의 비율
 RECTS = dict(hair=(.30, .16), eye=(.115, .115), teeth=(.06, .025), band=(.05, .03))   # 머리카락, 눈처럼 되풀이해 쓰는 자리(m로 친 크기)
 
 
@@ -42,7 +42,7 @@ def pack(parts, margin=.004):
 
 
 def merge(parts, corner):
-    """모든 부위 → dict(v, n, uv, W, tri, A, part, mir). 오른쪽 손, 발, 눈은 왼쪽을 뒤집어 같은 텍스처를 쓴다."""
+    """모든 부위 → dict(v, n, uv, W, tri, A, part, mir). 오른쪽 몸, 손, 발, 눈은 왼쪽을 뒤집어 같은 텍스처를 쓴다."""
     out = {k: [] for k in ('v', 'n', 'uv', 'W', 'A', 'part', 'mir')}; tri = []; c = 0; names = []; flip = [BONES.index(b[:-1] + {'L': 'R', 'R': 'L'}[b[-1]]) if b[-1] in 'LR' and b[:-1] + 'L' in BONES else i for i, b in enumerate(BONES)]
     for p in parts:
         F = p['F']; j = names.index(p['name']) if p['name'] in names else (names.append(p['name']) or len(names) - 1)
@@ -50,7 +50,7 @@ def merge(parts, corner):
         else: o, u, d = corner[p['name']]; w = p['uvv']; idx = np.arange(len(p['v'])); uv = o + w[:, :1] * (u - o) + w[:, 1:] * (d - u)
         q = np.concatenate([idx[:, None], np.round(uv * 40000)], 1).astype(np.int64); _, first, inv = np.unique(q, axis=0, return_index=True, return_inverse=True); inv = inv.reshape(-1); f = inv.reshape(-1, 3) if 'UV' in p else inv[F]; i = idx[first]; f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]
         A = p['A'][i] if 'A' in p else np.zeros((len(i), 4))
-        for m in ((0, 1) if p['name'] in ('hand', 'foot', 'eye') else (0,)):
+        for m in ((0, 1) if p['name'] in ('skin', 'hand', 'foot', 'eye') else (0,)):
             s = np.array([-1, 1, 1]) if m else 1; W = p['W'][i]; W = W[:, flip] if m else W
             for k, val in (('v', p['v'][i] * s), ('n', p['n'][i] * s), ('uv', uv[first]), ('W', W), ('A', A), ('part', np.full(len(i), j)), ('mir', np.full(len(i), m))): out[k].append(val)
             tri.append((f[:, ::-1] if m else f) + c); c += len(i)

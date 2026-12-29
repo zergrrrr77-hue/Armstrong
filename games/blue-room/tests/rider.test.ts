@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Quaternion, Vector3 } from 'three';
 import { CLIPS, Smoother, makePose } from '../dev/rider-demo.ts';
 import type { RiderPose, RideState } from '../src/view/contracts.ts';
+import { legCheck, legGap } from '../dev/leg-check.ts';
 import { BONES, COUNT, I, REST, RiderSolver, SOLE, halfWidth } from '../src/view/rider-solver.ts';
 
 /** 한 동작을 정한 프레임 수로 돌린다. */
@@ -50,4 +51,18 @@ test('상태가 갑자기 바뀌어도 몸이 튀지 않는다', () => {
 test('잘못된 값이 들어와도 회복한다', () => {
   const s = new RiderSolver(), p = makePose(); for (let i = 0; i < 20; i++) s.update(p, 1 / 60);
   p.lean = NaN; p.wobble = Infinity; p.position.x = NaN; p.quaternion.set(0, 0, 0, 0); p.wall.set(NaN, 0, 0); p.touch = 1; s.update(p, NaN); s.update(p, 1 / 60); Object.assign(p, makePose()); for (let i = 0; i < 60; i++) s.update(p, 1 / 60); check(s, '회복');
+});
+
+test('다리는 사람의 관절처럼 움직인다', () => {
+  // 무릎뼈가 발끝을 따라가고, 넓적다리가 골반에서 비틀리지 않고, 두 다리가 겹치지 않는다
+  let track = 0, twist = 0, gap = 9;
+  for (const n of ['서기', '바텀 턴', '탑 턴', '컷백', '펌핑', '배럴', '에어', '착지', '휘청', '완주']) play(n, 60, (s, _, t) => {
+    for (const side of [0, 1] as const) { const c = legCheck(s, side), who = `${n} ${t.toFixed(2)}초 ${side ? '뒷다리' : '앞다리'}`; track = Math.max(track, Math.abs(c.track)); twist = Math.max(twist, Math.abs(c.twist)); assert.ok(Math.abs(c.track) < 26, `${who}: 무릎이 발끝에서 ${c.track.toFixed(0)}도 어긋남`); assert.ok(Math.abs(c.twist) < 55, `${who}: 넓적다리가 ${c.twist.toFixed(0)}도 비틀림`); assert.ok(c.flex > 5 && c.flex < 150, `${who}: 무릎 ${c.flex.toFixed(0)}도`); }
+    const g = legGap(s); gap = Math.min(gap, g); assert.ok(g > 0.17, `${n} ${t.toFixed(2)}초: 두 다리 간격 ${(g * 100).toFixed(0)}cm`);
+  });
+  console.log(`무릎 어긋남 최대 ${track.toFixed(0)}도, 넓적다리 비틀림 최대 ${twist.toFixed(0)}도, 다리 간격 최소 ${(gap * 100).toFixed(0)}cm`);
+});
+
+test('일어서는 동안 무릎이 데크를 짚지 않는다', () => {
+  let low = 9; play('일어서기', 60, (s, _, t) => { if (t < 0.24) return; for (const n of 'LR') { const p = s.pos[I['shin' + n]].clone().sub(s.boardPos).applyQuaternion(s.boardQuat.clone().invert()), h = p.y - RiderSolver.surface(p.x); low = Math.min(low, h); assert.ok(h > 0.07, `${t.toFixed(2)}초 ${n} 무릎 높이 ${(h * 100).toFixed(0)}cm`); } }); console.log(`무릎의 가장 낮은 높이 ${(low * 100).toFixed(0)}cm`);
 });
