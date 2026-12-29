@@ -188,6 +188,6 @@ class Boom:
         """A: 마디별 절대 각도. hose: 호스 끝점. 끝점은 마지막 마디 끝에서 늘어진다"""
         p = V3(x,y,z); s.base.location = p; s.base.rotation_euler = (0,0,a); ca, sa = math.cos(a), math.sin(a)
         for o, l, e in zip(s.seg, s.L, A): o.matrix_world = Matrix.Translation(p)@Matrix.Rotation(a,4,'Z')@Matrix.Rotation(-e,4,'Y'); p = p+V3(l*math.cos(e)*ca, l*math.cos(e)*sa, l*math.sin(e))
-        s.tip = p; hose = V3(*hose); g = Mesh(); P = [(1-t)**3*p+3*t*(1-t)**2*(p+V3(0,0,-abs(p[2]-hose[2])*.5))+3*t*t*(1-t)*(hose+V3(0,0,1.5))+t**3*hose for t in np.linspace(0,1,24)]; g.tube(P,.082,14,0); s.ho.data = g.fine('hoseE',[s.h['hose']],0)
+        s.tip = p; hose = V3(*hose); g = Mesh(); P = [(1-t)**3*p+3*t*(1-t)**2*(p+V3(0,0,-abs(p[2]-hose[2])*.5))+3*t*t*(1-t)*(hose+V3(0,0,1.5))+t**3*hose for t in np.linspace(0,1,24)]; s.path = P; g.tube(P,.082,14,0); s.ho.data = g.fine('hoseE',[s.h['hose']],0)
     def show(s, v):
         for o in s.all: o.hide_render = o.hide_viewport = not v
