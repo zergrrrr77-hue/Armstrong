@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ashen Edge</title>
+<meta name="claude:search" content="A third-person 3D sword duel for desktop with keyboard and mouse or a gamepad. The player parries, dodges and breaks the posture of one boss in a plain grey arena. An early combat-feel prototype of a soulslike action game."><link rel="icon" href="data:,">
+</head>
+<body>
+<canvas id="view" aria-label="게임 화면"></canvas>
+<div id="hurt"></div>
+<div id="hud" hidden>
+  <div id="boss"><span id="bossname"></span><div class="bar"><i id="bhp"></i></div><div class="bar posture"><i id="bpo"></i></div></div>
+  <div id="notice" role="status"></div>
+  <div id="player"><div class="bar posture"><i id="ppo"></i></div><div class="bar"><i id="php"></i></div><span id="heals"></span></div>
+</div>
+<main id="menu">
+  <h1 id="title">Ashen Edge</h1>
+  <p id="lead">손맛 검증용 회색 버전입니다. 공격을 패링해 보스의 자세를 무너뜨리세요.</p>
+  <button id="start">시작하기</button>
+  <div class="columns">
+    <table>
+      <tr><th></th><th>키보드·마우스</th><th>게임패드</th></tr>
+      <tr><td>이동</td><td>W A S D</td><td>왼쪽 스틱</td></tr>
+      <tr><td>공격 / 강공격</td><td>왼쪽 클릭 / F</td><td>RB / RT</td></tr>
+      <tr><td>패링 (누르고 있으면 막기)</td><td>오른쪽 클릭</td><td>LB</td></tr>
+      <tr><td>회피</td><td>Space</td><td>B</td></tr>
+      <tr><td>회복</td><td>R</td><td>십자키 위</td></tr>
+      <tr><td>시점 고정</td><td>Q</td><td>오른쪽 스틱 누르기</td></tr>
+    </table>
+    <div class="settings">
+      <label>게임 속도 <output id="out-speed"></output><input id="set-speed" type="range" min="50" max="100" step="5"></label>
+      <label>패링 판정 <output id="out-parry"></output><input id="set-parry" type="range" min="100" max="200" step="10"></label>
+      <label>화면 흔들림 <output id="out-shake"></output><input id="set-shake" type="range" min="0" max="100" step="10"></label>
+      <label>소리 <output id="out-volume"></output><input id="set-volume" type="range" min="0" max="100" step="5"></label>
+    </div>
+  </div>
+</main>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

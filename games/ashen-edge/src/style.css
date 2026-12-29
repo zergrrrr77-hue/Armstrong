@@ -1,0 +1,20 @@
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#1b1e21;color:#eef0f1;font:16px/1.5 system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;user-select:none}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block}
+#menu{position:fixed;inset:0;overflow:auto;padding:max(5vh,24px) 7vw;background:rgba(20,23,26,.86);display:flex;flex-direction:column;align-items:flex-start;gap:14px}
+h1{font-size:clamp(34px,5vw,60px);line-height:1.1;margin:0;font-weight:700}
+#lead{margin:0;font-size:18px;max-width:44em}
+button{font:inherit;font-weight:700;font-size:18px;padding:12px 30px;border:0;border-radius:4px;background:#e9a05c;color:#1b1e21;cursor:pointer}
+button:hover{background:#f5b678}button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.columns{display:flex;flex-wrap:wrap;gap:24px 64px;margin-top:12px}
+table{border-collapse:collapse}td,th{text-align:left;padding:6px 26px 6px 0;font-weight:400}th{color:#aab2b8}
+.settings{display:grid;gap:12px;width:260px}label{display:block}output{float:right;font-variant-numeric:tabular-nums}input{width:100%;accent-color:#e9a05c}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 4px #000}
+.bar{height:9px;background:rgba(15,17,19,.65);overflow:hidden}.bar i{display:block;height:100%;background:#c8463a;transform-origin:left}
+.posture{height:5px;margin:5px 0}.posture i{background:#f0b45e;transform-origin:center}
+#boss{position:absolute;top:26px;left:50%;width:min(560px,60vw);transform:translateX(-50%);text-align:center}
+#player{position:absolute;left:36px;bottom:30px;width:min(320px,34vw)}#php{background:#d8dde0}
+#notice{position:absolute;left:50%;top:27%;transform:translateX(-50%);font-size:28px;font-weight:700;white-space:nowrap}
+.red{color:#ff5a45}.gold{color:#ffc56f}.blue{color:#a9dcff}
+#hurt{position:fixed;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 160px 30px #a01d12}#hurt.on{animation:hurt .5s ease-out}
+@keyframes hurt{from{opacity:.85}to{opacity:0}}
