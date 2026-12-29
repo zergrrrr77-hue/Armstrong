@@ -31,7 +31,8 @@ class Src:
         for side in 'lr':
             for line in gzip.open(f'{DATA}/targets/ears/{side}-ear-scale-incr.target.gz', 'rt'):
                 p = line.split()
-                if len(p) == 4 and p[0][0] != '#': ear[int(p[0])] = min(1, np.linalg.norm([float(x) for x in p[1:]]) * 12)
+                if len(p) == 4 and p[0][0] != '#': ear[int(p[0])] = np.linalg.norm([float(x) for x in p[1:]])
+        ear /= ear.max(); y = H.v; ear *= ((np.abs(y[:, 0]) - np.interp(y[:, 1], [1.52, 1.56, 1.60, 1.64], [.0665, .0690, .0705, .0705])) > 0)   # 머리에서 떨어져 나온 귓바퀴만
         s.A = np.stack([mask['lips'], mask['eyelids'], ear], 1); s.S = H.S
         s.tri = np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]]); s.bvh = BVHTree.FromPolygons([Vector(x) for x in H.v], s.tri.tolist())
 
@@ -167,9 +168,7 @@ def build(H):
     r, n = suit(H, hem); parts.append(('suit', r, n))
     def skin(name, use, co, no, keep, tris, sym):
         b = _bm(H.v, f[use], H.vt, ft[use]); _cut(b, co, no, keep, lambda c: True); bmesh.ops.delete(b, geom=[v for v in b.verts if not v.link_faces], context='VERTS')
-        if name == 'head':   # 입안 깊은 곳은 버린다
-            bmesh.ops.delete(b, geom=[x for x in b.faces if abs(x.calc_center_median().x) < .03 and 1.49 < x.calc_center_median().y < 1.56 and .05 < x.calc_center_median().z < .108 and x.calc_center_median().y > 1.505], context='FACES')
-            bmesh.ops.delete(b, geom=[v for v in b.verts if not v.link_faces], context='VERTS')
+        if name == 'head':   # 두피를 머리카락 두께만큼 부풀린다
             v = np.array([x.co[:] for x in b.verts]); _, A = src.at(v); h = hairline(v) ; lump = .55 + .45 * np.sin(v[:, 0] * 95 + v[:, 2] * 25) ** 2; t = (.0125 + .002 * lump) * ss(.0, .042, h) * (1 - ss(.10, .40, A[:, 2])); t *= 1 - .35 * ss(.02, .09, v[:, 2])
             for x, p, d in zip(b.verts, v, t): x.co = Vector(p) + x.normal * float(d)
             b.normal_update()

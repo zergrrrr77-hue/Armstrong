@@ -2,7 +2,7 @@
 import os, pickle
 import numpy as np
 from PIL import Image
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import gaussian_filter, minimum_filter
 import atlas
 from surface import fbm, fill, noise, srgb, ss
 from body import NAPE, TIE, hairline
@@ -82,6 +82,7 @@ def skin(H, P, N, A, part, ao):
     d = np.hypot((ax - e[0]) / 1.35, (y - e[1] + .001) ) ; front = z > e[2] - .01; c = mix(c, SHADE, .52 * ss(.021, .009, d) * front * ss(-.012, .004, y - e[1])); c = mix(c, FLUSH, .22 * ss(.018, .008, d) * front * (y < e[1])); lash = lids * 0 + front * ss(.0105, .0085, d); H.debug = lash
     # 입술
     q = np.clip(ax / .0245, 0, 1); my = y - H.mouth - .0012 * q ** 2; up, lo = .0068 * (1 - q ** 2.2) * (1 - .16 * np.exp(-(ax / .0035) ** 2)) + .0004, .0088 * (1 - q ** 2.4) + .0003; lp = np.where(my > 0, ss(up + .0009, up - .0011, my), ss(lo + .0012, lo - .0016, -my)) * (ax < .0262) * front; c = mix(c, LIP, lp * .74); c = mix(c, LIP * .40, line(my, .0006, .0011) * (ax < .0252) * front * .75); c = mix(c, hexa('e0907c'), .35 * lp * np.exp(-((my + .0048) / .0022) ** 2) * (1 - q)); r = r - .16 * lp; h += lp * .00008 * n3; c = mix(c, SHADE, .30 * np.exp(-((my + .0125) / .003) ** 2 - (ax / .013) ** 2) * front)
+    inner = front * (z < H.lipz - .012) * (ax < .030) * (np.abs(y - H.mouth) < .030); c = mix(c, hexa('4a1512'), inner); r = r + .1 * inner
     # 눈썹: 결을 따라 그린 짧은 털
     bx = np.array([.010, .018, .030, .041, .053, .060]); bys = H.brow + np.array([-.0015, .0008, .0040, .0060, .0030, -.0010]); bw = np.array([.0026, .0036, .0034, .0029, .0018, .0007]); by = np.interp(ax, bx, bys); wd = np.interp(ax, bx, bw); u = (y - by) / wd; hairs = ss(-.5, .6, .8 * noise(np.stack([ax * 900 - (y - by) * 700, (y - by) * 160, ax * 40], 1)) + .5 * n2); bk = ss(1.25, .55, np.abs(u)) * (ax > .0095) * (ax < .0605) * front; c = mix(c, HAIRD * 1.05, bk * (.40 + .42 * hairs)); h += .0002 * bk * hairs
     # 머리카락: 묶은 자리로 모이는 결
@@ -97,15 +98,15 @@ def hairtex(u, v):
 
 def eyetex(u, v, k):
     """u는 코 반대쪽, v는 아래. k: 눈알 지름에 대한 홍채 크기"""
-    x, y = u - .5 , v - .5; r = np.hypot(x, y); a = np.arctan2(y, x); R = .235; q = r / R; c = np.tile(hexa('ece4dc'), (len(u), 1)); c = mix(c, hexa('d7a091'), .35 * ss(.27, .46, np.abs(x))); c = mix(c, hexa('a89a92'), .55 * ss(-.05, -.30, y)); fib = noise(np.stack([np.cos(a) * 16, np.sin(a) * 16, q * 2], 1)); iris = mix(np.tile(hexa('4f8f86'), (len(u), 1)), hexa('c89a4e'), ss(.72, .36, q + .10 * fib) * .8) * (1 + .45 * fib)[:, None]; iris = mix(iris, hexa('12262a'), ss(.78, 1.0, q)); iris = mix(iris, hexa('030303'), ss(.44, .38, q)); iris = iris * (.60 + .75 * ss(-.7, .8, y / R))[:, None]; c = mix(c, iris, ss(1.03, .96, q)); c = mix(c, [1, 1, 1], ss(.052, .034, np.hypot(x + .070, y + .088)) * .95 + .35 * ss(.03, .018, np.hypot(x - .075, y - .075))); return np.clip(c, 0, 1), np.full(len(u), .10), u * 0
+    x, y = u - .5 , v - .5; r = np.hypot(x, y); a = np.arctan2(y, x); R = .235; q = r / R; c = np.tile(hexa('ece4dc'), (len(u), 1)); c = mix(c, hexa('d7a091'), .35 * ss(.27, .46, np.abs(x))); c = mix(c, hexa('a89a92'), .55 * ss(-.05, -.30, y)); fib = noise(np.stack([np.cos(a) * 16, np.sin(a) * 16, q * 2], 1)); iris = mix(np.tile(hexa('3f6a58'), (len(u), 1)), hexa('c89a4e'), ss(.72, .36, q + .10 * fib) * .8) * (1 + .45 * fib)[:, None]; iris = mix(iris, hexa('12262a'), ss(.78, 1.0, q)); iris = mix(iris, hexa('030303'), ss(.44, .38, q)); iris = iris * (.60 + .75 * ss(-.7, .8, y / R))[:, None]; c = mix(c, iris, ss(1.03, .96, q)); c = mix(c, [1, 1, 1], ss(.052, .034, np.hypot(x + .070, y + .088)) * .95 + .35 * ss(.03, .018, np.hypot(x - .075, y - .075))); return np.clip(c, 0, 1), np.full(len(u), .10), u * 0
 
 
 def rider(H, g, corner, OUT, CACHE, stage):
     names = g['names']; prim = np.isin(g['part'], [names.index(n) for n in ('suit', 'head', 'hand', 'foot')]) & (g['mir'] == 0); t = g['tri'][prim[g['tri'][:, 0]]]; use, inv = np.unique(t, return_inverse=True); G = {k: g[k][use] for k in ('v', 'n', 'uv', 'A', 'part')}; G['tri'] = inv.reshape(-1, 3); G['mir'] = np.isin(G['part'], [names.index('hand'), names.index('foot')]).astype(int)
     f = CACHE + '/bake.pkl'
     if stage <= 0 or not os.path.exists(f): pickle.dump((atlas.raster(G, SS, ('v', 'n', 'A', 'part')), atlas.bake_ao(G, [], OUTPX, 48, .22)), open(f, 'wb'))
-    m, ao = pickle.load(open(f, 'rb')); k = m['mask']; ao = np.where(np.isfinite(ao), ao, 0); ao = np.asarray(Image.fromarray(ao.astype(np.float32)).resize((SS, SS), Image.BILINEAR)); ao = fill(ao, ao > .02); ao = gaussian_filter(ao, 1.5)
-    lip = H.v[np.unique(H.f[H.groups == 'body'])]; q = g['v'][(g['part'] == names.index('head')) & (g['A'][:, 0] > .5) & (np.abs(g['v'][:, 0]) < .012)]; H.mouth = np.median(q[:, 1]); H.brow = H.J['browL'][1] + .0035; del lip
+    m, ao = pickle.load(open(f, 'rb')); k = m['mask']; ao = np.where(np.isfinite(ao), ao, 0); ok = minimum_filter(ao > .004, 3); ao = fill(ao, ok); ao = np.asarray(Image.fromarray(ao.astype(np.float32)).resize((SS, SS), Image.BILINEAR)); ao = gaussian_filter(ao, 1.5)
+    lip = H.v[np.unique(H.f[H.groups == 'body'])]; q = g['v'][(g['part'] == names.index('head')) & (g['A'][:, 0] > .5) & (np.abs(g['v'][:, 0]) < .012)]; H.mouth = np.median(q[:, 1]); H.brow = H.J['browL'][1] + .0035; H.lipz = float(np.percentile(q[:, 2], 90)); print('귀', np.percentile(g['A'][g['A'][:, 2] > .01][:, 2], [10, 50, 90]).round(2), '입술 z', H.lipz); del lip
     C, R, Hh = np.zeros((SS, SS, 3)), np.full((SS, SS), .6), np.zeros((SS, SS)); part = np.round(m['part']).astype(int); px = 1 / np.maximum(np.linalg.norm(np.gradient(m['v'], axis=1), axis=-1), 1e-7); density = {}
     for name in ('suit', 'head', 'hand', 'foot'):
         s = k & (part == names.index(name)); P, N, A = m['v'][s].astype(float), norm(m['n'][s].astype(float)), m['A'][s].astype(float); out = suit(H, P, N, ao[s]) if name == 'suit' else skin(H, P, N, A, name, ao[s]); C[s], R[s], Hh[s] = out; density[names.index(name)] = float(np.median(px[s]))

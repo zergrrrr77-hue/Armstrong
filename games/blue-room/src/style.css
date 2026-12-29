@@ -57,3 +57,4 @@ input[type=range] { width: 56%; height: 44px; accent-color: var(--coral); touch-
 @media (prefers-reduced-motion: reduce) { * { transition-duration: .01s !important } }
 #hud::before { content: ''; position: absolute; inset: 0 0 auto; height: 27cqh; background: linear-gradient(rgba(4, 34, 50, .5), transparent); z-index: -1 } #hud { isolation: isolate }
 .hall { --safe-t: 70px }
+#total { font-size: 25cqw; white-space: nowrap } #wavescore { font-size: 27cqw }

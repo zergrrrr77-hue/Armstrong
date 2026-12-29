@@ -96,7 +96,7 @@ export class Stage {
     const l = r.local, H = l.height, tube = r.tube * tubeOpen(l), ease = (k: number) => this.fresh ? 1 : 1 - Math.exp(-k * dt); let fov = 66;
     if (this.shot === 'title') { // 파도 앞바다에서 배럴을 들여다본다
       const a = Math.sin(this.shotTime * .12); A.set(7.2 + a * .8, 1.15 + .25 * Math.sin(this.shotTime * .4), 2.6 + a * .5); B.set(-3, H * .52, .2); fov = 62;
-    } else if (this.shot === 'end') { const a = this.shotTime * .16 + .7; A.set(4.6 * Math.cos(a), r.y + 1.5, r.z + 3.4 * Math.sin(a) + 1); B.set(0, r.y + .6, r.z); fov = 52; }
+    } else if (this.shot === 'end') { const a = this.shotTime * .16 + .7; A.set(4.6 * Math.cos(a), r.y + 1.5, r.z + 3.4 * Math.sin(a) + 1); B.set(0, r.y - 1.0, r.z); fov = 58; }
     else { const air = r.state === 'air' ? Math.sin(clamp(r.air.t / r.air.length) * Math.PI) : 0;
       // 평소에는 파도 앞바다 쪽에서 앞 구간이 보이게 따라가고, 배럴에서는 떨어지는 물을 뚫고 안으로 들어간다
       const want = r.state !== 'air' && l.hollow > .55 && l.d < (this.inside > .5 ? 3.4 : 2.0) && r.state !== 'wipeout' ? 1 : 0; this.inside += (want - this.inside) * ease(want ? 6 : r.state === 'air' ? 9 : 3.2);

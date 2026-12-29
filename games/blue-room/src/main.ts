@@ -80,7 +80,7 @@ function finish(): void {
 function result(): void {
   const order = heat.map((_, i) => i).sort((a, b) => heat[b] - heat[a]), total = Math.round((heat[order[0]] + heat[order[1]]) * 10) / 10, old = save.best[spot.id] ?? 0, next = SPOTS[SPOTS.indexOf(spot) + 1], was = next && open(next);
   if (total > old) save.best[spot.id] = total; store(); $('total').innerHTML = `${total.toFixed(1)}<small>/ 20</small>`; text('verdict', total > old && old ? `새 기록입니다. 지난 최고는 ${old.toFixed(1)}` : total >= 18 ? '바다가 기억할 라이딩' : total >= 14 ? '결승에 오를 점수' : total >= 9 ? '좋은 파도를 골랐습니다' : '파도는 또 옵니다');
-  $('sheet').replaceChildren(...heat.map((v, i) => { const d = document.createElement('div'); d.className = i === order[2] ? 'off' : ''; d.innerHTML = `<small>${i + 1}번 파도</small>${v.toFixed(1)}`; return d; })); text('unlock', next && !was && open(next) ? `${next.name}이 열렸습니다` : next && !open(next) ? `${next.goal}점이면 ${next.name}이 열립니다` : '');
+  $('sheet').replaceChildren(...heat.map((v, i) => { const d = document.createElement('div'); d.className = i === order[2] ? 'off' : ''; d.innerHTML = `<small>${i + 1}번 파도</small>${v.toFixed(1)}`; return d; })); text('unlock', next && !was && open(next) ? `새 장소가 열렸습니다: ${next.name}` : next && !open(next) ? `${next.goal}점을 넘으면 새 장소가 열립니다: ${next.name}` : '');
   sound.play('result'); sound.setMusic('result'); if (total > old) buzz([20, 40, 20, 40, 60]); show('end');
 }
 
