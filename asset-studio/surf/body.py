@@ -7,6 +7,7 @@ from mathutils.bvhtree import BVHTree
 from rig import BI, BONES, norm
 from human import DATA
 from sheet import _islands
+import flair
 
 ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
 CROWN = np.array([0, 1.712, -.030])      # 가마. 머릿결이 여기서 퍼진다
@@ -128,7 +129,7 @@ def bez(P, n): P = np.asarray(P, float); t = np.linspace(0, 1, n)[:, None]; retu
 
 
 def hair(H, head):
-    """젖은 짧은 머리: 두피에서 돋은 다발이 가마에서 퍼지며 머리통을 따라 눕는다 → [(v, n, uv, f, W)]"""
+    """볕에 바랜 덥수룩한 머리: 가운데에서 갈라져 귀를 덮고 목까지 내려온다 → [(v, n, uv, f, W)]"""
     rng = np.random.default_rng(23); J, R = H.J, H.real; out = []; v, F, _ = _arrays(head); F = np.array(F); tree = BVHTree.FromPolygons([Vector(x) for x in v], F.tolist()); q = v[F]; a = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); area = np.linalg.norm(a, axis=1); c = H.canon(q.mean(1)); ok = (hairline(c) > .004) & ~((np.abs(c[:, 0]) > .066) & (np.hypot((c[:, 2] - .046) / .026, (c[:, 1] - 1.583) / .042) < 1)); area = area * ok; crown = R(CROWN)
     back = [R(p) for p in ([0, 1.640, -.098], [0, 1.605, -.106], [0, 1.570, -.104], [0, 1.538, -.096], [0, 1.510, -.086])]
     for i in range(4): J[f'pony{i + 1}'] = back[i]
@@ -138,13 +139,16 @@ def hair(H, head):
     pts = []
     for _ in range(9000):   # 고르게 흩뿌린다
         t = rng.choice(len(F), p=area / area.sum()); u = rng.dirichlet([1, 1, 1]); p = u @ q[t]
-        if hairline(H.canon(p[None]))[0] > .003 and all(np.linalg.norm(p - o) > .0104 for o, _ in pts): pts.append((p, norm(a[t])))
-        if len(pts) == 190: break
+        if hairline(H.canon(p[None]))[0] > .003 and all(np.linalg.norm(p - o) > .0078 for o, _ in pts): pts.append((p, norm(a[t])))
+        if len(pts) == 330: break
     for p, n in pts:
-        k = H.canon(p[None])[0]; az = np.degrees(np.arctan2(abs(k[0]), k[2] - .035)); top = ss(1.640, 1.700, k[1]); L = (.030 + .040 * top) * rng.uniform(.75, 1.25); w = rng.uniform(.0062, .0098); P = [p - n * .003]; away = p - crown; flow = norm(away - n * (away @ n) + 1e-6) + np.array([.62 * top * (az < 95), -.30, -.45 * top * (az < 70)]) + rng.normal(0, .30, 3); d = norm(flow)
+        k = H.canon(p[None])[0]; az = np.degrees(np.arctan2(abs(k[0]), k[2] - .035)); top = ss(1.640, 1.700, k[1]); low = H.real([0, 1.492 if az > 95 else 1.545 if az > 55 else 1.600, 0])[1]; L = np.clip((p[1] - low) * 1.10 + .012, .030, .125) * rng.uniform(.80, 1.10); w = rng.uniform(.0058, .0092); P = [p - n * .003]; away = p - crown; flow = norm(away - n * (away @ n) + 1e-6) + np.array([(1.5 if k[0] > .004 else -1.5) * top * (az < 100), -.55, .10 * top * (az < 70)]) + rng.normal(0, .26, 3); d = norm(flow)
+        bend = rng.uniform(-1, 1)
         for i in range(5):
-            x = P[-1] + norm(d + n * (.55 - .22 * i)) * L / 5; h, m, _, dist = tree.find_nearest(Vector(x)); m = np.array(m); gap = (x - np.array(h)) @ m; want = .0035 + .0045 * top * np.sin(np.pi * min(1, (i + 1) / 4)) + rng.uniform(0, .002); x = x + m * max(0, want - gap); P.append(x); n = m; d = norm(d - m * (d @ m) + np.array([0, -.10, 0]))
-        P = np.array(P); vv, nn, uv, f, s = clump(P, w, w * .36, n, 3, (0, .25), taper=.62); uv[:, 0] += rng.random() * .75; uv[:, 1] = .12 + .88 * uv[:, 1]; W = np.zeros((len(vv), len(BONES))); m = (.45 if az < 62 and top > .3 else .40 if az > 120 and top < .5 else 0) * ss(.25, 1, s); W[:, BI['head']] = 1 - m; W[:, BI['pony2' if az > 90 else 'lock' + ('L' if k[0] > 0 else 'R') + '1']] += m; out.append((vv, nn, uv, f, W))
+            x = P[-1] + norm(d + n * (.50 - .20 * i)) * L / 5; h, m, _, dist = tree.find_nearest(Vector(x)); m = np.array(m); gap = (x - np.array(h)) @ m; want = .0035 + .0045 * np.sin(np.pi * min(1, (i + 1) / 5)) + .004 * (i > 3) * rng.random() + rng.uniform(0, .003); x = x + m * (max(0, want - gap) - max(0, gap - want - .004)); P.append(x); n = m; d = norm(d - m * (d @ m) + np.array([0, -.28, 0]) + np.cross(m, d) * bend * .34 * np.sin(i * 1.7 + bend * 3))
+        P = np.array(P); T = norm(np.diff(P, axis=0))
+        if (T[1:] * T[:-1]).sum(1).min() < .35: continue   # 귀에 걸려 꺾인 다발은 버린다
+        vv, nn, uv, f, s = clump(P, w, w * .24, n, 3, (0, .25), taper=.62); uv[:, 0] += rng.random() * .75; uv[:, 1] = .12 + .88 * uv[:, 1]; W = np.zeros((len(vv), len(BONES))); m = (.50 if az <= 90 else .55 * ss(1.70, 1.60, k[1])) * ss(.30, 1, s); W[:, BI['head']] = 1 - m; W[:, BI['pony2' if az > 90 else 'lock' + ('L' if k[0] > 0 else 'R') + '1']] += m; out.append((vv, nn, uv, f, W))
     print('머리 다발', len(out)); return out
 
 
@@ -152,7 +156,7 @@ def build(H):
     """→ 부위 목록. 부위: dict(name, v, n, F, UV(면별), W, A, share)"""
     bpy.ops.wm.read_factory_settings(use_empty=True); src = Src(H); J = H.J; k = H.groups == 'body'; f, ft = H.f[k], H.ft[k]; mid = H.v[f].mean(1); parts = []
     fore = norm(J['handL'] - J['foreL']); wrist = J['handL'] - fore * .022; cn = norm(np.array([0, 1, .55])); collar = H.real([0, 1.486, 0]) * [0, 1, 0]; ankle = np.array([0, .122, 0])
-    waist, wn, hem = np.array([0, J['hips'][1] + .078, 0]), norm(np.array([0, 1, .16])), J['kneeL'][1] + .135; H.waist, H.wn, H.hem = waist, wn, hem
+    waist, wn, hem = np.array([0, J['hips'][1] + .078, 0]), norm(np.array([0, 1, .16])), J['kneeL'][1] + .212; H.waist, H.wn, H.hem = waist, wn, hem
     parts.append(('shorts', *shorts(H, waist, wn, hem)))
     def skin(name, use, cuts, tris, sym):
         b = _bm(H.v, f[use], H.vt, ft[use])
@@ -185,7 +189,7 @@ def build(H):
     H.eye = (c, R); out.append(dict(name='eye', v=v, n=norm(v - c), F=inv.reshape(-1, 3), uvv=np.stack([(v[:, 0] - c[0]) / R * .5 + .5, .5 - (v[:, 1] - c[1]) / R * .5], 1), W=W))
     e = H.f[H.groups == 'helper-upper-teeth']; use, inv = np.unique(e, return_inverse=True); v = H.v[use]; e = inv.reshape(e.shape); e = e[v[e].mean(1)[:, 2] > np.percentile(v[:, 2], 35)]; T = np.concatenate([e[:, :3], e[:, [0, 2, 3]]]); T = T[np.array([len(set(t)) == 3 for t in T])]; W = np.zeros((len(v), len(BONES))); W[:, BI['head']] = 1; c = v.mean(0); out.append(dict(name='teeth', v=v, n=norm((v - c) * [1, .2, 1] + [0, 0, .012]), F=T, uvv=np.stack([(v[:, 0] - v[:, 0].min()) / np.ptp(v[:, 0]), (v[:, 1].max() - v[:, 1]) / np.ptp(v[:, 1])], 1), W=W))
     for i, (v, n, uv, F, W) in enumerate(hair(H, H.scalp)): out.append(dict(name='hair', v=v, n=n, F=F, uvv=uv, W=W))
-    del H.scalp
+    out += flair.moustache(H, src, clump) + flair.build(H, src, H.scalp); del H.scalp
     # 뒷발목의 리쉬 고리: 다리 둘레를 따라 감는다
     sv = next(p for p in out if p['name'] == 'skin')['v']; q = sv[(np.abs(sv[:, 1] - .158) < .030) & (sv[:, 0] > 0)]; c = q.mean(0); a = np.arctan2(q[:, 2] - c[2], q[:, 0] - c[0]); d = np.hypot(q[:, 2] - c[2], q[:, 0] - c[0]); V, N = [], []
     for y, o in ((.139, .0005), (.142, .0062), (.170, .0066), (.173, .0005)):

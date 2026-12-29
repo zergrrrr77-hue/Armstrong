@@ -4,7 +4,7 @@ import bpy
 from rig import BONES, norm
 
 DENSITY = dict(skin=1.0, shorts=.80, head=2.05, hand=1.5, foot=1.15)      # 1m에 쓰는 텍셀의 비율
-RECTS = dict(hair=(.30, .16), eye=(.115, .115), teeth=(.06, .025), band=(.05, .03))   # 머리카락, 눈처럼 되풀이해 쓰는 자리(m로 친 크기)
+RECTS = dict(hair=(.30, .16), eye=(.115, .115), teeth=(.06, .025), band=(.05, .03), lens=(.10, .09), frame=(.05, .03), scarf=(.22, .16), bead=(.12, .02))   # 머리카락, 눈처럼 되풀이해 쓰는 자리(m로 친 크기)
 
 
 def _islands(F, UV):

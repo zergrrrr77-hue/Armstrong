@@ -7,11 +7,13 @@ import atlas
 from surface import fbm, fill, noise, srgb, ss
 from body import CROWN, WHORL, hairline
 from rig import norm
+import flair
 
 SS, OUTPX = 2048, 1024
 def hexa(h): c = np.array([int(h[i:i + 2], 16) for i in (0, 2, 4)]) / 255; return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
+RUST, MUST, COCOA, BONE = map(hexa, ('b4481f', 'd9982c', '4a2a18', 'f1dfb8'))
 INK, DEEP, CORAL, EMBER, CREAM, SAND = map(hexa, ('1c2942', '0e1626', 'ff5a30', 'c93a1e', 'f6e7cf', 'e2b98a'))
-SKIN, FLUSH, SHADE, LIP, HAIRD, HAIRL = map(hexa, ('c98d64', 'c4694a', '93532f', 'a8584a', '2c1a10', 'b98a50'))
+SKIN, FLUSH, SHADE, LIP, HAIRD, HAIRL = map(hexa, ('c98d64', 'c4694a', '93532f', 'a8584a', '3b2413', 'd3a257'))
 mix = lambda a, b, k: a + (np.asarray(b) - a) * np.asarray(k)[..., None]
 line = lambda d, w, s=.0008: ss(w + s, w - s, np.abs(d))     # 가운데가 0인 띠
 
@@ -22,19 +24,15 @@ def seg(P, a, b):
 
 
 def shorts(H, P, N, ao):
-    """남색 보드쇼츠: 허리끈, 옆선을 따라 흐르는 물결, 산호색 밑단"""
+    """70년대풍 짧은 트렁크: 겨자색 코듀로이, 옆선에서 휘는 세 줄, 크림색 바이어스"""
     J = H.J; x, y, z = P.T; ax = np.abs(x); n1, n2, n3 = fbm(P, 7), fbm(P, 60, 3), fbm(P, 420, 2); c = np.tile(INK, (len(P), 1)); r = np.full(len(P), .72); h = np.zeros(len(P))
     up = (P - H.waist) @ H.wn; hy = y - H.hem; T = (y - H.hem) / (H.waist[1] - H.hem); a = np.arctan2(z - .015, ax - .115)          # 0 바깥, +90 앞
-    # 옆 물결: 엉덩이에서 밑단으로 내려오며 앞뒤로 넓어진다
-    for i, (col, o, w) in enumerate(((CORAL, 0, .30), (CREAM, .44, .085), (hexa('ffb24d'), .66, .055), (hexa('2f4a78'), .92, .11), (hexa('2f4a78'), -.52, .10))):
-        d = a - o * (1.25 - .5 * T) - .26 * np.sin(y * 30 + 1.1 + .35 * i) - .10 * np.sin(y * 61 + i); c = mix(c, col, ss(w * (1.25 - .75 * T) + .02, w * (1.25 - .75 * T), np.abs(d)) * (ax > .07) * ss(.86, .84, T))
-    # 떠오르는 해: 왼쪽 앞자락
-    sx, sy = x - .118, y - (H.hem + .070); R = np.hypot(sx, sy); front = z > .03; sun = ss(.0315, .0307, R) * front; cut = np.zeros(len(P))
-    for i in range(3): cut = np.maximum(cut, ss(.0026 - .0003 * i, .0019 - .0003 * i, np.abs(sy + .003 + .003 * np.sin(sx * 170) + i * .0085)))
-    c = mix(c, INK, ss(.040, .038, R) * front); c = mix(c, CREAM, sun * (1 - cut))
+    # 겨자색 바탕, 옆선에서 앞으로 휘어 내려오는 세 줄
+    c = np.tile(MUST, (len(P), 1)) * (1 + .05 * np.sin(a * 60) * ss(.2, .8, np.abs(np.sin(a))))[:, None]; sweep = a - .15 - 1.15 * (1 - T) ** 2
+    for col, lo, hi in ((COCOA, -.62, .40), (BONE, -.50, -.30), (RUST, -.22, .02), (BONE, .10, .28)): c = mix(c, col, ss(lo - .012, lo + .012, sweep) * ss(hi + .012, hi - .012, sweep) * (ax > .05))
     # 밑단, 허리단, 끈
-    c = mix(c, CORAL, ss(.0165, .0160, hy)); c = mix(c, CREAM, line(hy - .0195, .0018)); band = ss(-.0395, -.0385, up); c = mix(c, DEEP, band * .75); c = mix(c, CREAM, line(up + .0395, .0011) * .8); r = r - .10 * band
-    fly = (z > .05) & (ax < .05); lace = np.minimum(np.abs(np.abs(x) - .0085 - .10 * np.maximum(0, -up - .020)), 9) ; lk = ss(.0024, .0016, lace) * (up < -.012) * (up > -.085) * fly; c = mix(c, CREAM, lk); h += .0016 * lk; knot = ss(.0075, .0060, np.hypot(x, (up + .018) * 1.2)) * fly; c = mix(c, CREAM * .92, knot); h += .0022 * knot
+    c = mix(c, BONE, ss(.0125, .0120, hy)); band = ss(-.0395, -.0385, up); c = mix(c, COCOA, band * .95); c = mix(c, CREAM, line(up + .0395, .0011) * .8); r = r - .10 * band
+    fly = (z > .05) & (ax < .05); lace = np.minimum(np.abs(np.abs(x) - .0085 - .10 * np.maximum(0, -up - .020)), 9) ; lk = ss(.0024, .0016, lace) * (up < -.012) * (up > -.085) * fly * (ax < .024); c = mix(c, CREAM, lk); h += .0016 * lk; knot = ss(.0075, .0060, np.hypot(x, (up + .018) * 1.2)) * fly; c = mix(c, CREAM * .92, knot); h += .0022 * knot
     # 솔기와 박음질
     seam = np.stack([np.where(np.abs(a + .02) < 1, (a + .02) * .10, 9), hy - .0165, up + .0395, np.where(ax < .03, x, 9), np.where(z < 0, (up + .115) + .10 * ax, 9)]); d = np.min(np.abs(seam), 0); h -= .0007 * ss(.0014, .0002, d); st = ss(.0030, .0020, np.abs(d - .0034)) * ss(.2, .5, np.sin((x + y * 1.3 + z) * 900)); c = mix(c, c * .5 + .25, st * .35); c *= (1 - .35 * ss(.0014, .0003, d))[:, None]
     # 주름: 사타구니에서 부채꼴로 퍼지고, 밑단 쪽은 세로로 흐른다
@@ -105,18 +103,28 @@ def skin(H, P, N, A, part, ao):
     d = np.hypot((ax - e[0]) / 1.35, (y - e[1] + .001) ) ; front = z > e[2] - .01; c = mix(c, SHADE, .52 * ss(.021, .009, d) * front * ss(-.012, .004, y - e[1])); c = mix(c, FLUSH, .22 * ss(.018, .008, d) * front * (y < e[1])); lash = lids * 0 + front * ss(.0105, .0085, d); H.debug = lash
     # 입술
     q = np.clip(ax / .0245, 0, 1); my = y - H.mouth - .0012 * q ** 2; up, lo = .0068 * (1 - q ** 2.2) * (1 - .16 * np.exp(-(ax / .0035) ** 2)) + .0004, .0088 * (1 - q ** 2.4) + .0003; lp = np.where(my > 0, ss(up + .0009, up - .0011, my), ss(lo + .0012, lo - .0016, -my)) * (ax < .0262) * front; c = mix(c, LIP, lp * .55); c = mix(c, LIP * .40, line(my, .0006, .0011) * (ax < .0252) * front * .75); c = mix(c, hexa('cf8a74'), .28 * lp * np.exp(-((my + .0048) / .0022) ** 2) * (1 - q)); r = r - .16 * lp; h += lp * .00008 * n3; c = mix(c, SHADE, .30 * np.exp(-((my + .0125) / .003) ** 2 - (ax / .013) ** 2) * front)
+    c = mix(c, HAIRD, .62 * ss(.0085, .0045, np.abs(y - (H.lip + .0050 - .0070 * (ax / .027) ** 2))) * ss(.031, .024, ax) * front * (ax > -1))
     inner = ss(.4, .6, inner); c = mix(c, hexa('4a1512') * .7, inner); r = r + .1 * inner
     # 눈썹: 결을 따라 그린 짧은 털
     bx = np.array([.010, .018, .030, .041, .053, .060]); bys = H.brow + np.array([-.0015, .0008, .0040, .0060, .0030, -.0010]); bw = np.array([.0034, .0048, .0046, .0040, .0027, .0010]); by = np.interp(ax, bx, bys); wd = np.interp(ax, bx, bw); u = (y - by) / wd; hairs = ss(-.5, .6, .8 * noise(np.stack([ax * 900 - (y - by) * 700, (y - by) * 160, ax * 40], 1)) + .5 * n2); bk = ss(1.25, .55, np.abs(u)) * (ax > .0095) * (ax < .0605) * front; c = mix(c, HAIRD * 1.05, bk * (.46 + .44 * hairs)); h += .0002 * bk * hairs
     # 머리카락: 묶은 자리로 모이는 결
     hl = hairline(P); w = WHORL; e1 = np.array([1., 0, 0]); e2 = np.cross(w, e1); q = P - CROWN; phi = np.arctan2(q @ e2, q @ e1); rad = np.linalg.norm(q, axis=1); strand = np.stack([np.cos(phi) * 26, np.sin(phi) * 26, rad * 14], 1) + .35 * noise(P * 38)[:, None]; f1, f2 = noise(strand * .8), noise(strand * 3.3 + 7); f3 = noise(strand * 8.0 + 3); lock = .55 * f1 + .35 * f2 + .25 * f3; edge = hl + .0050 * f2 + .0035 * f3; hk = ss(-.0012, .0050, edge) * (1 - ss(.22, .42, ear)); baby = ss(-.013, .0, hl + .006 * f3) * ss(.05, .5, f3) * .45 * (1 - ss(.10, .35, ear)); hk = np.maximum(hk, baby)
-    hc = mix(np.tile(HAIRD, (len(P), 1)), HAIRL, np.clip(.10 + .22 * lock, 0, .6)); hc *= (.74 + .26 * ss(-.7, .3, f1 + .5 * f2))[:, None]; c = mix(c, hc, hk); r = r * (1 - hk) + (.42 + .12 * f2) * hk; h += hk * (.0014 * f1 + .00045 * f2 + .00016 * f3)
+    hc = mix(np.tile(HAIRD, (len(P), 1)), HAIRL, np.clip(.40 + .26 * lock, 0, .8)); hc *= (.74 + .26 * ss(-.7, .3, f1 + .5 * f2))[:, None]; c = mix(c, hc, hk); r = r * (1 - hk) + (.42 + .12 * f2) * hk; h += hk * (.0014 * f1 + .00045 * f2 + .00016 * f3)
     r = r - .13 * gm([0, 1.60, .15], [.016, .07, .05]) * (1 - hk); return np.clip(c, 0, 1), np.clip(r, .22, .85), h
 
 
 def hairtex(u, v):
-    P = np.stack([u * 26, v * 1.2, u * 0], 1); f1, f2, f3 = noise(P), noise(P * [3.1, 2, 1] + 5), noise(P * [7, 3, 1] + 9); L = .5 * f1 + .4 * f2 + .3 * f3; c = mix(np.tile(HAIRD, (len(u), 1)), HAIRL, np.clip(.06 + .20 * L + .42 * v ** 1.6, 0, .95)); c *= (.55 + .45 * ss(-.8, .35, f1 + .6 * f2))[:, None] * (.62 + .38 * ss(0, .18, v))[:, None]
+    P = np.stack([u * 26, v * 1.2, u * 0], 1); f1, f2, f3 = noise(P), noise(P * [3.1, 2, 1] + 5), noise(P * [7, 3, 1] + 9); L = .5 * f1 + .4 * f2 + .3 * f3; c = mix(np.tile(HAIRD, (len(u), 1)), HAIRL, np.clip(.24 + .24 * L + .46 * v ** 1.4, 0, 1)); c *= (.55 + .45 * ss(-.8, .35, f1 + .6 * f2))[:, None] * (.62 + .38 * ss(0, .18, v))[:, None]
     return np.clip(c, 0, 1), np.clip(.70 + .10 * f2, .55, .85), .0005 * f1 + .0002 * f2
+
+
+def lenstex(u, v): c = mix(np.tile(hexa('2a1206'), (len(u), 1)), hexa('b5601c'), ss(.25, 1.05, v) * .85); return c, np.full(len(u), .07), u * 0
+def frametex(u, v): n = noise(np.stack([u * 9, v * 14, u * 0], 1)); return mix(np.tile(hexa('2b1409'), (len(u), 1)), hexa('a5601f'), ss(.1, .6, n) * .8), np.full(len(u), .22), u * 0
+def scarftex(u, v):
+    """벽돌색 반다나: 큰 점과 작은 점, 흰 테두리 줄"""
+    c = np.tile(hexa('a8321c'), (len(u), 1)); x, y = u * 13, v * 9.5; row = np.floor(y); d = np.hypot((x + .5 * (row % 2)) % 1 - .5, y % 1 - .5); c = mix(c, BONE, ss(.25, .19, d)); d2 = np.hypot((x + .5 * (row % 2) + .5) % 1 - .5, y % 1 - .5); c = mix(c, BONE, ss(.09, .05, d2) * .9); w = (np.sin(u * 900) * np.sin(v * 700)); return c * (1 + .06 * w)[:, None], np.full(len(u), .86), .00012 * w
+def beadtex(u, v):
+    k = np.floor(v * 24); f = (v * 24) % 1; pal = np.array([hexa(q) for q in ('2f8f86', 'f1dfb8', 'b4481f', 'f1dfb8', 'd9982c', '4a2a18')]); return pal[k.astype(int) % 6] * (.35 + .65 * np.sin(np.pi * np.clip(f, 0, 1)))[:, None], np.full(len(u), .35), u * 0
 
 
 def eyetex(u, v, k):
@@ -133,9 +141,10 @@ def rider(H, g, corner, OUT, CACHE, stage):
     C, R, Hh = np.zeros((SS, SS, 3)), np.full((SS, SS), .6), np.zeros((SS, SS)); part = np.round(m['part']).astype(int); px = 1 / np.maximum(np.linalg.norm(np.gradient(m['v'], axis=1), axis=-1), 1e-7); density = {}
     for name in ('skin', 'shorts', 'head', 'hand', 'foot'):
         s = k & (part == names.index(name)); P, N, A = m['v'][s].astype(float), norm(m['n'][s].astype(float)), m['A'][s].astype(float); out = shorts(H, P, N, ao[s]) if name == 'shorts' else skin(H, P, N, A, name, ao[s]); C[s], R[s], Hh[s] = out; density[names.index(name)] = float(np.median(px[s]))
+    I = np.zeros((SS, SS, 2)); s = k & (part == names.index('skin')); I[s] = np.stack(flair.tattoos(H, m['v'][s].astype(float), norm(m['n'][s].astype(float))), -1); I[s] *= .80 + .20 * ss(-.6, .3, fbm(m['v'][s].astype(float), 260, 2))[:, None]; ink = np.concatenate([(I[0::2, 0::2] + I[1::2, 0::2] + I[0::2, 1::2] + I[1::2, 1::2]) / 4, np.zeros((SS // 2, SS // 2, 1))], -1); Image.fromarray(np.round(np.clip(gaussian_filter(ink, (.45, .45, 0)), 0, 1) * 31).astype(np.uint8) * 8).save(OUT + '/rider_ink.webp', lossless=True, method=6)
     print('텍셀/m', {names[i]: round(v / 2) for i, v in density.items()}); mask = k.copy(); D = np.zeros((SS, SS)); 
     for i, v in density.items(): D[k & (part == i)] = v
-    for name, fn in (('hair', hairtex), ('eye', lambda u, v: eyetex(u, v, 1)), ('teeth', lambda u, v: (np.tile(hexa('e9dfd0'), (len(u), 1)) * (.55 + .45 * ss(0, .25, v) * ss(.0, .2, u) * ss(1, .8, u) * (1 - .5 * line((u * 9) % 1 - .5, .03, .05)))[:, None], np.full(len(u), .25), u * 0)), ('band', lambda u, v: (np.tile(CORAL, (len(u), 1)), np.full(len(u), .5), u * 0))):
+    for name, fn in (('hair', hairtex), ('eye', lambda u, v: eyetex(u, v, 1)), ('teeth', lambda u, v: (np.tile(hexa('e9dfd0'), (len(u), 1)) * (.55 + .45 * ss(0, .25, v) * ss(.0, .2, u) * ss(1, .8, u) * (1 - .5 * line((u * 9) % 1 - .5, .03, .05)))[:, None], np.full(len(u), .25), u * 0)), ('band', lambda u, v: (np.tile(COCOA, (len(u), 1)), np.full(len(u), .5), u * 0)), ('lens', lenstex), ('frame', frametex), ('scarf', scarftex), ('bead', beadtex)):
         o, a, b = [np.asarray(c) * SS for c in corner[name]]; M = np.stack([a - o, b - a], 1); lo, hi = np.floor(np.min([o, a, b, o + b - a], 0) - 6).astype(int), np.ceil(np.max([o, a, b, o + b - a], 0) + 6).astype(int); lo, hi = np.maximum(lo, 0), np.minimum(hi, SS); Y, X = np.meshgrid(np.arange(lo[1], hi[1]), np.arange(lo[0], hi[0]), indexing='ij'); u, v = np.linalg.solve(M, np.stack([X.ravel() + .5 - o[0], Y.ravel() + .5 - o[1]])); e = 5 / np.linalg.norm(M, axis=0); s = (u > -e[0]) & (u < 1 + e[0]) & (v > -e[1]) & (v < 1 + e[1]) & ~k[Y.ravel(), X.ravel()]; yy, xx = Y.ravel()[s], X.ravel()[s]; C[yy, xx], R[yy, xx], Hh[yy, xx] = fn(np.clip(u[s], 0, 1), np.clip(v[s], 0, 1)); mask[yy, xx] = True; ao[yy, xx] = 1; D[yy, xx] = np.linalg.norm(a - o) / .16
     Hh = fill(Hh, mask); dx, dy = (np.roll(Hh, -1, 1) - np.roll(Hh, 1, 1)) / 2 * D, (np.roll(Hh, -1, 0) - np.roll(Hh, 1, 0)) / 2 * D; N = np.stack([-dx, -dy, np.ones_like(dx)], -1); N[~mask] = (0, 0, 1); N[..., :2] = np.clip(N[..., :2], -1.2, 1.2); N /= np.linalg.norm(N, axis=-1, keepdims=True)
     half = lambda a: (a[0::2, 0::2] + a[1::2, 0::2] + a[0::2, 1::2] + a[1::2, 1::2]) / 4; u8 = lambda a: np.clip(np.round(a * 255), 0, 255).astype(np.uint8); C = C * (.62 + .38 * ss(.05, .8, ao))[..., None]
@@ -143,26 +152,17 @@ def rider(H, g, corner, OUT, CACHE, stage):
 
 
 def board(B, OUT):
-    """데크(위 절반): 노즈에서 해가 뜨고 물결 등고선이 흐른다. 바닥(아래 절반): 산호색 바탕에 굵은 물결"""
+    """데크: 바랜 크림색에 갈색 핀라인과 비대칭으로 휘는 띠. 바닥: 호박색 레진이 섞여 흐른 소용돌이"""
     from board import outline
-    W, Ht = 2048, 2048; X, Y = np.meshgrid((np.arange(W) + .5) / W, (np.arange(Ht) + .5) / Ht); x = (X - .5) / .985 * 1.85; top = Y < .5; z = np.where(top, (Y - .25) * 1.04, -(Y - .75) * 1.04); w = outline(x.ravel()).reshape(x.shape); P = np.stack([x.ravel(), z.ravel(), top.ravel() * 3.], 1); n1, n2 = fbm(P, 3, 3).reshape(x.shape), fbm(P, 60, 3).reshape(x.shape); S = lambda a, b, v: ss(a, b, v)
-    c = np.tile(CREAM, (Ht, W, 1)); bot = ~top
-    # 데크 그림
-    sx, R = .50, np.hypot(x - .50, z); grad = np.clip((x - .30) / .42, 0, 1); sun = mix(np.tile(hexa('ffb24d'), (Ht, W, 1)), hexa('ff4b2b'), grad); c = mix(c, sun, S(.1515, .1495, R)); sw = z + .010 * np.sin(x * 34 + 1)
-    for i in range(7): cx = .47 - i * .031; c = mix(c, CREAM, S(.0062 - .0006 * i + .001, .0050 - .0006 * i, np.abs(x - cx - .010 * np.sin(z * 34 + i * .7))) * S(.1515, .1495, R) * (i > 0))
-    k = x - .23 + .030 * np.sin(z * 15 + .6) + .012 * np.sin(z * 37)
-    for i, (col, a, b) in enumerate(((INK, .0, .085), (hexa('e4502c'), .100, .130), (INK, .145, .155), (hexa('f0a04a'), .170, .178))): q = -(k + .02 * i * np.sin(z * 9 + i)); c = mix(c, col, S(a - .001, a + .001, q) * S(b + .001, b - .001, q))
-    c = mix(c, hexa('c9b48f'), line(z, .0011, .0009) * top)   # 스트링거
-    tail = S(-.555, -.560, x) * 0
-    rail = S(.013, .011, w - np.abs(z)) * top; c = mix(c, CORAL, rail * S(.70, .66, x)); wax = top * S(.40, .28, x) * S(-.44, -.40, x) * S(.03, .06, w - np.abs(z)); lump = S(-.1, .45, noise(P * 75).reshape(x.shape) + .4 * n1); c = mix(c, hexa('fff6e4'), wax * (.10 + .22 * lump)); rough = .24 + wax * (.32 + .22 * lump)
-    # 뒷발 패드: 홈이 파인 검은 고무
-    pw = np.minimum(w - .020, .150); px = (x > -.865) & (x < -.475 - .035 * np.cos(np.clip(z / .15, -1, 1) * np.pi)); pad = top * px * S(.001, -.001, np.abs(z) - pw); gap = np.minimum(np.abs(np.abs(z) - .046), 9); pad = pad * S(.0022, .0032, gap); g1, g2 = np.sin((x + z) * 420), np.sin((x - z) * 420); dia = S(-.2, .5, g1) * S(-.2, .5, g2); c = mix(c, mix(np.tile(DEEP, (Ht, W, 1)), INK * 1.5, dia), pad); arch = pad * S(.0045, .0035, np.abs(x + .60)) + pad * S(.0045, .0035, np.abs(x + .588)) * 0; c = mix(c, CORAL, arch); c = mix(c, CORAL, top * px * S(.0015, .0005, np.abs(np.abs(z) - pw + .004) - .0018)); rough = rough * (1 - pad) + .78 * pad
-    # 리쉬 플러그
-    pl = np.hypot(x + .885, z); c = mix(c, DEEP, S(.013, .012, pl) * top); c = mix(c, CREAM, S(.0035, .003, np.abs(pl - .008)) * top * .4)
-    # 바닥
-    b = np.tile(CORAL, (Ht, W, 1)); bk = z + .05 * np.sin(x * 4.2 + .8)
-    for i, (col, o, th) in enumerate(((CREAM, .055, .030), (INK, .0, .014), (CREAM, -.040, .008), (hexa('ffb24d'), -.075, .016), (INK, -.115, .006))): d = bk - o + (.018 + .004 * i) * np.sin(x * (8.5 + i * .6) + i); b = mix(b, col, S(th + .0012, th - .0012, np.abs(d) * (1 + .35 * np.sin(x * 3 + i))))
-    b = mix(b, INK, S(.60, .604, x + .25 * np.abs(z))); b = mix(b, CREAM, S(.004, .003, np.abs(x + .25 * np.abs(z) - .585))); c = np.where(bot[..., None], b, c); rough = np.where(bot, .20, rough)
-    # 핀 색: 바닥 귀퉁이
-    fin = (Y > .945) & (X < .045); fc = mix(np.tile(INK, (Ht, W, 1)), hexa('ffb24d'), S(.965, .955, Y)); c = np.where(fin[..., None], fc, c); c = np.clip(c * (1 + .03 * n1 + .02 * n2)[..., None], 0, 1)
-    c = c.reshape(1024, 2, 1024, 2, 3).mean((1, 3)); rough = rough.reshape(1024, 2, 1024, 2).mean((1, 3)); im = Image.fromarray(np.clip(np.round(srgb(c) * 255), 0, 255).astype(np.uint8)); im.save(OUT + '/board_color.webp', quality=88, method=6); r8 = np.clip(np.round(rough * 255), 0, 255).astype(np.uint8); Image.fromarray(np.dstack([r8 * 0 + 255, r8, r8 * 0])).resize((512, 512), Image.LANCZOS).save(OUT + '/board_orm.webp', quality=80, method=6)
+    W = Ht = 2048; X, Y = np.meshgrid((np.arange(W) + .5) / W, (np.arange(Ht) + .5) / Ht); x = (X - .5) / .985 * 1.85; top = Y < .5; z = np.where(top, (Y - .25) * 1.04, -(Y - .75) * 1.04); w = outline(x.ravel()).reshape(x.shape); P = np.stack([x.ravel(), z.ravel(), top.ravel() * 3.], 1); n1, n2 = fbm(P, 3, 3).reshape(x.shape), fbm(P, 60, 3).reshape(x.shape); full = lambda h: np.tile(h, (Ht, W, 1)); edge = w - np.abs(z)
+    c = mix(full(hexa('e6bd72')), hexa('cf9440'), ss(-.2, .8, n1) * .45)
+    # 노즈에서 한쪽 레일로 빠져나가는 띠
+    d = z + .23 - .62 * np.clip((x + .30) / 1.1, 0, 1.2) ** 1.7
+    for col, a, b in ((COCOA, -.012, .150), (RUST, .0, .058), (MUST, .066, .100), (hexa('2f7f78'), .108, .138)): c = mix(c, col, ss(a - .0012, a + .0012, d) * ss(b + .0012, b - .0012, d) * ss(-.42, -.40, x + .3 * z))
+    c = mix(c, hexa('7a4a24'), line(z, .0022, .0009) * .9); lap = ss(.034, .032, edge); c = mix(c, hexa('a4501a'), lap * .92); c = mix(c, COCOA, line(edge - .037, .0018)); ding = ss(.55, .75, noise(P * 9).reshape(x.shape)) * .10; c = mix(c, hexa('b98a4a'), ding)
+    wax = ss(.42, .28, x) * ss(-.84, -.78, x) * ss(.04, .07, edge); lump = ss(-.1, .45, noise(P * 75).reshape(x.shape) + .4 * n1); c = mix(c, hexa('fff3d8'), wax * (.12 + .26 * lump)); rough = .20 + wax * (.36 + .22 * lump)
+    pl = np.hypot(x + .865, z); c = mix(c, COCOA, ss(.013, .012, pl)); c = mix(c, BONE, ss(.0035, .003, np.abs(pl - .008)) * .4)
+    # 바닥: 레진 소용돌이
+    wx, wz = fbm(P * [1, 1, 0] + 3, 2.2, 3).reshape(x.shape), fbm(P * [1, 1, 0] + 11, 2.2, 3).reshape(x.shape); q = np.sin((z + .16 * wx) * 21 + (x + .25 * wz) * 5 + 3.4 * wz); b = mix(full(hexa('c4661c')), hexa('7d3110'), ss(-.1, -.8, q)); b = mix(b, hexa('e9b25a'), ss(.35, .9, q)); b = mix(b, BONE, ss(.93, .985, q)); b = mix(b, COCOA, line(edge - .030, .0016)); c = np.where(top[..., None], c, b); rough = np.where(top, rough, .13)
+    fin = (Y > .945) & (X < .045); c = np.where(fin[..., None], mix(full(hexa('8c3a12')), hexa('e0a040'), ss(.955, .985, Y)), c); c = np.clip(c * (1 + .03 * n1 + .02 * n2)[..., None], 0, 1)
+    c = c.reshape(1024, 2, 1024, 2, 3).mean((1, 3)); rough = rough.reshape(1024, 2, 1024, 2).mean((1, 3)); Image.fromarray(np.clip(np.round(srgb(c) * 255), 0, 255).astype(np.uint8)).save(OUT + '/board_color.webp', quality=88, method=6); r8 = np.clip(np.round(rough * 255), 0, 255).astype(np.uint8); Image.fromarray(np.dstack([r8 * 0 + 255, r8, r8 * 0])).resize((512, 512), Image.LANCZOS).save(OUT + '/board_orm.webp', quality=80, method=6)

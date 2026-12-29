@@ -17,6 +17,14 @@ Blue Room의 서퍼 동작(`games/blue-room/src/view/rider-poses.ts`)을 정한 
 - **배럴:** [검색] 등은 펴고 다리만 접는다 ([Surfer](https://surfer.com/features/style-tips-for-the-ungifted)). 체중은 앞발, 뒤꿈치는 거의 뜬다 ([Wave-finder](http://www.wave-finder.com/blog/2011/12/a-barrel-of-fun-frontside-tube-riding-distilled/)). 출구의 빛을 본다 ([Rapture](https://www.rapturecamps.com/blog/barrel-riding-basics/)).
 - **에어 착지:** [검색] 엉덩이보다 넓은 발 간격이 중요한 특징으로 꼽힌다. 무릎과 엉덩이로 충격을 받는다.
 
+## 스타일: 70년대풍 캘리포니아 롱보더
+기준으로 삼은 서퍼는 알렉스 노스트입니다. 얼굴이나 타투를 옮기지 않고 분위기만 참고했습니다.
+- [검색] 느슨하고 거침없는 태도로 타며, 비평가들은 지나치게 화려하다고 했다 ([The Inertia](https://www.theinertia.com/surf/alex-knost-surfing-beautiful-weirdness-vans-surf-film/), [Surfer](https://www.surfer.com/news/the-partially-true-tale-of-alex-knost)).
+- [검색] 마지막 패들 뒤 두 손을 앞발처럼 들고 멈췄다가 강한 바텀 턴에 들어간다 ([ESPN](https://www.espn.com/espnw/news-commentary/story/_/id/7527769/alex-knost-transcends-longboarding-influences-dane-reynolds-process)). 게임에서는 일어선 직후의 `rise` 자세.
+- [검색] 70년대 초를 떠올리게 하는 싱글 핀을 만든다 ([Daydream](https://daydreamsurfshop.com/products/79-alex-knost-bmt)).
+- [검색] 드롭니 턴: 뒷무릎을 보드 쪽으로 떨궈 뒷발에 힘을 싣고, 어깨와 엉덩이는 함께 움직인다 ([Seea](https://foursixty.com/seea/189246836)). 게임에서는 탑 턴과 컷백.
+- [추론] 엉덩이를 내밀고 등을 젖힌 선 자세, 늘어뜨린 손목.
+
 ## 확인하지 못한 것
 - 바텀 턴에서 앞뒤 다리의 관절 각도를 따로 잰 연구를 찾지 못했다.
 - 실제 서퍼의 영상과 프레임 단위로 견주지는 않았다.

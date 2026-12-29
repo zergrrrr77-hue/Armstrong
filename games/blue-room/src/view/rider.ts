@@ -6,7 +6,7 @@ import type { LoadRider, RiderPose, RiderView } from './contracts.ts';
 import { COUNT, REST, RiderSolver } from './rider-solver.ts';
 
 const BASE = `${import.meta.env.BASE_URL}assets/rider/`, RING = 5, CUT = 2;
-interface Assets { body: THREE.BufferGeometry; board: THREE.BufferGeometry; skin: THREE.MeshStandardMaterial; deck: THREE.MeshStandardMaterial }
+interface Assets { body: THREE.BufferGeometry; board: THREE.BufferGeometry; skin: THREE.MeshStandardMaterial; deck: THREE.MeshStandardMaterial; ink: THREE.Texture }
 
 export class Rider implements RiderView {
   readonly root = new THREE.Group(); readonly tail = new THREE.Vector3(); readonly solver = new RiderSolver();
@@ -16,7 +16,7 @@ export class Rider implements RiderView {
     this.assets = assets; const bones = REST.map(() => new THREE.Bone()); this.skeleton = new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4())); this.skeleton.computeBoneTexture(); this.skeleton.update = () => {}; // 행렬은 계산기가 바로 쓴다
     this.body = new THREE.SkinnedMesh(assets.body, assets.skin); this.body.bindMode = THREE.DetachedBindMode; this.body.bind(this.skeleton, new THREE.Matrix4());
     this.board = new THREE.Mesh(assets.board, assets.deck); this.board.matrixAutoUpdate = false;
-    this.line = new THREE.MeshStandardMaterial({ color: 0xff5a33, roughness: 0.35, metalness: 0 }); this.leash = new THREE.Mesh(this.tube(), this.line);
+    this.line = new THREE.MeshStandardMaterial({ color: 0xb4481f, roughness: 0.35, metalness: 0 }); this.leash = new THREE.Mesh(this.tube(), this.line);
     for (const m of [this.body, this.board, this.leash]) { m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; this.root.add(m); }
     this.root.name = 'rider'; for (const m of [assets.skin, assets.deck, this.line]) this.rim(m);
   }
@@ -32,10 +32,13 @@ export class Rider implements RiderView {
   }
   /** 어두운 물 앞에서도 윤곽이 읽히도록 가장자리에 하늘빛을 얹는다 */
   private rim(m: THREE.MeshStandardMaterial): void {
-    m.onBeforeCompile = s => { s.uniforms.uRim = this.glow; s.uniforms.uFill = this.fill; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform float uFill;').replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n{ float e = 1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.); totalEmissiveRadiance += diffuseColor.rgb * uFill * vec3(1.25, .98, .84) + uRim * e * e * e * (.25 + diffuseColor.rgb); }'); }; m.customProgramCacheKey = () => 'rider-rim';
+    m.onBeforeCompile = s => { s.uniforms.uRim = this.glow; s.uniforms.uFill = this.fill; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform float uFill;').replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n{ float e = 1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.); totalEmissiveRadiance += diffuseColor.rgb * uFill * vec3(1.25, .98, .84) + uRim * e * e * e * (.25 + diffuseColor.rgb); }'); }; const rim = m.onBeforeCompile, ink = m === this.assets.skin;
+    // 몸 텍스처는 좌우가 거울이다. 타투만 따로 담아(R 왼쪽, G 오른쪽) 양쪽을 다르게 새긴다
+    if (ink) m.onBeforeCompile = (s, r) => { rim.call(m, s, r); s.uniforms.uInk = { value: this.assets.ink }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vLeft;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeft = position.x;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uInk; varying float vLeft;').replace('#include <map_fragment>', '#include <map_fragment>\n{ vec2 t = texture2D(uInk, vMapUv).rg; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * .10 + vec3(.004, .013, .020), .94 * (vLeft > 0. ? t.r : t.g)); }'); };
+    m.customProgramCacheKey = () => ink ? 'rider-ink' : 'rider-rim';
   }
   setLight(environment: THREE.Texture | null, intensity: number): void { const dark = THREE.MathUtils.clamp((intensity - 1) / 2, 0, 1); this.fill.value = 0.11 + 0.08 * dark; this.glow.value.setRGB(0.10 + 0.12 * dark, 0.10 + 0.34 * dark, 0.10 + 0.50 * dark); for (const m of [this.assets.skin, this.assets.deck, this.line]) { m.envMap = environment; m.envMapIntensity = intensity; m.needsUpdate = true; } }
-  dispose(): void { this.skeleton.dispose(); this.assets.body.dispose(); this.assets.board.dispose(); this.leash.geometry.dispose(); this.line.dispose(); for (const m of [this.assets.skin, this.assets.deck]) { m.map?.dispose(); m.normalMap?.dispose(); m.roughnessMap?.dispose(); m.dispose(); } }
+  dispose(): void { this.skeleton.dispose(); this.assets.body.dispose(); this.assets.board.dispose(); this.assets.ink.dispose(); this.leash.geometry.dispose(); this.line.dispose(); for (const m of [this.assets.skin, this.assets.deck]) { m.map?.dispose(); m.normalMap?.dispose(); m.roughnessMap?.dispose(); m.dispose(); } }
 
   private tube(): THREE.BufferGeometry {
     const rows = (this.solver.leash.at.length - 1) * CUT + 1, g = new THREE.BufferGeometry(), index: number[] = []; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(rows * RING * 3), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(rows * RING * 3), 3).setUsage(THREE.DynamicDrawUsage));
@@ -56,11 +59,11 @@ export class Rider implements RiderView {
 const ONE = new THREE.Vector3(1, 1, 1), P = new THREE.Vector3(), T = new THREE.Vector3(), N = new THREE.Vector3(), Q = new THREE.Vector3(), COS = Array.from({ length: RING }, (_, i) => Math.cos(i / RING * Math.PI * 2)), SIN = Array.from({ length: RING }, (_, i) => Math.sin(i / RING * Math.PI * 2));
 
 export const loadRider: LoadRider = async (renderer, progress) => {
-  const names = ['rider_color', 'rider_normal', 'rider_orm', 'board_color', 'board_orm'], total = names.length + 1; let loaded = 0;
+  const names = ['rider_color', 'rider_normal', 'rider_orm', 'board_color', 'board_orm', 'rider_ink'], total = names.length + 1; let loaded = 0;
   const step = <V>(p: Promise<V>) => p.then(v => { progress?.(++loaded, total); return v; }), images = new THREE.TextureLoader();
   const image = (name: string) => step(images.loadAsync(`${BASE}${name}.webp`).then(t => { t.flipY = false; t.colorSpace = name.endsWith('color') ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); renderer.initTexture(t); return t; }));
-  const [model, map, normalMap, orm, deckMap, deckOrm] = await Promise.all([step(new GLTFLoader().parseAsync(Uint8Array.from(atob(model64.slice(model64.indexOf(',') + 1)), c => c.charCodeAt(0)).buffer, '')), ...names.map(image)] as const) as unknown as [{ scene: THREE.Group }, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture];
+  const [model, map, normalMap, orm, deckMap, deckOrm, ink] = await Promise.all([step(new GLTFLoader().parseAsync(Uint8Array.from(atob(model64.slice(model64.indexOf(',') + 1)), c => c.charCodeAt(0)).buffer, '')), ...names.map(image)] as const) as unknown as [{ scene: THREE.Group }, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture];
   const geometry = (n: string) => (model.scene.getObjectByName(n) as THREE.Mesh).geometry;
   const skin = new THREE.MeshStandardMaterial({ map, normalMap, aoMap: orm, roughnessMap: orm, roughness: 1, metalness: 0 }), deck = new THREE.MeshStandardMaterial({ map: deckMap, roughnessMap: deckOrm, roughness: 1, metalness: 0 });
-  if (COUNT > 128) throw new Error('뼈가 너무 많습니다'); return new Rider({ body: geometry('body'), board: geometry('board'), skin, deck });
+  if (COUNT > 128) throw new Error('뼈가 너무 많습니다'); return new Rider({ body: geometry('body'), board: geometry('board'), skin, deck, ink });
 };
