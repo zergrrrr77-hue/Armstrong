@@ -9,6 +9,13 @@ export const READY = pose([0.14, 1.02, 0.34], [-0.15, 0.75, 0.65], 0.25, 0.08, 0
 export const RUN = pose([0.34, 0.86, 0.02], [0.35, -0.25, -0.9], 0.1, 0.26, 0.05);
 export const GUARD = pose([0.2, 1.22, 0.4], [-0.95, 0.25, 0.15], 0.15, 0.02, 0.1);
 export const PARRY = pose([0.02, 1.36, 0.52], [-0.75, 0.62, 0.1], -0.25, 0.1, 0.05);
+/** 반대쪽으로 쳐내는 패링. 연속으로 막을 때 번갈아 쓴다. */
+export const PARRY_LEFT = pose([-0.14, 1.34, 0.5], [0.75, 0.62, 0.1], 0.35, 0.1, 0.05);
+/** 쳐낸 직후 칼을 밀어낸 순간 */
+export const DEFLECT = pose([0.3, 1.42, 0.62], [0.55, 0.75, 0.45], 0.45, 0.24, 0.12);
+export const DEFLECT_LEFT = pose([-0.3, 1.42, 0.58], [-0.55, 0.75, 0.45], -0.45, 0.24, 0.12);
+/** 칼이 튕겨 올라가 몸이 열린 순간 */
+export const REPELLED = pose([0.5, 1.72, -0.06], [0.6, 0.6, -0.65], 0.6, -0.42, 0.04);
 export const DODGE = pose([0.3, 0.8, 0.1], [0.5, -0.1, -0.85], 0.3, 0.5, 0.34);
 export const HIT = pose([0.4, 0.98, 0.12], [0.8, 0.2, 0.3], -0.45, -0.32, 0.1);
 export const BROKEN = pose([0.34, 0.6, 0.3], [0.3, -0.7, 0.6], 0.2, 0.62, 0.38);
@@ -44,7 +51,7 @@ const sweep: Swing = {
 const stab: Swing = { windup: thrust.windup, mid: thrust.mid, end: pose([0, 1.24, 0.8], [0, 0.08, 1], -0.5, 0.5, 0.22) };
 
 export const SWINGS: Record<AttackId, Swing> = {
-  light1: rightToLeft, light2: leftToRight, light3: overhead, heavy: overhead, deathblow: stab,
+  light1: rightToLeft, light2: leftToRight, light3: overhead, heavy: overhead, riposte: rightToLeft, deathblow: stab,
   slash: rightToLeft, backslash: leftToRight, thrust, overhead, sweep, leap: overhead, counter: leftToRight,
 };
 

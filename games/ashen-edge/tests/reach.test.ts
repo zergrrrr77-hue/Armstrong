@@ -5,7 +5,7 @@ import type { AttackId } from '../src/sim/tuning.ts';
 import { World } from '../src/sim/world.ts';
 import { Body } from '../src/view/body.ts';
 
-const PLAYER_MOVES: AttackId[] = ['light1', 'light2', 'light3', 'heavy', 'deathblow'];
+const PLAYER_MOVES: AttackId[] = ['light1', 'light2', 'light3', 'heavy', 'riposte', 'deathblow'];
 test('판정 거리가 화면에 보이는 칼끝과 맞는다', () => {
   const bad: string[] = [];
   for (const id of Object.keys(ATTACKS) as AttackId[]) {

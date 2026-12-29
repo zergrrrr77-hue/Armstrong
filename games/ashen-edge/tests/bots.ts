@@ -22,6 +22,7 @@ export function fight(seed: number, bot: Bot, limitMs = 300_000) {
       if (press <= 0) { input.pressed.push('light'); press = 110; }
     } else if (bot === 'turtle') input.guard = true;
     else if (typeof bot === 'object') {
+      if (w.riposte > 0 && w.riposte < PLAYER.riposteWindow - 80 && press <= 0) { input.pressed.push('light'); press = 200; }
       if (b.state === 'attack') {
         const a = ATTACKS[b.attack!], key = w.time - b.t;
         if (Math.abs(key - lastAttack) > 20) {

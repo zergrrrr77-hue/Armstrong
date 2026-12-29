@@ -14,7 +14,8 @@ table{border-collapse:collapse}td,th{text-align:left;padding:6px 26px 6px 0;font
 .posture{height:5px;margin:5px 0}.posture i{background:#f0b45e;transform-origin:center}
 #boss{position:absolute;top:26px;left:50%;width:min(560px,60vw);transform:translateX(-50%);text-align:center}
 #player{position:absolute;left:36px;bottom:30px;width:min(320px,34vw)}#php{background:#d8dde0}
-#notice{position:absolute;left:50%;top:27%;transform:translateX(-50%);font-size:28px;font-weight:700;white-space:nowrap}
+#notice{position:absolute;left:50%;top:68%;transform:translateX(-50%);font-size:28px;font-weight:700;white-space:nowrap}
 .red{color:#ff5a45}.gold{color:#ffc56f}.blue{color:#a9dcff}
+.pulse{animation:pulse .45s ease-out}@keyframes pulse{from{transform:scaleY(4);filter:brightness(2.4)}}
 #hurt{position:fixed;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 160px 30px #a01d12}#hurt.on{animation:hurt .5s ease-out}
 @keyframes hurt{from{opacity:.85}to{opacity:0}}

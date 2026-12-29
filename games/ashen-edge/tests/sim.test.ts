@@ -68,3 +68,17 @@ test('실력이 승패를 가른다', () => {
   const novice = wins({ errorMs: 110, missRate: 0.25 }), expert = wins({ errorMs: 40, missRate: 0.04 });
   assert.ok(expert > 0.85 && novice < 0.4 && novice < expert, `초보 ${novice}, 숙련 ${expert}`);
 });
+
+test('완벽한 패링 직후의 공격은 반격이 되고, 일반 패링 뒤에는 되지 않는다', () => {
+  for (const [lead, expected] of [[50, 'riposte'], [160, 'light1']] as const) {
+    const w = duel('slash'); let parried = false, pressed = false, swing = '';
+    for (let i = 0; i < 400 && !swing; i++) {
+      const go = !pressed && w.boss.t + DT >= ATTACKS.slash.startup - lead;
+      if (go) pressed = true;
+      w.step(DT, input({ pressed: go ? ['parry'] : parried ? ['light'] : [] }));
+      for (const e of w.events) { if (e.type === 'parry') parried = true; if (e.type === 'swing' && e.who === 'player') swing = e.attack; }
+      w.events.length = 0;
+    }
+    assert.equal(swing, expected);
+  }
+});

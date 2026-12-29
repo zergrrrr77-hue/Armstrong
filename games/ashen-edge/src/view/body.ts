@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ATTACKS } from '../sim/tuning.ts';
 import type { Fighter } from '../sim/world.ts';
-import { BROKEN, DODGE, GUARD, HEAL, HIT, PARRY, READY, ROAR, RUN, SWINGS, blend } from './poses.ts';
+import { BROKEN, DEFLECT, DEFLECT_LEFT, DODGE, GUARD, HEAL, HIT, PARRY, PARRY_LEFT, READY, REPELLED, ROAR, RUN, SWINGS, blend } from './poses.ts';
 import type { Pose, V3 } from './poses.ts';
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -75,6 +75,15 @@ export class Body {
 
   hurt(): void { this.flash = 1; }
 
+  private jolt: { pose: Pose; t: number; hold: number; fade: number; amount: number } | null = null;
+  private mirror = false;
+  /** 패링 성공: 주인공은 칼을 밀어내고, 보스는 칼이 튕겨 몸이 열린다. */
+  deflect(perfect: boolean): void {
+    this.jolt = { pose: this.mirror ? DEFLECT_LEFT : DEFLECT, t: 0, hold: 70, fade: perfect ? 230 : 150, amount: perfect ? 1 : 0.6 };
+    this.mirror = !this.mirror;
+  }
+  repelled(perfect: boolean): void { this.jolt = { pose: REPELLED, t: 0, hold: perfect ? 130 : 50, fade: perfect ? 300 : 170, amount: perfect ? 1 : 0.5 }; }
+
   private place(name: string, a: THREE.Vector3, b: THREE.Vector3): void {
     const m = this.limbs.get(name)!, d = b.clone().sub(a), len = Math.max(0.001, d.length());
     m.position.copy(a).addScaledVector(d, 0.5); m.scale.set(1, len, 1);
@@ -97,7 +106,7 @@ export class Body {
         const r = clamp((f.t - a.startup - a.active - a.recovery * 0.35) / (a.recovery * 0.65));
         return [blend(s.end, READY, r * r * (3 - 2 * r)), 22];
       }
-      case 'parry': return [PARRY, 48];
+      case 'parry': return [this.mirror ? PARRY_LEFT : PARRY, 55];
       case 'guard': return [GUARD, 24];
       case 'dodge': return [DODGE, 20];
       case 'hit': return [blend(HIT, READY, clamp(f.t / 420) ** 2), 32];
@@ -114,6 +123,12 @@ export class Body {
     const S = this.scale, sec = dt / 1000;
     const [goal, rate] = this.target(f);
     this.current = blend(this.current, goal, 1 - Math.exp(-rate * sec));
+    if (this.jolt) {
+      const j = this.jolt; j.t += dt;
+      const w = j.amount * (j.t < j.hold ? 1 : 1 - clamp((j.t - j.hold) / j.fade));
+      this.current = blend(this.current, j.pose, w * (1 - Math.exp(-60 * sec)));
+      if (j.t > j.hold + j.fade) this.jolt = null;
+    }
     const p = this.current;
     const fwd = new THREE.Vector3(Math.sin(f.yaw), 0, Math.cos(f.yaw));
     const right = new THREE.Vector3(-Math.cos(f.yaw), 0, Math.sin(f.yaw));

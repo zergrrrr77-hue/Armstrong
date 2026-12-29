@@ -28,7 +28,7 @@ export type GameEvent =
   | { type: 'telegraph'; attack: AttackId; perilous: boolean }
   | { type: 'hit'; on: 'player' | 'boss'; attack: AttackId; x: number; z: number; damage: number }
   | { type: 'guard'; on: 'player' | 'boss'; x: number; z: number }
-  | { type: 'parry'; perfect: boolean; x: number; z: number }
+  | { type: 'parry'; perfect: boolean; streak: number; x: number; z: number }
   | { type: 'broken'; who: 'player' | 'boss'; x: number; z: number }
   | { type: 'evade' } | { type: 'dodge' } | { type: 'heal' } | { type: 'phase' }
   | { type: 'end'; won: boolean };
@@ -64,6 +64,10 @@ export class World {
   private rest = 1200;
   private strafe = 1;
   private guarded = 0;
+  /** 맞지 않고 이어 간 완벽 패링 횟수 */
+  streak = 0;
+  /** 반격이 가능한 남은 시간 */
+  riposte = 0;
   private lastParry = -Infinity;
   /** 이번 패링의 판정 배율. 헛친 직후 연타하면 절반이 된다. */
   private parryScale = 1;
@@ -90,6 +94,7 @@ export class World {
     if (this.hitstop > 0) { this.hitstop = Math.max(0, this.hitstop - dt); return; }
     this.time += dt;
     this.invuln = Math.max(0, this.invuln - dt);
+    this.riposte = Math.max(0, this.riposte - dt);
     this.stepPlayer(dt, input);
     this.stepBoss(dt);
     this.resolve(this.player, this.boss);
@@ -214,7 +219,8 @@ export class World {
     else if (action === 'heal') { this.healed = false; this.enter(p, 'heal'); }
     else {
       const finish = this.boss.state === 'broken' && this.distance() < 4.2;
-      const id: AttackId = finish ? 'deathblow' : action === 'heavy' ? 'heavy' : combo;
+      const id: AttackId = finish ? 'deathblow' : this.riposte > 0 ? 'riposte' : action === 'heavy' ? 'heavy' : combo;
+      this.riposte = 0;
       this.enter(p, 'attack', id); this.events.push({ type: 'swing', who: 'player', attack: id });
     }
   }
@@ -353,9 +359,15 @@ export class World {
       b.landed = true; p.landed = true; this.lastParry = -Infinity;
       p.postureWait = PLAYER.postureDelay;
       if (!perfect) p.posture = Math.min(PLAYER.posture - 1, p.posture + a.posture * 0.25);
+      this.streak = perfect ? this.streak + 1 : 0;
+      if (perfect) this.riposte = PLAYER.riposteWindow;
+      // 서로 튕겨 나간다. 완벽할수록 보스가 크게 밀린다.
+      const push = Math.atan2(b.x - p.x, b.z - p.z), k = perfect ? 1 : 0.5;
+      b.vx = Math.sin(push) * BOSS.parryPush * k; b.vz = Math.cos(push) * BOSS.parryPush * k;
+      p.vx = -Math.sin(push) * PLAYER.parryPush; p.vz = -Math.cos(push) * PLAYER.parryPush;
       this.stats.parries++; if (perfect) this.stats.perfects++;
       this.hitstop = perfect ? HITSTOP.perfect : HITSTOP.parry;
-      this.events.push({ type: 'parry', perfect, x, z });
+      this.events.push({ type: 'parry', perfect, streak: this.streak, x, z });
       const last = this.chain.length === 0;
       this.addBossPosture(perfect ? BOSS.perfectPosture : BOSS.parryPosture);
       if (last && perfect && b.state === 'attack') this.enter(b, 'recoil');
@@ -374,6 +386,7 @@ export class World {
       }
       return;
     }
+    this.streak = 0; this.riposte = 0;
     p.hp -= a.damage;
     p.vx = Math.sin(away) * 7; p.vz = Math.cos(away) * 7;
     this.hitstop = a.hitstop; this.stats.hitsTaken++;

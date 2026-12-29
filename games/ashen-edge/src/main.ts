@@ -86,7 +86,21 @@ function react(e: GameEvent): void {
       break;
     }
     case 'guard': stage.burst(at, 8, 4, 10); stage.impact(0.4); controls.rumble(0.2, 0.5, 60); break;
-    case 'parry': stage.burst(stage.player.tip.clone().lerp(stage.boss.hilt, 0.5), e.perfect ? 46 : 18, e.perfect ? 9 : 6, e.perfect ? 90 : 30); stage.impact(e.perfect ? 1 : 0.5, e.perfect ? 0.8 : 0.2); controls.rumble(0.3, e.perfect ? 1 : 0.6, e.perfect ? 140 : 80); break;
+    case 'parry': {
+      stage.player.deflect(e.perfect); stage.boss.repelled(e.perfect);
+      // 칼이 실제로 만나는 높이에서 터뜨린다.
+      const hit = at.clone().setY(1.35);
+      stage.clash(hit, e.perfect ? 1 : 0.4);
+      stage.burst(hit, e.perfect ? 90 : 18, e.perfect ? 11 : 5, e.perfect ? 160 : 30);
+      stage.impact(e.perfect ? 1.1 : 0.4, e.perfect ? 1 : 0.15);
+      controls.rumble(e.perfect ? 0.8 : 0.3, 1, e.perfect ? 160 : 70);
+      if (e.perfect) {
+        slow = 170;
+        notice(e.streak > 1 ? `완벽 ×${e.streak}` : '완벽', 'gold', 600);
+        const bar = $('bpo').parentElement!; bar.classList.remove('pulse'); void bar.offsetWidth; bar.classList.add('pulse');
+      }
+      break;
+    }
     case 'broken': stage.impact(1.6, 1); stage.burst(at, 50, 8, 80); notice(e.who === 'boss' ? '자세 붕괴! 공격해서 마무리' : '자세가 무너졌다', e.who === 'boss' ? 'gold' : 'red', 1500); break;
     case 'telegraph': if (e.perilous) notice('회피!', 'red', 800); break;
     case 'evade': notice('회피 성공', 'blue', 500); break;
@@ -118,8 +132,9 @@ function frame(now: number): void {
     if (controls.toggleLock) { stage.lockOn = !stage.lockOn; controls.toggleLock = false; }
     if (!stage.lockOn) { stage.yaw -= controls.lookX; stage.pitch = Math.min(1.2, Math.max(-0.2, stage.pitch + controls.lookY)); }
     controls.lookX = controls.lookY = 0;
-    slow = Math.max(0, slow - dt);
-    const scaled = dt * settings.speed / 100 * (slow > 0 ? 0.3 : 1);
+    // 역경직이 끝난 뒤부터 느린 화면을 센다.
+    if (world.hitstop <= 0) slow = Math.max(0, slow - dt);
+    const scaled = dt * settings.speed / 100 * (slow > 0 && world.hitstop <= 0 ? 0.35 : 1);
     accumulator += scaled;
         const before = world.time;
     while (accumulator >= STEP) {
@@ -133,7 +148,7 @@ function frame(now: number): void {
     frozen = world.time === before && world.hitstop > 0;
     const b = world.boss;
     stage.boss.danger(b.state === 'attack' && b.attack === 'sweep');
-    stage.render(world, slow > 0 ? dt * 0.3 : dt, frozen, now);
+    stage.render(world, slow > 0 ? dt * 0.35 : dt, frozen, now);
   } else stage.render(world, dt, world.time > 0, now);
   hud();
   requestAnimationFrame(frame);

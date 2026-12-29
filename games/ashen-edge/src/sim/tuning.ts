@@ -1,7 +1,7 @@
 // 모든 전투 수치. 시간은 ms, 거리는 m, 각도는 도.
 // 출발값은 Knowledge/combat-and-game-feel.md의 제안표이며 플레이테스트로 조정한다.
 export type AttackId =
-  | 'light1' | 'light2' | 'light3' | 'heavy' | 'deathblow'
+  | 'light1' | 'light2' | 'light3' | 'heavy' | 'riposte' | 'deathblow'
   | 'slash' | 'backslash' | 'thrust' | 'overhead' | 'sweep' | 'leap' | 'counter';
 
 export interface Attack {
@@ -22,6 +22,8 @@ export const ATTACKS: Record<AttackId, Attack> = {
   light2: { startup: 170, active: 100, recovery: 320, damage: 14, posture: 6, range: 1.8, arc: 120, lunge: 0.9, hitstop: 60, next: 'light3' },
   light3: { startup: 240, active: 110, recovery: 420, damage: 22, posture: 11, range: 1.85, arc: 90, lunge: 1.1, hitstop: 85, next: 'light1' },
   heavy: { startup: 450, active: 130, recovery: 520, damage: 36, posture: 18, range: 1.9, arc: 100, lunge: 1.6, hitstop: 110 },
+  /** 완벽한 패링 직후에만 나가는 번개 같은 반격 */
+  riposte: { startup: 110, active: 90, recovery: 300, damage: 30, posture: 9, range: 1.85, arc: 120, lunge: 1.4, hitstop: 105, next: 'light2' },
   deathblow: { startup: 260, active: 120, recovery: 620, damage: 170, posture: 0, range: 2.0, arc: 160, lunge: 2.8, hitstop: 200 },
 
   slash: { startup: 520, active: 110, recovery: 420, damage: 16, posture: 24, range: 2.0, arc: 130, lunge: 2.2, hitstop: 70 },
@@ -39,6 +41,7 @@ export const PLAYER = {
   parryPerfect: 100, parryWindow: 200, parryRecovery: 150, parrySpam: 400, guardArc: 150,
   dodge: 550, dodgeInvulnFrom: 30, dodgeInvulnTo: 330, dodgeCancel: 400, dodgeDistance: 4.0,
   hitstun: 420, guardBreak: 1300, invulnAfterHit: 350,
+  riposteWindow: 700, parryPush: 1.6,
   bufferAttack: 150, bufferDefense: 120,
   postureRegen: 26, postureDelay: 900,
   heals: 3, healTime: 850, healAt: 560, healAmount: 50,
@@ -50,6 +53,7 @@ export const BOSS = {
   broken: 2500, recoil: 650, phaseChange: 1700, phase2At: 0.5,
   postureRegen: 7, postureDelay: 1600,
   parryPosture: 9, perfectPosture: 17,
+  parryPush: 3.2,
   guardDamage: 0.2, guardPosture: 0.6, guardedHitsBeforeCounter: 2,
 };
 
