@@ -330,7 +330,8 @@ class Glass(Set):
             H[i].pose(x, y, 0, an, hip=.88, lean=.24-.10*e, hl=q[0] if sg < 0 else q[1], hr=q[1] if sg < 0 else q[0], look=-.05, fl=(.22,.16), fr=(-.2,-.16))
         H[2].pose(xi+2.9, Y-1.1, 0, 2.7, hl=(.25,.32,1.5+.12*math.sin(u*4)), hr=(.15,-.28,1.0), look=-.2); H[3].pose(xi+1.6, Y-.72, 2*FH, 1.9, lean=.22, hl=(.42,.10,1.1), hr=(.42,-.1,1.08), look=.5); H[4].pose(xi-1.4, Y-1.0, FH, 1.4, hip=.45, lean=.7, hl=(.55,.1,.22+.05*math.sin(u*8)), hr=(.55,-.1,.3), fl=(.2,.2), fr=(-.12,-.2)); walk(H[5], xi+8-u*.8, Y-4.5, 0, math.pi, u*1.4)
         gz = -FH*.75+.10*u; gx = xi+5.4; s.gon.matrix_world = s.B@Matrix.Translation((gx,Y+.92,gz))
-        for i, (x, ph) in enumerate(((-1.0,0),(1.1,1.6))): q = math.sin(u*2.6+ph); m = H[6+i]; X, a = gx+x, -math.pi/2; o = V3(X, Y+.92, 0); z0 = gz+.06; g0 = V3(X-.13, Y+.57, 1.32+.16*q)
+        for i, (x, ph) in enumerate(((-1.0,0),(1.1,1.6))):
+            q = math.sin(u*2.6+ph); m = H[6+i]; X, a = gx+x, -math.pi/2; z0 = gz+.06; g0 = V3(X-.13, Y+.57, 1.32+.16*q)
             m.pose(X, Y+.92, z0, a, lean=.15, hl=grip(m,X,Y+.92,a,(X+.24,Y+.235,1.46+.05*q)), hr=grip(m,X,Y+.92,a,g0+V3(0,0,-.05)), look=.05, fl=(.10,.14), fr=(-.12,-.14)); s.gun[i].matrix_world = s.B@Matrix.Translation((g0[0],g0[1],g0[2]+z0))@Matrix.Rotation(a,4,'Z')
         c = V3(xi-6.2+.42*u, Y+8.8-.22*u, -.55+.10*u)+sway(u); s.cam(c, (xi+2.6,Y+.5,1.75), 54, (xi+.7,Y+.2,1.4), 3.2)
 
