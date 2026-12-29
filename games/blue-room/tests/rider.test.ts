@@ -63,6 +63,19 @@ test('다리는 사람의 관절처럼 움직인다', () => {
   console.log(`무릎 어긋남 최대 ${track.toFixed(0)}도, 넓적다리 비틀림 최대 ${twist.toFixed(0)}도, 다리 간격 최소 ${(gap * 100).toFixed(0)}cm`);
 });
 
+test('노즈에서는 발가락을 걸고, 걸을 때 발이 데크를 뚫거나 벗어나지 않는다', () => {
+  const at = new Vector3(); let low = 9, gap = 9, tip = 0;
+  play('노즈', 60, (s, p, t) => {
+    for (const side of [0, 1] as const) {
+      const c = legCheck(s, side), who = `${t.toFixed(2)}초 ${side ? '뒷다리' : '앞다리'}`; assert.ok(Math.abs(c.track) < 26 && Math.abs(c.twist) < 60 && c.flex < 150, `${who}: ${JSON.stringify(c)}`);
+      s.soleOnBoard(side, SOLE[side].ball, at); const h = at.y - RiderSolver.surface(at.x); low = Math.min(low, h); assert.ok(h > -0.012 && Math.abs(at.z) < halfWidth(at.x) + 0.05, `${who}: 앞꿈치 ${at.toArray()}`);
+      if (p.nose === 1 && t > 2 && (side === 0 || p.ten === 1 && t > 3.9)) { s.soleOnBoard(side, SOLE[side].tip, at); tip = Math.max(tip, at.x); assert.ok(at.x > 0.89 && at.x < 0.97, `${who}: 발끝 ${at.x.toFixed(3)}`); }
+    }
+    gap = Math.min(gap, legGap(s));
+  });
+  assert.ok(gap > 0.09, `두 다리 간격 ${(gap * 100).toFixed(1)}cm`); console.log(`노즈: 앞꿈치 최저 ${(low * 1000).toFixed(1)}mm, 다리 간격 최소 ${(gap * 100).toFixed(1)}cm, 발끝 ${tip.toFixed(3)}m(노즈 끝 0.925)`);
+});
+
 test('일어서는 동안 무릎이 데크를 짚지 않는다', () => {
   let low = 9; play('일어서기', 60, (s, _, t) => { if (t < 0.24) return; for (const n of 'LR') { const p = s.pos[I['shin' + n]].clone().sub(s.boardPos).applyQuaternion(s.boardQuat.clone().invert()), h = p.y - RiderSolver.surface(p.x); low = Math.min(low, h); assert.ok(h > 0.07, `${t.toFixed(2)}초 ${n} 무릎 높이 ${(h * 100).toFixed(0)}cm`); } }); console.log(`무릎의 가장 낮은 높이 ${(low * 100).toFixed(0)}cm`);
 });

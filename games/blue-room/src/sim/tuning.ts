@@ -16,10 +16,12 @@ export const RIDE = {
   /** 이 거리보다 뒤로 밀리면 물거품에 삼켜진다 */
   foam: -5.4, foamSoft: -2.6,
 };
+/** 노즈라이딩. walk, back: 걸어가고 돌아오는 시간(초), drag: 무너지는 자리보다 느려지는 속력(m/s), low~high: 노즈가 떠 있는 벽의 높이, far: 파도의 힘이 꼬리를 붙잡아 주는 거리(m) */
+export const NOSE = { walk: 1.0, back: .65, drag: 1.55, dragTen: .60, steer: .42, low: .30, high: .80, near: 1.6, far: 8.5 };
 export const AIR = { gravity: 11, spin: 7.6, clean: .70, ok: 1.45 };
 /** 파도 한 번의 점수: 10 * (1 - exp(-합계 / scale)) */
-export const JUDGE = { scale: 27, tube: 13, repeat: .62 };
-export type Move = 'bottom' | 'snap' | 'cutback' | 'barrel' | 'air' | 'exit';
+export const JUDGE = { scale: 27, tube: 13, nose: 8, repeat: .62 };
+export type Move = 'bottom' | 'snap' | 'cutback' | 'barrel' | 'air' | 'nose' | 'exit';
 
 const S = (list: string): [SectionKind, number][] => list.split(' ').map(q => { const [k, n] = q.split(':'); return [k as SectionKind, +n]; });
 export interface SpotSpec { id: Spot; name: string; line: string; goal: number; waves: WaveSpec[] }

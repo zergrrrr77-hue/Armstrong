@@ -2,7 +2,7 @@
 // 결과는 뼈마다 위치와 회전(기본 자세 기준)이며, 원점은 보드 중심(pose.position), 축은 월드와 나란하다.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import type { RiderPose } from './contracts.ts';
-import { AIR, BACK_X, C, CHEER, FRONT_X, GRAB, HEELSIDE, LOW, N, POPUP, PRONE, PROUD, SIT, STANCE, TALL, TOESIDE, TUBE, TUMBLE, blend, play } from './rider-poses.ts';
+import { AIR, BACK_X, C, CHEER, FRONT_X, GRAB, HEELSIDE, LOW, N, POPUP, PRONE, PROUD, SIT, STANCE, TALL, TOESIDE, TUBE, TUMBLE, blend, play, HANGTEN, WALK } from './rider-poses.ts';
 import type { Pose } from './rider-poses.ts';
 import { RIG } from './rider-rig.ts';
 import { Strand } from './rider-strands.ts';
@@ -20,7 +20,7 @@ const J = (b: string) => REST[I[b]];
 function table(a: number[], x: number): number { const u = clamp((x - RIG.board.x0) / RIG.board.step, 0, a.length - 1.001), i = Math.floor(u); return a[i] + (a[i + 1] - a[i]) * (u - i); }
 export const deckHeight = (x: number): number => table(RIG.board.deck, x);
 export const halfWidth = (x: number): number => table(RIG.board.half, x);
-export const PAD = 0.006; // 뒷발 패드의 두께
+export const PAD = 0; // 뒷발 패드의 두께. 지금 보드에는 패드가 없다
 const surfaceAt = (x: number): number => deckHeight(x) + PAD * smooth(-0.42, -0.47, x);
 
 // ---- 스프링: 목표가 직선으로 움직인다고 보고 정확한 해로 적분해 프레임 간격에 매이지 않는다 ----
@@ -126,6 +126,8 @@ export class RiderSolver {
     o[C.cOpen] += twist * 24; o[C.open] += twist * 9; o[C.gOpen] += twist * 10; o[C.fw] -= twist * 0.09; o[C.bw] += twist * 0.09;
     if (p.state === 'air') { const u = smooth(0.04, 0.2, t); blend(o, AIR, u); o[C.ph] = Math.min(o[C.ph], pressed + 0.06); }
     blend(o, GRAB, smooth(0.05, 0.95, grab));
+    const nose = clamp(finite(p.nose, 0)); // 노즈까지 걸어간 만큼 걸음 자세를 겹친다
+    if (nose > 0) { play(T0, WALK, nose); blend(T0, HANGTEN, clamp(finite(p.ten, 0)) * smooth(0.9, 1, nose)); T0[C.ph] -= 0.10 * crouch * (1 - nose); blend(o, T0, smooth(0, 0.12, nose)); }
     // 물결을 타는 잔떨림과 숨
     const chop = 0.35 + 0.65 * quick, air = p.state === 'air' ? 0.2 : 1; o[C.ph] += air * (0.010 * Math.sin(now * 7.3) + 0.007 * Math.sin(now * 12.1 + 1)) * chop; o[C.fy] += 0.022 * Math.sin(now * 2.3) + 0.010 * chop * Math.sin(now * 8.7); o[C.by] += 0.024 * Math.sin(now * 2.05 + 1.4) + 0.012 * chop * Math.sin(now * 7.9 + 2); o[C.fn] += 0.012 * Math.sin(now * 1.7); o[C.cPitch] += 1.4 * Math.sin(now * 2.2); o[C.fCurl] += 0.05 * Math.sin(now * 1.9); o[C.bCurl] += 0.05 * Math.sin(now * 1.6 + 1);
     // 관성: 솟으면 눌리고, 앞으로 튀면 뒤처진다
@@ -156,7 +158,7 @@ export class RiderSolver {
     A.copy(X).applyQuaternion(this.quat); B.copy(Y).applyQuaternion(this.quat); const upside = smooth(-0.2, 0.5, B.y); D.copy(B).lerp(Y, 0.54 * upside); D.addScaledVector(A, -D.dot(A) * (0.66 + 0.34 * (1 - upside))).normalize();
     E.copy(A).negate(); F.crossVectors(E, D).normalize(); E.crossVectors(D, F).normalize(); this.stanceQ.setFromRotationMatrix(M.makeBasis(E, D, F));
     this.stanceQ.multiply(QA.setFromAxisAngle(X, v[C.tilt] * (1 - 0.55 * Math.abs(A.y)) * RAD)); // 보드가 곧추서면 덜 눕는다
-    const mid = (v[C.ffx] * 0.5 + v[C.bfx] * 0.5), x = clamp(mid + (1 - v[C.attach]) * ((FRONT_X + BACK_X) / 2 - mid), -0.6, 0.3); this.frameP.set(x, surfaceAt(x), 0).applyQuaternion(this.quat); this.frameQ.copy(this.stanceQ);
+    const mid = (v[C.ffx] * 0.5 + v[C.bfx] * 0.5), x = clamp(mid + (1 - v[C.attach]) * ((FRONT_X + BACK_X) / 2 - mid), -0.6, 0.85); this.frameP.set(x, surfaceAt(x), 0).applyQuaternion(this.quat); this.frameQ.copy(this.stanceQ);
     const down = this.state === 'wipeout' || this.fell && this.state === 'done', free = v[C.free]; if (this.state === 'wipeout') this.wreck = finite(t, 0); else if (down) this.wreck = Math.min(this.wreck + dt * (this.wreck < 2.4 ? 2.2 : 1), 60);
     this.wrecked = down ? 1 : this.wrecked * Math.exp(-7 * dt); const wreck = this.wrecked > 0.002, w = this.wreck;
     if (wreck) { // 보드는 몸과 반대로 튕겨 구르고, 끝에는 곁으로 돌아온다
@@ -206,7 +208,8 @@ export class RiderSolver {
       rot[l.end].copy(fq[s]); pos[l.end].copy(target[s]);
       // 종아리 아래쪽은 발이 정강이에서 비틀린 만큼을 절반 나눠 갖는다
       E.copy(REST[l.end]).sub(REST[l.low]).normalize(); QA.copy(rot[l.low]).invert().multiply(fq[s]); let a = 2 * Math.atan2(QA.x * E.x + QA.y * E.y + QA.z * E.z, QA.w); if (a > Math.PI) a -= Math.PI * 2; if (a < -Math.PI) a += Math.PI * 2; rot[l.twist].copy(rot[l.low]).multiply(QB.setFromAxisAngle(E, clamp(a, -1.2, 1.2) * 0.5));
-      const toe = I['toe' + SIDES[s]], bend = Math.max(0, v[s ? C.bfHeel : C.ffHeel]) * RAD * attach; rot[toe].copy(fq[s]).multiply(QA.setFromAxisAngle(X, -bend)); this.at(toe, l.end);
+      const toe = I['toe' + SIDES[s]], bend = Math.max(0, v[s ? C.bfHeel : C.ffHeel]) * RAD * attach; const over = 34 * RAD * smooth(0.70, 0.80, v[s ? C.bfx : C.ffx]) * attach; rot[toe].copy(fq[s]).multiply(QA.setFromAxisAngle(X, over - bend)); // 노즈 끝에서는 발가락이 가장자리를 감싼다
+      this.at(toe, l.end);
     }
     // 팔
     const touch = smooth(0, 1, clamp(finite(p.touch, 0))) * (1 - free) * (1 - v[C.prone]), grab = smooth(0.25, 1, clamp(finite(p.grab, 0))) * attach;

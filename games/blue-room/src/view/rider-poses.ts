@@ -54,6 +54,18 @@ export const GRAB = make({ ph: 0.350, pw: -0.05, pn: -0.03, open: 20, pitch: 54,
 /** 떠 있는 동안의 기본: 무릎을 당기고 팔을 넓게 */
 export const AIR = make({ ph: 0.47, pw: -0.09, open: 36, pitch: 30, cPitch: 20, cOpen: 20, gOpen: 88, gPitch: -16, fn: 0.35, fy: 0.20, fw: 0.10, bn: -0.35, by: 0.24, bw: 0.02, bKnee: 10, fKnee: 0, smile: 0.25, jaw: 0.12 });
 
+// ---- 노즈라이딩: 뒷발이 앞발 앞으로 엇갈리는 크로스 스텝으로 걸어가 발가락을 건다 ----
+const stroll: Part = { ph: 0.79, pn: -0.02, pw: 0.0, pitch: 2, roll: -3, cPitch: -4, cOpen: 18, gPitch: -8, bfHeel: 0, bKnee: 0, fn: 0.34, fy: -0.16, fw: 0.16, bn: -0.36, by: -0.10, bw: 0.02, fFlex: 44, bFlex: 48 };
+const gather = make({ ...stroll, ph: 0.74, open: 46, bfx: -0.24, bfOpen: 30, ffOpen: 44 });
+const cross = make({ ...stroll, pn: 0.03, open: 56, bfx: 0.09, bfz: -0.200, bfOpen: 42, bfLift: 0.085, ffOpen: 52, ffz: 0.035, fy: -0.08, by: -0.02 });
+const crossed = make({ ...stroll, ph: 0.755, open: 60, bfx: 0.37, bfz: -0.105, bfOpen: 48, ffOpen: 56, ffz: 0.045, ffHeel: 14 });
+const pass = make({ ...stroll, pn: 0.02, open: 60, bfx: 0.37, bfz: -0.075, bfOpen: 46, ffx: 0.40, ffz: 0.135, ffLift: 0.075, ffOpen: 62 });
+/** 행 파이브: 앞발의 발가락만 걸고, 엉덩이를 내밀며 등을 활처럼 젖힌다. */
+export const HANGFIVE = make({ ph: 0.80, pn: -0.12, pw: 0.045, open: 58, pitch: -9, roll: -4, cOpen: 20, cPitch: -13, cRoll: 5, gOpen: 90, gPitch: -12, gRoll: 6, fn: 0.20, fy: -0.36, fw: 0.22, fSwivel: 12, fFlex: 40, bn: -0.40, by: -0.06, bw: -0.14, bSwivel: 18, bFlex: 54, ffx: 0.80, ffz: 0.010, ffOpen: 76, bfx: 0.40, bfz: -0.01, bfOpen: 34, bfHeel: 0, bKnee: 8, smile: 0.5 });
+/** 행 텐: 두 발을 나란히 걸고 노즈를 마주 본다. 팔은 뒤로 흘린다. */
+export const HANGTEN = make({ ph: 0.80, pn: -0.17, pw: 0.0, open: 84, pitch: -10, roll: 0, cOpen: 4, cPitch: -18, cRoll: 0, gOpen: 92, gPitch: -6, gRoll: 4, fn: -0.22, fy: -0.14, fw: -0.36, fSwivel: 14, fFlex: 50, bn: -0.20, by: -0.06, bw: 0.38, bSwivel: 14, bFlex: 54, ffx: 0.795, ffz: 0.058, ffOpen: 84, bfx: 0.79, bfz: -0.056, bfOpen: 88, bfHeel: 0, bKnee: 0, fKnee: 0, smile: 0.9, jaw: 0.15, brow: 0.3 });
+export const WALK: readonly (readonly [number, Pose])[] = [[0, STANCE], [0.20, gather], [0.38, cross], [0.54, crossed], [0.74, pass], [1, HANGFIVE]];
+
 // ---- 엎드려 젓기 ----
 export const PRONE = make({ pn: 0.03, ph: 0.115, pw: 0, open: 0, pitch: 0, roll: 0, cOpen: 0, cPitch: -24, cRoll: 0, gOpen: 90, gPitch: 5, gRoll: 0, fn: 0.40, fy: -0.10, fw: -0.10, bn: 0.40, by: -0.10, bw: 0.10, fSwivel: 0, bSwivel: 0, fFlex: 0, bFlex: 0, fCurl: 0.16, bCurl: 0.16, fln: 0.045, fly: -0.78, flw: -0.03, bln: -0.045, bly: -0.78, blw: -0.03, attach: 0, prone: 1, bKnee: 0, fKnee: 0, smile: 0.05, ffLift: 0.1, bfLift: 0.1 });
 // ---- 일어서기: 웅크려 모으고, 밀고, 발을 던져 넣고, 낮게 받아 낸다 ----

@@ -2,7 +2,7 @@ import { Sound } from './audio.ts';
 import { Thumb } from './input.ts';
 import { Ride } from './sim/ride.ts';
 import type { RideEvent } from './sim/ride.ts';
-import { SPOTS, STEP } from './sim/tuning.ts';
+import { NOSE, SPOTS, STEP } from './sim/tuning.ts';
 import type { SpotSpec } from './sim/tuning.ts';
 import { Wave, clamp } from './sim/wave.ts';
 import type { SectionKind } from './sim/wave.ts';
@@ -15,8 +15,8 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const frame = $('frame'), sound = new Sound(), thumb = new Thumb(frame, $('stick')), stage = new Stage($<HTMLCanvasElement>('sea'));
 
 // ---- 저장
-interface Save { best: Record<string, number>; taught: number; fx: number; music: number; easy: boolean; buzz: boolean }
-const save: Save = { best: {}, taught: 0, fx: 80, music: 60, easy: false, buzz: true };
+interface Save { best: Record<string, number>; taught: number; fx: number; music: number; easy: boolean; buzz: boolean; nosed: boolean }
+const save: Save = { best: {}, taught: 0, fx: 80, music: 60, easy: false, buzz: true, nosed: false };
 try { Object.assign(save, JSON.parse(localStorage.getItem('blue-room') ?? '{}')); } catch { /* 저장이 막힌 곳 */ }
 const store = () => { try { localStorage.setItem('blue-room', JSON.stringify(save)); } catch { /* 저장이 막힌 곳 */ } };
 const buzz = (p: number | number[]) => { if (save.buzz) try { navigator.vibrate?.(p); } catch { /* 진동이 없는 기기 */ } };
@@ -42,8 +42,8 @@ function paddle(): void {
   const w = spot.waves[number], e = save.easy; ride = new Ride(new Wave(e ? { ...w, pace: w.pace * .92 } : w), e ? 1.8 : 1.15); stage.begin(); stage.setShot('ride'); shown = 0; slow = 1; freeze = 0; ended = 0; ahead = null; lesson = save.taught ? 9 : 0; lessonTime = lessonUp = 0;
   [...$('waves').children].forEach((li, i) => { li.textContent = heat[i] !== undefined ? heat[i].toFixed(1) : i === number ? '타는 중' : '–'; li.className = i === number ? 'now' : ''; }); $('move').style.opacity = '0'; $('coach').classList.remove('on'); sound.setMusic('ride'); sound.play('start'); show('ride');
 }
-const AHEAD: Partial<Record<SectionKind, [string, string]>> = { barrel: ['배럴', '벽 가운데에서 뒤로 당기세요'], ramp: ['도약대', '아래에서 왼쪽으로 치솟으세요'], fat: ['느린 구간', '오른쪽 아래로 컷백'], fast: ['빠른 구간', '위로 밀어 달리세요'], close: ['끝', '앞으로 빠져나가세요'] };
-const HAPTIC: Partial<Record<Cue, number | number[]>> = { popup: 15, spray: 12, launch: 20, land: 35, landHard: [30, 40, 50], tubeIn: 25, tubeOut: [20, 30, 45], wobble: 40, wipeout: [70, 40, 90], best: [20, 40, 20, 40, 60] };
+const AHEAD: Partial<Record<SectionKind, [string, string]>> = { wall: ['노즈라이딩', '빠르게 두 번 누르고 버티세요'], barrel: ['배럴', '벽 가운데에서 뒤로 당기세요'], ramp: ['도약대', '아래에서 왼쪽으로 치솟으세요'], fat: ['느린 구간', '오른쪽 아래로 컷백'], fast: ['빠른 구간', '위로 밀어 달리세요'], close: ['끝', '앞으로 빠져나가세요'] };
+const HAPTIC: Partial<Record<Cue, number | number[]>> = { popup: 15, spray: 12, launch: 20, land: 35, landHard: [30, 40, 50], grab: 14, tubeIn: 25, tubeOut: [20, 30, 45], wobble: 40, wipeout: [70, 40, 90], best: [20, 40, 20, 40, 60] };
 function handle(e: RideEvent): void {
   if (e.type === 'cue') {
     sound.play(e.cue, e.power, e.step); const h = HAPTIC[e.cue]; if (h) buzz(h);
@@ -51,6 +51,7 @@ function handle(e: RideEvent): void {
     else if (e.cue === 'launch') { stage.kick = .7; stage.burst(ride, 46, 3.2); } else if (e.cue === 'spray') { freeze = .03 * e.power; stage.shake += e.power; stage.burst(ride, Math.round(50 * e.power), 5.2 * e.power + 1); }
     else if (e.cue === 'tubeOut') { stage.spit(ride, 46); stage.kick = 1.3; stage.shake += 1.5; wet = .8; } else if (e.cue === 'tubeIn') wet = .45; else if (e.cue === 'wipeout') { try { $('ahead').getAnimations().forEach(a => a.cancel()); } catch { /* 오래된 브라우저 */ } freeze = .07; stage.shake += 4; wet = 1.1; } else if (e.cue === 'wobble') stage.shake += 1.2;
   } else if (e.type === 'move') {
+    if (e.move === 'nose' && !save.nosed && !ride.cause) { save.nosed = true; store(); }
     const m = $('move'); m.children[0].textContent = e.label; m.children[1].textContent = `+${e.points.toFixed(1)}${e.repeat > 1 ? '  반복 감점' : e.step > 2 ? `  연속 ${e.step}` : ''}`; try { m.getAnimations().forEach(a => a.cancel()); m.animate([{ opacity: 0, transform: 'scale(.7)' }, { opacity: 1, transform: 'scale(1.08)', offset: .1 }, { opacity: 1, transform: 'none', offset: .18 }, { opacity: 1, offset: .75 }, { opacity: 0 }], { duration: 1500, easing: 'ease-out' }); } catch { /* 오래된 브라우저 */ }
   } else { ended = e.clean ? 1.5 : .05; stage.setShot('end'); $('tube').classList.remove('on'); }
 }
@@ -64,12 +65,17 @@ function teach(dt: number): void {
     else if (lesson === 3) { line = '내려갔다 올라가 꼭대기에서 꺾으면 점수'; if (lessonTime > 4.5 || ride.log.some(m => m.move === 'snap')) { lesson = 4; lessonTime = 0; } }
     else if (lesson === 4) { line = lessonTime < 4 ? '부서지는 물에 가까울수록 빠르고 점수가 높습니다' : ''; if (lessonTime > 4) { lesson = 9; save.taught = 1; store(); } } }
   if (lesson >= 9 && ride.state === 'air' && (save.taught < 4)) { line = '좌우로 밀면 회전, 손을 떼면 착지'; if (ride.air.t < dt * 1.5) { save.taught++; store(); } }
+  // 노즈라이딩은 할 수 있는 자리에서만 알려 주고, 한 번 해내면 그만둔다
+  if (lesson >= 9 && !line && !save.nosed && ride.state === 'ride') {
+    if (ride.nose > .05) line = ride.noseTime > 1.6 || ride.local.d < 2.6 ? '손을 떼면 뒤로 걸어 돌아옵니다' : '좌우로 밀어 벽 가운데를 지키세요';
+    else if (ride.tube < .2 && ride.local.d > NOSE.near + 1 && ride.local.d < NOSE.far - 1 && ride.wave.sectionAt(ride.x + 4).kind === 'wall') line = '빠르게 두 번 누르고 버티면 노즈로 걸어갑니다';
+  }
   $('coach').classList.toggle('on', !!line); if (line) text('coach', line);
 }
 function hud(dt: number): void {
   shown += (ride.score - shown) * (1 - Math.exp(-7 * dt)); text('score', shown.toFixed(1)); ($('flow').firstElementChild as HTMLElement).style.transform = `scaleX(${ride.flow.toFixed(2)})`;
-  const inside = ride.tubeTime > .25; $('tube').classList.toggle('on', inside); if (inside) $('tube').firstElementChild!.textContent = ride.tubeTime.toFixed(1);
-  const danger = ride.state === 'ride' && ride.tube < .4 ? clamp((1.2 - ride.local.d) / 3.2) : ride.tube > .4 ? clamp((-3.9 - ride.local.d) / 1.3) : 0; $('near').style.opacity = (danger * .75).toFixed(2);
+  const inside = ride.tubeTime > .25, hung = !inside && ride.noseTime > .1; $('tube').classList.toggle('on', inside || hung); if (inside || hung) { $('tube').children[0].textContent = (inside ? ride.tubeTime : ride.noseTime).toFixed(1); $('tube').children[1].textContent = inside ? '배럴' : ride.noseLabel; }
+  const danger = ride.state === 'ride' && ride.tube < .4 ? clamp((1.2 - ride.local.d) / 3.2) : ride.tube > .4 ? clamp((-3.9 - ride.local.d) / 1.3) : 0; $('near').style.opacity = (Math.max(danger, ride.nose > .5 ? clamp((ride.wobble - .15) * 1.6) : 0) * .75).toFixed(2);
   const s = ride.wave.sectionAt(ride.x + 13); if (s !== ahead && ride.state !== 'paddle') { ahead = s; const a = AHEAD[s.kind], el = $('ahead'); if (a && lesson >= 4) { el.innerHTML = `${a[0]}<small>${a[1]}</small>`; try { el.animate([{ opacity: 0, transform: 'translateX(30px)' }, { opacity: 1, transform: 'none', offset: .1 }, { opacity: 1, offset: .85 }, { opacity: 0 }], { duration: 2300 }); } catch { /* 오래된 브라우저 */ } } }
 }
 function finish(): void {

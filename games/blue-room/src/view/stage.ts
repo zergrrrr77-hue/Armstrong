@@ -17,7 +17,7 @@ export class Stage {
   readonly shared = skyUniforms(noise()); readonly water = new Water(this.shared); readonly spray = new Spray(this.shared);
   readonly under = under(this.shared); sunk = 0;
   rider: RiderView | null = null; spot: Spot = 'dawn'; origin = 0; scale = 1; autoScale = true; frameTime = 16; shot: 'title' | 'ride' | 'end' = 'title'; shotTime = 0;
-  readonly pose: RiderPose = { state: 'paddle', t: 0, position: V(), quaternion: new THREE.Quaternion(), speed: 6, lean: 0, crouch: .3, twist: 0, tube: 0, touch: 0, wall: V(), grab: 0, wobble: 0 };
+  readonly pose: RiderPose = { state: 'paddle', t: 0, position: V(), quaternion: new THREE.Quaternion(), speed: 6, lean: 0, crouch: .3, twist: 0, tube: 0, touch: 0, wall: V(), grab: 0, wobble: 0, nose: 0, ten: 0 };
   /** 화면 흔들림과 순간 확대 */
   shake = 0; kick = 0; carve = 0;
   private eye = V(); private look = V(); private fresh = true; private roll = 0; private env: THREE.WebGLRenderTarget | null = null; private l: Local = { d: 0, height: 0, hollow: 0 }; private slow = 0; private fast = 0; private sun = new THREE.DirectionalLight(); private hemi = new THREE.HemisphereLight();
@@ -56,7 +56,7 @@ export class Stage {
   private board(r: Ride, dt: number, ox: number): void {
     const p = this.pose, l = r.local, ease = (k: number) => 1 - Math.exp(-k * dt), air = r.state === 'air', v = RIDE_LOW + (RIDE_HIGH - RIDE_LOW) * r.r;
     if (p.state !== r.state) p.state = r.state; p.t = r.t; p.speed = r.speed;
-    const turn = clamp(r.turning / RIDE.turn, -1, 1); p.lean += ((air ? 0 : -turn) - p.lean) * ease(14); p.twist += (clamp(-r.turning / 3.5, -1, 1) - p.twist) * ease(20); p.tube = r.tube; p.wobble += (r.wobble - p.wobble) * ease(12);
+    const turn = clamp(r.turning / RIDE.turn, -1, 1); p.lean += ((air ? 0 : -turn) - p.lean) * ease(14); p.twist += (clamp(-r.turning / 3.5, -1, 1) - p.twist) * ease(20); p.tube = r.tube; p.nose = r.nose; p.ten = smooth(0, 1, r.ten); p.wobble += (r.wobble - p.wobble) * ease(12);
     const press = air ? .75 * smooth(.1, .3, r.air.t / r.air.length) * smooth(1, .8, r.air.t / r.air.length) : r.state === 'ride' && r.t < .35 && this.lastAir ? 1 : Math.max(.25 + .5 * Math.abs(turn) * (r.r < .4 ? 1 : .2), r.tube * .95); p.crouch += (press - p.crouch) * ease(11); this.lastAir = air || this.lastAir && r.t < .35;
     p.grab += ((air && Math.abs(r.air.rate) > 1.5 ? 1 : 0) - p.grab) * ease(10); p.touch += ((r.tube > .5 && !air ? 1 : 0) - p.touch) * ease(6);
     p.position.set(r.x - ox, r.y, r.z);
@@ -95,6 +95,7 @@ export class Stage {
   /** 착지처럼 한 번에 튀는 물 */
   burst(r: Ride, n: number, power: number): void { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, e = (.5 + Math.random()) * power, mist = Math.random() < .3 ? 1 : 0; this.spray.emit(r.x, r.y + .05, r.z, r.speed * .7 + Math.cos(a) * e, Math.random() * e * 1.1, Math.sin(a) * e + .5, mist ? .4 + Math.random() * .6 : .02 + Math.random() * .07, mist ? .3 : .9, .4 + Math.random() * .6, mist); } }
 
+  private near = 0;
   private film(r: Ride, dt: number, now: number): void {
     const l = r.local, H = l.height, tube = r.tube * tubeOpen(l), ease = (k: number) => this.fresh ? 1 : 1 - Math.exp(-k * dt); let fov = 66;
     if (this.shot === 'title') { // 파도 앞바다에서 배럴을 들여다본다
@@ -105,6 +106,8 @@ export class Stage {
       const want = r.state !== 'air' && l.hollow > .55 && l.d < (this.inside > .5 ? 3.4 : 2.0) && r.state !== 'wipeout' ? 1 : 0; this.inside += (want - this.inside) * ease(want ? 6 : r.state === 'air' ? 9 : 3.2);
       const sunk = smooth(2.5, -1, l.d) * (r.state === 'wipeout' ? 1 : 0); // 넘어지면 물거품 위로 물러난다
       const i = smooth(0, 1, this.inside), out = Math.max(1.42 * H + .4, 3.8); A.set(-5.2 - air * 1.2, 1.55 + r.y * .32 + air * .35, out); B.set(1.75, r.y * .62 + .72 + air * .25, r.z * .6 - .3);
+      // 노즈라이딩: 옆으로 다가가 발끝과 뒤에서 따라오는 물을 함께 담는다
+      const nose = smooth(.2, 1, r.nose); this.near += (nose - this.near) * ease(2.6); const k = smooth(0, 1, this.near) * (1 - i); A.x += k * 6.8; A.y += k * (.05 + r.y * .10); A.z *= 1 + .14 * k; B.x -= k * 1.55; B.y += k * .30;
       A.x += sunk * 4.5; A.y += sunk * 2.2; A.z += sunk * 1.6;
       if (i > .001) { const back = Math.max(2.0, Math.min(3.3, l.d + 6.6)); r.wave.at(r.x - back, r.time, this.l); point(this.l, 3.1 / 14, P); point(this.l, 7.1 / 14, Q); const y = P.y + (Q.y - P.y) * .47; X.set(-back, Math.max(.75, y), P.z * .3 + r.z * .7 + .2); Y.set(3.2, r.y * .72 + .7, r.z * .86 + .1); A.lerp(X, i); B.lerp(Y, i); }
       fov = 60 + clamp((r.speed - 8) / 7) * 8 + i * 18 - air * 3; }

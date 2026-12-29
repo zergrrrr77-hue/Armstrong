@@ -17,6 +17,19 @@ Blue Room의 서퍼 동작(`games/blue-room/src/view/rider-poses.ts`)을 정한 
 - **배럴:** [검색] 등은 펴고 다리만 접는다 ([Surfer](https://surfer.com/features/style-tips-for-the-ungifted)). 체중은 앞발, 뒤꿈치는 거의 뜬다 ([Wave-finder](http://www.wave-finder.com/blog/2011/12/a-barrel-of-fun-frontside-tube-riding-distilled/)). 출구의 빛을 본다 ([Rapture](https://www.rapturecamps.com/blog/barrel-riding-basics/)).
 - **에어 착지:** [검색] 엉덩이보다 넓은 발 간격이 중요한 특징으로 꼽힌다. 무릎과 엉덩이로 충격을 받는다.
 
+## 노즈라이딩
+| 단계 | 기준 | 게임의 규칙 |
+|---|---|---|
+| 자리 | [검색] 힘이 있는 포켓에서만 된다. 어깨 쪽 완만한 물은 노즈를 받쳐 주지 못한다. 벽의 위쪽 3분의 1에서 떨어지는 립 바로 앞에 맞춘다 ([Almond](https://www.almondsurfboards.com/blogs/news/learn-to-noseride), [American Surf Magazine](https://www.americansurfmagazine.com/article/how-to-nose-ride-guide)) | 무너지는 자리에서 1.6~8.5m, 벽 높이 30~80% |
+| 원리 | [검색] 꼬리 위로 물이 흘러 눌러 주고, 노즈 밑의 오목한 면이 떠받친다 ([PopSci](https://www.popsci.com/diy/how-to-use-physics-for-surfer-tricks/)) | 너무 낮거나 높으면 노즈가 박힘 |
+| 크로스 스텝 | [검색] 뒷발을 앞발 너머로 어깨너비만큼 크게 옮긴다. 천천히, 고르게. 종종걸음은 실수다 ([Surfertoday](https://www.surfertoday.com/surfing/how-to-cross-step-on-a-longboard/amp), [Almond](https://almondsurfboards.com/blogs/news/simple-steps-to-improve-your-cross-stepping)) | 두 걸음에 1초 |
+| 상체 | [검색] 무릎을 굽히고, 머리와 어깨는 들고, 엉덩이를 조금 내민다. 앞발로 쏠리면 노즈가 박힌다 ([Surfertoday](https://www.surfertoday.com/surfing/how-to-cross-step-on-a-longboard/amp)) | 가슴을 뒤로 젖힘 |
+| 돌아오기 | [검색] 파도가 닫히거나 평평해지면 꼬리로 걸어 돌아온다 ([American Surf Magazine](https://www.americansurfmagazine.com/article/how-to-nose-ride-guide)) | 손을 떼면 0.65초에 돌아옴 |
+
+- [추론] 실제로는 노즈로 가면 보드가 빨라진다는 설명이 많다. 게임에서는 느려지게 했다. 물이 뒤에서 따라와야 언제 돌아올지 고르는 긴장이 생기기 때문이다.
+- [추론] 행 텐에서 활처럼 젖힌 등과 가장자리를 감싼 발가락. 검색 결과에는 구체적인 설명이 없었다.
+- [추론] 게임의 보드는 1.85m로, 노즈라이딩에 쓰는 롱보드보다 짧다.
+
 ## 스타일: 70년대풍 캘리포니아 롱보더
 기준으로 삼은 서퍼는 알렉스 노스트입니다. 얼굴이나 타투를 옮기지 않고 분위기만 참고했습니다.
 - [검색] 느슨하고 거침없는 태도로 타며, 비평가들은 지나치게 화려하다고 했다 ([The Inertia](https://www.theinertia.com/surf/alex-knost-surfing-beautiful-weirdness-vans-surf-film/), [Surfer](https://www.surfer.com/news/the-partially-true-tale-of-alex-knost)).

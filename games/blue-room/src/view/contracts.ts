@@ -33,6 +33,10 @@ export interface RiderPose {
   grab: number;
   /** 균형이 흔들리는 정도 0~1. 1에 가까우면 팔을 휘젓는다 */
   wobble: number;
+  /** 노즈까지 걸어간 정도 0~1. 발걸음이 이 값을 따라간다 */
+  nose: number;
+  /** 두 발을 모두 노즈에 거는 정도 0~1 */
+  ten: number;
 }
 
 export interface RiderView {

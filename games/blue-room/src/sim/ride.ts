@@ -1,18 +1,18 @@
 import type { Cue, RideState } from '../view/contracts.ts';
 import type { Move } from './tuning.ts';
-import { AIR, G, JUDGE, RIDE } from './tuning.ts';
+import { AIR, G, JUDGE, NOSE, RIDE } from './tuning.ts';
 import type { Local } from './wave.ts';
 import { RIDE_HIGH, RIDE_LOW, Wave, clamp, point, smooth, tubeOpen } from './wave.ts';
 
 /** 엄지 입력. x: 왼쪽(-1)은 파도 벽을 오르고 오른쪽(+1)은 내려간다. y: 위(+1)는 가속, 아래(-1)는 감속 */
-export interface Input { x: number; y: number; held: boolean }
+export interface Input { x: number; y: number; held: boolean; /** 빠르게 두 번 누른 채로 있는 동안. 노즈로 걸어간다 */ step?: boolean }
 export type RideEvent =
   | { type: 'cue'; cue: Cue; power: number; step: number }
   | { type: 'move'; move: Move; label: string; points: number; step: number; repeat: number }
   | { type: 'end'; clean: boolean };
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-const P = { z: 0, y: 0 }, Q = { z: 0, y: 0 };
+const P = { z: 0, y: 0 }, Q = { z: 0, y: 0 }, L: Local = { d: 0, height: 0, hollow: 0 };
 
 /** 파도 하나를 타는 동안의 모든 규칙. 화면을 모른다. */
 export class Ride {
@@ -32,6 +32,8 @@ export class Ride {
   tube = 0;
   tubeTime = 0;
   wobble = 0;
+  /** 노즈까지 걸어간 정도 0~1과, 두 발을 다 거는 행 텐의 정도 0~1 */
+  nose = 0; ten = 0; noseTime = 0;
   /** 연속 기술로 오르는 흐름 0~1 */
   flow = 0;
   combo = 0;
@@ -48,13 +50,16 @@ export class Ride {
   private bottomAt = -9; private bottomSpeed = 0;
   private cutAt = -9; private cutFrom = 0;
   private tubeBest = 0; private tubeGap = 0; private closing = false; private squeeze = 0; private lipAt = 0;
+  private noseBest = 0; private tenTime = 0; private walking = false; private calm = 0; private bail = 0;
 
   constructor(wave: Wave, assist = 1) { this.wave = wave; this.assist = assist; this.x = wave.peel(0) + 7; this.place(); }
 
   /** 심판 점수 0~10 */
   get score(): number { return 10 * (1 - Math.exp(-(this.total + this.pending) / JUDGE.scale)); }
   /** 아직 배럴 안에서 쌓이는 중인 점수. 빠져나와야 다 받는다 */
-  get pending(): number { return this.tubeTime > .45 ? JUDGE.tube * .4 * (1 - Math.exp(-this.tubeBest / JUDGE.tube)) : 0; }
+  get pending(): number { return (this.tubeTime > .45 ? JUDGE.tube * .4 * (1 - Math.exp(-this.tubeBest / JUDGE.tube)) : 0) + this.noseWorth * .4; }
+  private get noseWorth(): number { return this.noseTime > .3 ? JUDGE.nose * (1 - Math.exp(-this.noseBest / JUDGE.nose)) : 0; }
+  get noseLabel(): string { return this.tenTime > .5 ? '행 텐' : '행 파이브'; }
   /** 끝 구간까지 남은 정도 */
   get progress(): number { return clamp(this.x / (this.wave.length - 40)); }
 
@@ -71,6 +76,7 @@ export class Ride {
   private fall(cause: string): void {
     if (this.state === 'wipeout' || this.state === 'done') return;
     if (this.tubeTime > .5) this.award('barrel', '배럴', JUDGE.tube * .4 * (1 - Math.exp(-this.tubeBest / JUDGE.tube)));
+    if (this.noseTime > .3) this.award('nose', this.noseLabel, this.noseWorth * .4); this.nose = this.ten = this.noseTime = 0; this.walking = false;
     this.tubeTime = 0; this.cause = cause; this.flow = 0; this.combo = 0; this.enter('wipeout'); this.cue('wipeout');
   }
   private shake(amount: number, cause: string): void { this.wobble += amount; this.flow *= .55; if (this.wobble >= 1) this.fall(cause); else this.cue('wobble', amount); }
@@ -106,6 +112,9 @@ export class Ride {
     } else want = clamp((.46 - this.r) * 1.5, -.5, .5) * (1 - .75 * this.tube); // 손을 떼면 벽 가운데를 따라간다
     // 배럴 안에서는 물이 위로 감아올리고 이리저리 민다. 깊을수록 세다
     if (this.tube > .3) { const deep = clamp(-local.d / 5); want += this.tube * (.10 + .22 * deep + (.16 + .34 * deep) * Math.sin(this.time * 2.1 + Math.sin(this.time * .83) * 2)); }
+    this.stroll(dt, input); const n = this.nose;
+    if (n > 0) { // 노즈에서는 크게 꺾을 수 없다. 물결이 보드를 위아래로 밀고, 엄지로 높이를 지킨다
+      const calm = mag > .16 ? -input.x * NOSE.steer : clamp((.54 - this.r) * 1.2, -.2, .2); want += (calm + (.16 + .08 * this.ten) * Math.sin(this.time * 1.9 + Math.sin(this.time * .7) * 2) - want) * smooth(0, .4, n); }
     if (this.state === 'popup') want = Math.min(want, -.25);
     // 골에서는 더 내려갈 수 없고, 입술에서는 힘이 모자라면 떨어진다
     if (this.r < .10 && want < 0 && want > -1.6) want = 0;
@@ -116,8 +125,9 @@ export class Ride {
     const v = RIDE_LOW + (RIDE_HIGH - RIDE_LOW) * this.r, e = .012; point(local, v - e, P); point(local, v + e, Q);
     const ds = Math.hypot(Q.z - P.z, Q.y - P.y) || 1e-3, slope = (Q.y - P.y) / ds, arc = Math.max(.7, ds / (2 * e) * (RIDE_HIGH - RIDE_LOW));
     const near = smooth(11, 2.2, local.d) * (local.d < -.5 ? 1 : 1), power = RIDE.shoulder + (RIDE.pocket - RIDE.shoulder) * near * (.72 + .28 * smooth(0, .3, this.r));
-    const target = power * (1 + (RIDE.tuck - 1) * tuck) * (1 - (1 - RIDE.stall) * stall) * (1 + this.flow * .06) * Math.sqrt(local.height / 3);
-    this.speed += (target - this.speed) * RIDE.drive * (stall > .1 ? 2.6 : 1) * dt;
+    let target = power * (1 + (RIDE.tuck - 1) * tuck) * (1 - (1 - RIDE.stall) * stall) * (1 + this.flow * .06) * Math.sqrt(local.height / 3);
+    if (n > 0) { this.wave.at(this.x + 1, this.time, L); const peel = 7.6 / Math.max(.4, L.d - local.d); target += (peel - NOSE.drag - NOSE.dragTen * this.ten - target) * n; } // 무너지는 물이 천천히 따라잡는다
+    this.speed += (target - this.speed) * (RIDE.drive * (stall > .1 && n === 0 ? 2.6 : 1) + 2.4 * n) * dt;
     this.speed += (-G * RIDE.gravity * slope * Math.sin(this.heading) - RIDE.drag * this.speed * Math.abs(this.turning) * 3) * dt;
     this.speed = clamp(this.speed, RIDE.minSpeed, RIDE.maxSpeed);
     // ---- 이동
@@ -127,11 +137,12 @@ export class Ride {
     // ---- 입술
     if (this.r >= .97) {
       const covered = tubeOpen(local) > .35;
-      if (!covered && up > RIDE.launch && local.height > 1.6 && local.d < 9 && (input.x < -.3 || !input.held)) { this.r = 1; this.place(); this.launch(up); return; }
+      if (!covered && up > RIDE.launch && local.height > 1.6 && local.d < 9 && n < .1 && (input.x < -.3 || !input.held)) { this.r = 1; this.place(); this.launch(up); return; }
       this.r = .97; if (this.heading > 0) this.heading = Math.max(-.2, this.heading - 9 * dt);
       if (covered) this.squeeze += dt * 2.0;
     }
-    this.moves(up); this.barrel(dt); this.place();
+    this.moves(up); this.barrel(dt); this.place(); this.hang(dt);
+    if (this.state === 'wipeout') return;
     // ---- 삼켜짐
     const limit = RIDE.foamSoft + (RIDE.foam - RIDE.foamSoft) * smooth(.45, .8, local.hollow);
     if (local.d < limit) this.fall(this.tubeTime > .4 ? '배럴이 닫혔습니다' : '물거품에 잡혔습니다');
@@ -139,7 +150,7 @@ export class Ride {
     if (this.squeeze > 0) { this.squeeze = Math.max(0, this.squeeze - dt * .7); if (this.squeeze > 1) this.fall('입술에 맞았습니다'); }
     // ---- 마지막 구간이 한꺼번에 무너지기 전에 빠져나간다
     if (this.x > this.wave.length - 46 && !this.closing) { this.closing = true; this.cue('close'); }
-    if (this.x > this.wave.length - 34) { if (this.tubeTime > .35) this.leaveTube(); this.award('exit', '완주', 2.4); this.enter('done'); this.cue('best'); this.events.push({ type: 'end', clean: true }); }
+    if (this.x > this.wave.length - 34) { if (this.tubeTime > .35) this.leaveTube(); this.leaveNose(); this.award('exit', '완주', 2.4); this.enter('done'); this.cue('best'); this.events.push({ type: 'end', clean: true }); }
   }
 
   /** 턴을 알아보고 점수를 준다. 세게, 무너지는 자리 가까이에서 할수록 높다. */
@@ -171,6 +182,28 @@ export class Ride {
     const s = this.tubeTime; this.tubeTime = 0; this.tubeGap = 0; if (s < .45) return;
     this.cue('tubeOut'); this.speed = Math.min(RIDE.maxSpeed, this.speed + 1.4); this.award('barrel', s > 3 ? '딥 배럴' : '배럴', JUDGE.tube * (1 - Math.exp(-this.tubeBest / JUDGE.tube)));
   }
+
+  /** 두 번 눌러 버티면 노즈로 걸어가고, 손을 떼면 돌아온다. */
+  private stroll(dt: number, input: Input): void {
+    const { local } = this, ask = !!input.step && input.held && this.state === 'ride' && this.tube < .3 && !this.closing;
+    // 방향을 틀려고 급히 다시 누른 손은 걷기로 보지 않는다. 잠깐 가만히 눌러야 하고, 먼저 크게 밀면 떼기 전까지 걷지 않는다
+    this.calm = !input.step ? 0 : this.calm < 0 || !this.walking && this.nose === 0 && Math.abs(input.x) > .6 ? -1 : this.calm + dt;
+    // 놀라서 크게 밀거나 아래로 당기면 넘어뜨리지 않고 걸어 돌아온다
+    this.bail = this.walking && (Math.abs(input.x) > .85 || input.y < -.6) ? this.bail + dt : 0; if (this.bail > .12) this.calm = -1;
+    if (!ask || this.calm < 0) this.walking = false;
+    else if (!this.walking && this.nose === 0 && this.calm > .1 && local.d > NOSE.near && local.d < NOSE.far && this.r > .2 && this.r < .88 && Math.abs(this.heading) < .8) { this.walking = true; this.cue('grab', .7); }
+    const was = this.nose; this.nose = clamp(this.nose + (this.walking ? dt / NOSE.walk : -dt / NOSE.back)); this.ten = clamp(this.ten + (this.nose >= 1 && input.y > .45 ? dt : -dt) / .4);
+    if (was > 0 && !this.walking && this.nose < .2) this.leaveNose();
+  }
+  /** 노즈에 서 있는 동안: 무너지는 자리에 가까울수록, 두 발을 다 걸수록 빨리 쌓인다. 힘이 없는 자리에서는 노즈가 가라앉는다. */
+  private hang(dt: number): void {
+    if (this.nose < .6) return; const { local, r } = this;
+    const sink = Math.max(0, NOSE.low - r) / .14 + Math.max(0, r - NOSE.high) / .12 + Math.max(0, local.d - NOSE.far) / 2.5;
+    if (sink > 0 && (this.wobble += dt * (.55 + Math.min(2, sink) * 1.25)) >= 1) { this.fall('노즈가 물에 박혔습니다'); return; }
+    if (this.nose < 1) return; const close = smooth(8, 1.2, local.d);
+    this.noseTime += dt; this.tenTime += dt * this.ten; this.noseBest += dt * (1.1 + 2.7 * close) * (1 + .55 * this.ten); this.flow = Math.min(1, this.flow + dt * .12);
+  }
+  private leaveNose(): void { const worth = this.noseWorth, label = this.noseLabel; this.noseTime = this.noseBest = this.tenTime = 0; if (worth) { this.speed = Math.min(RIDE.maxSpeed, this.speed + 1.8); this.award('nose', label, worth); } }
 
   private launch(up: number): void {
     const a = this.air, vy = Math.min(8.4, 2.4 + up * .66); this.tubeTime = 0;

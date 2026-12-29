@@ -14,6 +14,8 @@ export function surfer(skill: number, random: () => number, style: 'turns' | 'al
     wasAir = false; const e = d + noise;
     if (style === 'all' && (section === 'barrel' || r.tube > .3) && r.local.hollow > .55) { // 배럴: 깊이를 맞춘다
       const goal = -.9 - 1.9 * skill * (r.local.hollow > .85 ? 1 : .4), x = (r.r - .36) * 2.2; return HOLD(x, clamp((goal - e) * .8 + (r.tube > .2 && section !== 'barrel' ? 1 : 0), -.9, 1) * (e < goal ? 1 : 1)); }
+    // 노즈라이딩: 벽이 길게 열리면 걸어갔다가 물거품이 따라잡기 전에 돌아온다
+    if (style === 'all' && skill > .35 && (r.nose > 0 || section === 'wall' && e > 4.2 && e < 7.5 && r.r > .35 && r.r < .72 && Math.abs(r.heading) < .75 && r.log.filter(m => m.move === 'nose').length < 1 && r.wave.sectionAt(r.x + 16).kind === 'wall')) { const go = e > 3.4 - 1.8 * skill; return go ? { ...HOLD((r.r - .52) * 2.4, skill > .7 ? .7 : 0), step: true } : OFF; }
     if (e < 1.2) return HOLD(r.r > .5 ? .5 : 0, 1);
     if (e > 8.5 && section === 'fat' && skill > .4) return HOLD(.75, -.8);
     if (e > 9) return HOLD((r.r - .5) * 1.5, -.8);

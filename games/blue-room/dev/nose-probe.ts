@@ -1,0 +1,7 @@
+// 노즈라이딩의 길이와 점수를 잰다: node dev/nose-probe.ts
+import { Ride } from '../src/sim/ride.ts'; import { STEP } from '../src/sim/tuning.ts'; import { Wave } from '../src/sim/wave.ts';
+for (const height of [2.7, 3.8]) for (const [name, ten, out, skill] of [['행 파이브, 바로 내림', 0, 5, 1], ['행 파이브, 2m까지', 0, 2, 1], ['행 텐, 2m까지', 1, 2, 1], ['행 텐, 0.3m까지', 1, .3, 1], ['끝까지 버팀', 1, -9, 1], ['높이를 안 잡음', 1, 2, 0], ['계속 위로 밀기', 1, 2, -1]] as const) {
+  const r = new Ride(new Wave({ height, pace: .95, hollow: .9, sections: [['takeoff', 20], ['wall', 400], ['close', 40]] })); r.state = 'ride'; r.time = 8; r.x = r.wave.peel(8) + 6.2; r.r = .5; r.speed = 8; r.heading = 0; r.place(); const t0 = r.time; let hold = 0, tw = 0, minR = 1, maxR = 0, off = false;
+  while (r.time < t0 + 14 && r.state === 'ride') { if (r.local.d < out) off = true; const c = off ? { x: r.nose > 0 ? 0 : .3, y: 1, held: r.nose === 0 } : { x: skill === 1 ? (r.r - .54) * 2.5 : skill ? (r.nose > 0 ? -.6 : 0) : 0, y: ten, held: true, step: true }; r.step(STEP, c); if (r.nose >= 1) { hold = r.noseTime; minR = Math.min(minR, r.r); maxR = Math.max(maxR, r.r); } tw = Math.max(tw, r.wobble); if (off && r.nose === 0 && r.log.length) break; }
+  console.log(height, name.padEnd(12), `${hold.toFixed(1)}초`, `높이 ${minR.toFixed(2)}~${maxR.toFixed(2)}`, `흔들림 ${tw.toFixed(2)}`, `d ${r.local.d.toFixed(1)}`, r.cause || '성공', r.log.map(m => `${m.label} ${m.points.toFixed(1)}`).join(', '));
+}
