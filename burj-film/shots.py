@@ -98,6 +98,9 @@ class Pile(Set):
         c = V3(8.6-.30*u, -3.9-.45*u, 1.35+.25*u)+sway(u); s.pf.set([(-9.3+R.gauss(0,1.2), 4+R.gauss(0,1), .8+R.random()*1.6, 1.3+R.random(), .20, R.random()) for _ in range(14)], c); s.cam(c, (-.7,.35,lerp(3.55,2.9,u/5)), 50, (0,0,1.6), 2.8)
 
 # ───── 3. 기초판: 철근 결속과 콘크리트 타설 ─────
+def grip(m, x, y, a, T, sd=0., w=0.):
+    """세트 좌표의 물체 지점 T를 작업자 m의 손 목표로 바꾼다. sd*w: 물체 반지름만큼 옆으로"""
+    d = V3(*T)-V3(x, y, 0); ca, sa = math.cos(a), math.sin(a); return V3(d[0]*ca+d[1]*sa, -d[0]*sa+d[1]*ca+sd*w, d[2])/m.k
 class Raft(Set):
     t, tod = 4.42, .425
     def build(s):
@@ -123,7 +126,6 @@ class Raft(Set):
         rocks([(hx+q*math.cos(a)*b, hy+q*math.sin(a)*b, .12+max(0,.55*b-1.3*b*b)*2.2, R.uniform(.010,.034), i) for i in range(110) for a, q, b in [(R.random()*TAU, R.uniform(.25,.95), R.random())]], h['wet'], o=s.sp); H = s.men; gz = .05
         Q = [np.array(O.inverted()@Vector(q)) for q in s.boom.path][::-1]
         def at(zz): return V3(*[np.interp(zz, [q[2] for q in Q[:8]], [q[c] for q in Q[:8]]) for c in range(3)])       # 호스의 높이 zz 지점
-        def grip(m, x, y, a, T, sd=0., w=0.): d = V3(*T)-V3(x, y, 0); ca, sa = math.cos(a), math.sin(a); return (V3(d[0]*ca+d[1]*sa, -d[0]*sa+d[1]*ca+sd*w, d[2])/m.k)       # 손이 실제 물체에 닿는 위치
         for m, dx, dy, z1, z2, lk in ((H[0],-.50,.25,1.22,1.05,.3), (H[1],-.45,-.62,1.50,1.32,.2)):       # 두 사람이 호스를 붙든다
             a = math.atan2(-dy, -dx); m.pose(hx+dx, hy+dy, .0, a, hip=.87, lean=.16, hl=grip(m,hx+dx,hy+dy,a,at(z1),1,.095), hr=grip(m,hx+dx,hy+dy,a,at(z2),-1,.095), fl=(.12,.20), fr=(-.22,-.18), look=lk)
         V = Mesh()                                              # 진동기 두 대
@@ -215,18 +217,20 @@ class Deck(Set):
         for e in range(30): G.tube([(-7+.5*e,-6,7.2),(-7+.5*e,-6,8.6)],.012,6,IX['rebar']) if e < 28 and abs(-7+.5*e) < 4.2 else None
         for i in range(5): a = i*1.25; c = Mesh(); c.box(-1.1,-.5,0,1.1,.5,.9+.2*(i%3),IX[('blu','form','wht','red','ply')[i]]); G.add(c,5.2*math.cos(a),5.2*math.sin(a),7.2,a)
         rail(G, [(8.4*math.cos(TAU*i/6),8.4*math.sin(TAU*i/6),7.2) for i in range(7)]); s.boom = Boom(h,(11.,10.,9.,8.)); s.sub.append(s.boom)
-        s.mesh(G, 'deckC', .006); s.mesh(SC, 'deckP', .006); wm = wing.fine('deckW', mats(h), .006, 1); s.wing = [s.o(obj('deckW', wm)) for _ in range(3)]; [w.__setitem__('free', 1) for w in s.wing]; s.o(obj('ply', s.ply.fine('ply', mats(h), 0))); s.crew(16, 4+F); s.extra()
+        s.mesh(G, 'deckC', .006); s.mesh(SC, 'deckP', .006); wm = wing.fine('deckW', mats(h), .006, 1); s.wing = [s.o(obj('deckW', wm)) for _ in range(3)]; [w.__setitem__('free', 1) for w in s.wing]; s.o(obj('ply', s.ply.fine('ply', mats(h), 0))); s.crew(16, 4+F)
+        c = Mesh(); q = random.Random(8); [c.tube([(R-30.3+q.uniform(-.12,.12), 5.40+a, 1.575+b-.05), (R-28.6, 5.40+a, 1.575+b), (R-26., 5.40+a, 1.575+b), (R-24.3+q.uniform(-.12,.12), 5.40+a, 1.575+b-.05)], .0125, 7, IX['rebar']) for a, b in [(.026*(k%4)-.04+.013*(k//4%2), .023*(k//4)-.02) for k in range(11)]]
+        s.carry = s.o(obj('carry', c.fine('carry', mats(h), 0))); s.carry['free'] = 1; s.extra()
     def extra(s):
         c = Mesh(); c2 = c                                       # 크레인이 내려놓는 기둥 철근망
         for a, b in [(e,f_) for e in np.linspace(-.36,.36,4) for f_ in (-.36,.36)]+[(f_,e) for e in (-.12,.12) for f_ in (-.36,.36)]: c.tube([(a,b,0),(a,b,4.4)], .016, 7, IX['rebar'])
         for z in np.arange(.15,4.3,.16): c.tube([(a,b,z) for a, b in ((-.385,-.385),(.385,-.385),(.385,.385),(-.385,.385),(-.385,-.385))], .007, 5, IX['rebar'])
         [c.tube([(a*.36,b*.36,4.2),(0,0,6.2)], .010, 6, IX['cable']) for a in (-1,1) for b in (-1,1)]; hook(c, 6.2); c.tube([(-.10,0,7.5),(-.10,0,90)], .014, 6, IX['cable']); c.tube([(.10,0,7.5),(.10,0,90)], .014, 6, IX['cable']); s.lift = s.o(obj('lift', c.fine('lift', mats(s.h), 0))); s.lift['free'] = 1
     def people(s, u, lx=None, ly=None):
-        H, R = s.men, s.R; i = 0; top = 3.67
+        H, R = s.men, s.R; i = 0; top = 3.67; s.carry.matrix_world = s.B@Matrix.Translation((u*.95,0,0))
         for (x, y, a) in ((R-15.8,4.9,2.5),(R-17.8,-6.6,2.9),(R-18.,4.4,-2.6),(R-24,7.2,3.),(R-14.2,3.6,-2.9)):      # 결속공
             q = u*5+i*1.7; k = .5+.5*math.sin(q); H[i].pose(x-.12*math.floor(u*1.1+i*.3), y, .10, a, hip=.40+.02*k, lean=.86, hl=(.60,.09+.03*math.sin(q*2),.13+.05*k), hr=(.60,-.05-.03*math.cos(q*2),.15+.08*(1-k)), fl=(.22,.21), fr=(-.12,-.22), look=.28); i += 1
         for j, (x0, y, d) in enumerate(((R-26,5.6,1),(R-28.6,5.6,1))):                                              # 둘이 철근을 어깨에 메고 걷는다
-            walk(H[i], x0+u*.95, y, .10, 0., u*1.55+j*.1, hr=(.12,-.26,1.46), twist=0.); i += 1
+            walk(H[i], x0+u*.95, y, .10, 0., u*1.55+j*.1, hr=(.20,-.215/H[i].k,1.465/H[i].k), twist=0., lean=.05); i += 1
         for j, (x, sg) in enumerate(((13.5,1),(20.4,1),(24.6,1),(16.2,-1))):                                         # 갱폼 발판 위
             q = math.sin(u*4+j*2); H[i].pose(x, sg*2.95, top, -sg*math.pi/2+.2*j, hip=.90, lean=.18, hl=(.45,.12,1.15+.12*q), hr=(.45,-.12,1.1-.12*q), look=.1); i += 1
         for j, (x, y, a) in enumerate(((R-14.2,8.9,2.8),(15.,-6.2,-.4),(R-26,-4.4,.3))): q = math.sin(u*3+j); H[i].pose(x, y, .10, a, hl=(.3,.28,1.45+.15*q) if j == 0 else (.42,.12,1.1+.1*q), hr=(.12,-.3,.9) if j == 0 else (.42,-.12,1.1-.1*q), look=-.25 if j == 0 else .2); i += 1
@@ -309,7 +313,8 @@ class Glass(Set):
         s.fly = (s.o(obj('pan', s.pan)), s.o(obj('panG', s.glm))); [o.__setitem__('free', 1) for o in s.fly]; k = Mesh()
         [k.box(x-.16,.07,z0-.16,x+.16,.13,z0+.16,IX['blk']) for x in (-.35,.35) for z0 in (1.6,2.7)]; k.box(-.42,.13,1.5,-.30,.19,2.85,IX['yel']); k.box(.30,.13,1.5,.42,.19,2.85,IX['yel']); k.box(-.42,.13,2.75,.42,.19,2.87,IX['yel']); k.tube([(0,.16,2.87),(0,.16,3.3)], .02, 8, IX['cable']); k.box(-.07,.10,3.25,.07,.22,3.5,IX['yel']); s.cup = s.o(obj('cup', k.fine('cup', mats(h), .008, 1))); s.cup['free'] = 1; s.rope = s.o(obj('rope', bpy.data.meshes.new('rope')))
         c = Mesh()                                               # 달비계
-        c.box(-2.4,-.38,0,2.4,.38,.06,IX['galv']); [rail(c, [(-2.4,y,.06),(2.4,y,.06)], m=IX['blu'], h=1.05) for y in (-.38,.38)]; [rail(c, [(x,-.38,.06),(x,.38,.06)], m=IX['blu'], h=1.05) for x in (-2.4,2.4)]; c.box(-2.38,.36,.06,2.38,.39,.30,IX['blu']); [c.box(x-.18,-.2,.1,x+.18,.2,.75,IX['red']) for x in (-2.1,2.1)]; [c.tube([(x,0,.7),(x,0,75)], .009, 6, IX['cable']) for x in (-2.1,2.1)]; s.gon = s.o(obj('gondola', c.fine('gondola', mats(h), .008, 1))); s.gon['free'] = 1; s.crew(8, 9)
+        c.box(-2.4,-.38,0,2.4,.38,.06,IX['galv']); [rail(c, [(-2.4,y,.06),(2.4,y,.06)], m=IX['blu'], h=1.05) for y in (-.38,.38)]; [rail(c, [(x,-.38,.06),(x,.38,.06)], m=IX['blu'], h=1.05) for x in (-2.4,2.4)]; c.box(-2.38,.36,.06,2.38,.39,.30,IX['blu']); [c.box(x-.18,-.2,.1,x+.18,.2,.75,IX['red']) for x in (-2.1,2.1)]; [c.tube([(x,0,.7),(x,0,75)], .009, 6, IX['cable']) for x in (-2.1,2.1)]; s.gon = s.o(obj('gondola', c.fine('gondola', mats(h), .008, 1))); s.gon['free'] = 1; s.crew(8, 9); s.gun = []
+        for _ in range(2): c = Mesh(); c.rod((0,0,0),(.24,0,0),.027,12,IX['yel']); c.tube([(.24,0,0),(.27,0,0),(.36,0,0)],[.020,.012,.006],10,IX['wht']); c.box(-.02,-.012,-.12,.015,.012,-.02,IX['blk']); c.rod((-.16,0,0),(0,0,0),.007,8,IX['galv']); q = s.o(obj('gun', c.fine('gun', mats(h), .002, 1))); q['free'] = 1; s.gun.append(q)
     def set(s, u):
         f, F = s.f, s.F; s.base(); FH = S.FH; Y = 11.2; xi = s.xi; H = s.men
         for L in (f.st[F-3:F+4], f.co[F-3:F+4], f.gl[F-3:], f.junk[F-4:F+4]):
@@ -325,7 +330,8 @@ class Glass(Set):
             H[i].pose(x, y, 0, an, hip=.88, lean=.24-.10*e, hl=q[0] if sg < 0 else q[1], hr=q[1] if sg < 0 else q[0], look=-.05, fl=(.22,.16), fr=(-.2,-.16))
         H[2].pose(xi+2.9, Y-1.1, 0, 2.7, hl=(.25,.32,1.5+.12*math.sin(u*4)), hr=(.15,-.28,1.0), look=-.2); H[3].pose(xi+1.6, Y-.72, 2*FH, 1.9, lean=.22, hl=(.42,.10,1.1), hr=(.42,-.1,1.08), look=.5); H[4].pose(xi-1.4, Y-1.0, FH, 1.4, hip=.45, lean=.7, hl=(.55,.1,.22+.05*math.sin(u*8)), hr=(.55,-.1,.3), fl=(.2,.2), fr=(-.12,-.2)); walk(H[5], xi+8-u*.8, Y-4.5, 0, math.pi, u*1.4)
         gz = -FH*.75+.10*u; gx = xi+5.4; s.gon.matrix_world = s.B@Matrix.Translation((gx,Y+.92,gz))
-        for i, (x, ph) in enumerate(((-1.0,0),(1.1,1.6))): q = math.sin(u*2.6+ph); H[6+i].pose(gx+x, Y+.95, gz+.06, -math.pi/2+.15*(1-2*i), lean=.08, hl=(.42,.16+.22*q,1.45+.12*q), hr=(.40,-.18,1.10), look=0)
+        for i, (x, ph) in enumerate(((-1.0,0),(1.1,1.6))): q = math.sin(u*2.6+ph); m = H[6+i]; X, a = gx+x, -math.pi/2; o = V3(X, Y+.92, 0); z0 = gz+.06; g0 = V3(X-.13, Y+.57, 1.32+.16*q)
+            m.pose(X, Y+.92, z0, a, lean=.15, hl=grip(m,X,Y+.92,a,(X+.24,Y+.235,1.46+.05*q)), hr=grip(m,X,Y+.92,a,g0+V3(0,0,-.05)), look=.05, fl=(.10,.14), fr=(-.12,-.14)); s.gun[i].matrix_world = s.B@Matrix.Translation((g0[0],g0[1],g0[2]+z0))@Matrix.Rotation(a,4,'Z')
         c = V3(xi-6.2+.42*u, Y+8.8-.22*u, -.55+.10*u)+sway(u); s.cam(c, (xi+2.6,Y+.5,1.75), 54, (xi+.7,Y+.2,1.4), 3.2)
 
 # ───── 7. 첨탑: 강관 용접과 인상 ─────
@@ -371,6 +377,7 @@ class Weld(Set):
         for a, k in ((-.05,0),(.18,1),(2.9,0),(-1.35,1)):
             x, y = 7.9*math.cos(a), 7.9*math.sin(a); c = Mesh(); c.box(-.35,-.28,.03,.35,.28,.68,IX['red' if k else 'blu']); c.box(-.36,-.29,.5,.36,.29,.56,IX['blk']); [c.disc((.355,y0,.35),(1,0,0),.05,.03,14,IX['blk']) for y0 in (-.12,.12)]; c.tube([(-.3,-.2,.68),(-.3,-.2,.82),(-.3,.2,.82),(-.3,.2,.68)],.015,8,IX['blk']); g.add(c,x,y,0,a+.3); [g.tube([(x+.5+.27*j,y+.3,.03),(x+.5+.27*j,y+.3,1.2),(x+.5+.27*j,y+.3,1.4)],[.11,.11,.04],14,IX['grn' if j else 'blk']) for j in range(2) if k]
         for a in (-.98,.75,2.2): x, y = 8.5*math.cos(a), 8.5*math.sin(a); g.rod((x,y,0),(x,y,3.1),.03,8,IX['yel']); g.box(-.12,-.28,2.85,.10,.28,3.2,IX['flood'],at=(x,y,0),rot=a)
+        a = .60; x, y = 7.5*math.cos(a), 7.5*math.sin(a); c = Mesh(); c.box(.31,-.15,1.10,.49,.15,1.18,IX['yel']); [c.disc((.36+.07*(j%2),-.09+.06*j,1.19),(0,0,1),.016,.025,12,IX[('red','grn','blk','blk')[j]]) for j in range(4)]; c.tube([(.47,0,1.12),(.56,.03,.95),(.60,.12,.45),(.58,.30,.06),(.30,.62,.03),(-.2,.85,.03)],.012,8,IX['hose']); g.add(c,x,y,.02,a+math.pi)     # 유압 조종반
         s.mesh(g, 'spM', .010); c = Mesh(); pipe(c, 0, 0, 2.55, -46, 34, 4.4, 'alu'); c.tube([(0,0,34),(0,0,60)], [2.55,.9], 40, IX['alu']); s.core = s.o(obj('spC', c.fine('spC', mats(h), .010, 1))); s.core['free'] = 1; s.crew(7, 12); s.fire = s.o(obj('fire', bpy.data.meshes.new('fire'))); s.L = []
         for i in range(2): l = bpy.data.lights.new('Arc','POINT'); l.color = (.62,.80,1.); l.shadow_soft_size = .05; s.L.append(s.o(obj('Arc', l))); s.L[-1]['free'] = 1
         for a in (-.98,.75,2.2): l = bpy.data.lights.new('Fl','SPOT'); l.color = (1.,.82,.58); l.energy = 95; l.spot_size = 1.9; l.spot_blend = .8; l.shadow_soft_size = .15; o = s.o(obj('Fl', l)); o['free'] = 1; o.location = s.W((8.3*math.cos(a),8.3*math.sin(a),3.)); o.rotation_euler = Vector((-math.cos(a),-math.sin(a),-.32)).to_track_quat('-Z','Y').to_euler()
@@ -390,7 +397,7 @@ class Weld(Set):
                 g.rod(A, B, .0035+.003*R.random(), 4, 0)
             for k in range(7): e = (u*.55+k/7) % 1; smoke.append((w[0]+d[0]*.2+e*.5, w[1]+d[1]*.2+.2*math.sin(k), w[2]+.15+e*1.9, .25+e*.85, .34*math.sin(math.pi*min(1,e+.12))*on, k/7+.03*i))
         s.fire.data = g.fine('fire', [s.h['spark'], s.h['arc']], 0) if g.v else s.fire.data; q = math.sin(u*3.5)
-        a = .60; H[2].pose(7.5*math.cos(a), 7.5*math.sin(a), .02, a+math.pi, lean=.15, hl=(.45,.12,1.25+.12*q), hr=(.45,-.12,1.25-.12*q), look=-.1); a = -.90; H[3].pose(7.9*math.cos(a), 7.9*math.sin(a), .02, 2.0, hl=(.28,.30,1.52+.1*q), hr=(.1,-.3,.9), look=-.45); a = 1.6+u*.09; walk(H[4], 7.7*math.cos(a), 7.7*math.sin(a), .02, a+math.pi/2, u*1.2); a = -.1; H[5].pose(7.6*math.cos(a), 7.6*math.sin(a), -8.98, a+math.pi, hl=(.4,.12,1.2-.1*q), hr=(.4,-.12,1.2+.1*q)); H[6].show(False)
+        a = .60; k = H[2].k; H[2].pose(7.5*math.cos(a), 7.5*math.sin(a), .02, a+math.pi, lean=.06, hl=(.40/k,.17/k,1.12/k), hr=(.40/k,-.17/k,(1.12+.012*q)/k), look=.05+.18*q); a = -.90; H[3].pose(7.9*math.cos(a), 7.9*math.sin(a), .02, 2.0, hl=(.28,.30,1.52+.1*q), hr=(.1,-.3,.9), look=-.45); a = 1.6+u*.09; walk(H[4], 7.7*math.cos(a), 7.7*math.sin(a), .02, a+math.pi/2, u*1.2); a = -.1; H[5].pose(7.6*math.cos(a), 7.6*math.sin(a), -8.98, a+math.pi, hl=(.4,.12,1.2-.1*q), hr=(.4,-.12,1.2+.1*q)); H[6].show(False)
         an = -.62+.075*u; c = V3(19.5*math.cos(an), 19.5*math.sin(an), 4.6+.30*u)+sway(u); s.pf.set(smoke, c); s.cam(c, (3.4,.9,.35), 50, (6.4,-2.6,1.2), 2.8)
 
 # ───── 전경에도 같은 모델을 쓴다 ─────
