@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Ashen Edge 사운드보드</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark}
+body{margin:0;background:#171310;color:#e9e4dc;font:16px/1.5 system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+main{max-width:1080px;margin:0 auto;padding:32px 24px 64px}
+h1{font-size:30px;margin:0 0 4px}h2{font-size:18px;margin:30px 0 10px}p{margin:0;color:#c3bbb0}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;padding:9px 16px;border:1px solid #6b5c50;border-radius:3px;background:#2a231e;color:inherit;cursor:pointer}
+button:hover{background:#3b3029}button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+button.key{border-color:#ff8b46;color:#ffc297}button[aria-pressed=true]{background:#ff8b46;color:#1a0d06}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px 28px;margin-top:20px}
+label{display:block}output{float:right;font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:#ff8b46}
+#log{margin-top:12px;min-height:1.5em;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body><main id="board"></main><script type="module" src="./audio.ts"></script></body>
+</html>

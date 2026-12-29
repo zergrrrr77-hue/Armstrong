@@ -1,40 +1,60 @@
 <!doctype html>
 <html lang="ko">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8">
 <title>Ashen Edge</title>
-<meta name="claude:search" content="A third-person 3D sword duel for desktop with keyboard and mouse or a gamepad. The player parries, dodges and breaks the posture of one boss in a plain grey arena. An early combat-feel prototype of a soulslike action game."><link rel="icon" href="data:,">
+<meta name="claude:search" content="A third-person 3D sword duel for desktop, played with keyboard and mouse or a gamepad. The player parries, dodges, ripostes and breaks the posture of an armoured boss in a ruined abbey courtyard at dusk. A soulslike boss fight with three difficulty levels.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
 </head>
 <body>
 <canvas id="view" aria-label="게임 화면"></canvas>
-<div id="hurt"></div>
+<div id="fade"></div><div id="hurt"></div><div class="letterbox top"></div><div class="letterbox bottom"></div>
 <div id="hud" hidden>
-  <div id="boss"><span id="bossname"></span><div class="bar"><i id="bhp"></i></div><div class="bar posture"><i id="bpo"></i></div></div>
+  <div id="boss"><span id="bossname">재의 검객</span><div class="bar"><b id="bhl"></b><i id="bhp"></i></div><div class="bar posture"><i id="bpo"></i></div></div>
+  <div id="lock"></div>
   <div id="notice" role="status"></div>
-  <div id="player"><div class="bar posture"><i id="ppo"></i></div><div class="bar"><i id="php"></i></div><span id="heals"></span></div>
+  <div id="hint"></div>
+  <div id="player"><div class="bar"><b id="phl"></b><i id="php"></i></div><div class="bar posture"><i id="ppo"></i></div><div id="heals" aria-label="남은 회복"></div></div>
 </div>
+<div id="card" aria-live="polite"><strong id="cardtitle"></strong><span id="cardtext"></span></div>
 <main id="menu">
   <h1 id="title">Ashen Edge</h1>
-  <p id="lead">손맛 검증용 회색 버전입니다. 칼이 닿기 직전에 패링하면 보스의 칼이 튕깁니다. 그 순간 공격하면 빠른 반격이 나갑니다.</p>
-  <button id="start">시작하기</button>
-  <div class="columns">
-    <table>
-      <tr><th></th><th>키보드·마우스</th><th>게임패드</th></tr>
-      <tr><td>이동</td><td>W A S D</td><td>왼쪽 스틱</td></tr>
-      <tr><td>공격 / 강공격</td><td>왼쪽 클릭 / F</td><td>RB / RT</td></tr>
-      <tr><td>패링 (누르고 있으면 막기)</td><td>오른쪽 클릭</td><td>LB</td></tr>
-      <tr><td>회피</td><td>Space</td><td>B</td></tr>
-      <tr><td>회복</td><td>R</td><td>십자키 위</td></tr>
-      <tr><td>시점 고정</td><td>Q</td><td>오른쪽 스틱 누르기</td></tr>
-    </table>
-    <div class="settings">
-      <label>게임 속도 <output id="out-speed"></output><input id="set-speed" type="range" min="50" max="100" step="5"></label>
-      <label>패링 판정 <output id="out-parry"></output><input id="set-parry" type="range" min="100" max="200" step="10"></label>
-      <label>화면 흔들림 <output id="out-shake"></output><input id="set-shake" type="range" min="0" max="100" step="10"></label>
-      <label>소리 <output id="out-volume"></output><input id="set-volume" type="range" min="0" max="100" step="5"></label>
-    </div>
+  <p id="lead">불타 무너진 수도원, 마지막 검객이 기다립니다.</p>
+  <div id="loading"><div class="bar"><i id="progress"></i></div><span id="loadtext">불러오는 중</span></div>
+  <div id="actions" hidden>
+    <fieldset id="difficulty"><legend>난이도</legend>
+      <label><input type="radio" name="difficulty" value="story"><span>이야기</span></label>
+      <label><input type="radio" name="difficulty" value="normal"><span>결투</span></label>
+      <label><input type="radio" name="difficulty" value="master"><span>검귀</span></label>
+      <p id="difftext"></p>
+    </fieldset>
+    <button id="start">결투 시작</button>
+    <details id="how"><summary>조작</summary>
+      <table>
+        <tr><th></th><th>키보드·마우스</th><th>게임패드</th></tr>
+        <tr><td>이동</td><td>W A S D</td><td>왼쪽 스틱</td></tr>
+        <tr><td>공격 / 강공격</td><td>왼쪽 클릭 / F</td><td>RB / RT</td></tr>
+        <tr><td>패링 (누르면 막기)</td><td>오른쪽 클릭</td><td>LB</td></tr>
+        <tr><td>회피</td><td>Space</td><td>B</td></tr>
+        <tr><td>회복</td><td>R</td><td>십자키 위</td></tr>
+        <tr><td>시점 고정</td><td>Q</td><td>오른쪽 스틱 누르기</td></tr>
+      </table>
+    </details>
+    <details id="options"><summary>설정</summary>
+      <div class="settings">
+        <label>화질 <select id="set-quality"><option value="high">높음</option><option value="medium">중간</option><option value="low">낮음</option></select></label>
+        <label>해상도 자동 조절 <input id="set-auto" type="checkbox"></label>
+        <label>게임 속도 <output id="out-speed"></output><input id="set-speed" type="range" min="50" max="100" step="5"></label>
+        <label>패링 판정 <output id="out-parry"></output><input id="set-parry" type="range" min="100" max="200" step="10"></label>
+        <label>화면 흔들림 <output id="out-shake"></output><input id="set-shake" type="range" min="0" max="100" step="10"></label>
+        <label>효과음 <output id="out-volume"></output><input id="set-volume" type="range" min="0" max="100" step="5"></label>
+        <label>음악 <output id="out-music"></output><input id="set-music" type="range" min="0" max="100" step="5"></label>
+      </div>
+    </details>
   </div>
 </main>
+<div id="perf" hidden></div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

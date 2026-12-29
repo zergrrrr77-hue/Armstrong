@@ -1,0 +1,228 @@
+{
+ "sfx": {
+  "parry_hit": {
+   "n": 3,
+   "gain": 1.953,
+   "send": 0.3
+  },
+  "parry_ring": {
+   "n": 3,
+   "gain": 0.613,
+   "send": 0.45
+  },
+  "deathblow": {
+   "n": 2,
+   "gain": 1.643,
+   "send": 0.4
+  },
+  "tg_perilous": {
+   "n": 1,
+   "gain": 0.898,
+   "send": 0.22
+  },
+  "broken_boss": {
+   "n": 2,
+   "gain": 1.025,
+   "send": 0.4
+  },
+  "broken_player": {
+   "n": 2,
+   "gain": 1.593,
+   "send": 0.3
+  },
+  "phase": {
+   "n": 1,
+   "gain": 1.087,
+   "send": 0.45
+  },
+  "hurt": {
+   "n": 4,
+   "gain": 1.587,
+   "send": 0.12
+  },
+  "parry": {
+   "n": 5,
+   "gain": 0.889,
+   "send": 0.28
+  },
+  "hit": {
+   "n": 5,
+   "gain": 0.864,
+   "send": 0.16
+  },
+  "hit_heavy": {
+   "n": 3,
+   "gain": 0.745,
+   "send": 0.22
+  },
+  "hit_riposte": {
+   "n": 3,
+   "gain": 0.878,
+   "send": 0.26
+  },
+  "guard": {
+   "n": 4,
+   "gain": 1.0,
+   "send": 0.16
+  },
+  "guard_boss": {
+   "n": 4,
+   "gain": 0.887,
+   "send": 0.18
+  },
+  "swing": {
+   "n": 5,
+   "gain": 0.31,
+   "send": 0.08
+  },
+  "swing_heavy": {
+   "n": 3,
+   "gain": 0.434,
+   "send": 0.1
+  },
+  "swing_boss": {
+   "n": 4,
+   "gain": 0.511,
+   "send": 0.12
+  },
+  "swing_boss_heavy": {
+   "n": 3,
+   "gain": 0.531,
+   "send": 0.16
+  },
+  "swing_flurry": {
+   "n": 4,
+   "gain": 0.528,
+   "send": 0.1
+  },
+  "tg_slash": {
+   "n": 4,
+   "gain": 0.465,
+   "send": 0.14
+  },
+  "tg_quick": {
+   "n": 3,
+   "gain": 0.413,
+   "send": 0.12
+  },
+  "tg_thrust": {
+   "n": 2,
+   "gain": 0.328,
+   "send": 0.16
+  },
+  "tg_overhead": {
+   "n": 2,
+   "gain": 0.563,
+   "send": 0.16
+  },
+  "tg_leap": {
+   "n": 2,
+   "gain": 0.637,
+   "send": 0.18
+  },
+  "tg_flurry": {
+   "n": 4,
+   "gain": 0.464,
+   "send": 0.1
+  },
+  "tg_delay": {
+   "n": 2,
+   "gain": 0.249,
+   "send": 0.25
+  },
+  "tg_wave": {
+   "n": 2,
+   "gain": 0.37,
+   "send": 0.16
+  },
+  "wave": {
+   "n": 3,
+   "gain": 0.617,
+   "send": 0.22
+  },
+  "wave_reflect": {
+   "n": 2,
+   "gain": 0.534,
+   "send": 0.25
+  },
+  "wave_hit": {
+   "n": 3,
+   "gain": 0.892,
+   "send": 0.28
+  },
+  "dodge": {
+   "n": 3,
+   "gain": 0.318,
+   "send": 0.08
+  },
+  "evade": {
+   "n": 2,
+   "gain": 0.375,
+   "send": 0.3
+  },
+  "heal": {
+   "n": 1,
+   "gain": 0.335,
+   "send": 0.25
+  },
+  "fall_player": {
+   "n": 1,
+   "gain": 1.047,
+   "send": 0.22
+  },
+  "fall_boss": {
+   "n": 1,
+   "gain": 0.757,
+   "send": 0.35
+  },
+  "step": {
+   "n": 6,
+   "gain": 0.223,
+   "send": 0.1
+  },
+  "step_boss": {
+   "n": 5,
+   "gain": 0.333,
+   "send": 0.16
+  },
+  "cloth": {
+   "n": 4,
+   "gain": 0.103,
+   "send": 0.05
+  },
+  "armour": {
+   "n": 4,
+   "gain": 0.179,
+   "send": 0.1
+  }
+ },
+ "music": {
+  "title": {
+   "gain": 0.786,
+   "beat": 0.9375,
+   "loopStart": 0.25,
+   "loopEnd": 75.25
+  },
+  "fight1": {
+   "gain": 0.575,
+   "beat": 0.6,
+   "loopStart": 0.25,
+   "loopEnd": 77.05
+  },
+  "fight2": {
+   "gain": 0.606,
+   "beat": 0.48,
+   "loopStart": 0.25,
+   "loopEnd": 77.05
+  },
+  "victory": {
+   "gain": 0.794,
+   "beat": 0.833333
+  },
+  "defeat": {
+   "gain": 0.794,
+   "beat": 1.034483
+  }
+ },
+ "roomGain": 0.1799
+}

@@ -1,6 +1,6 @@
 // 화면과 무관한 전투 시뮬레이션. 같은 seed와 입력이면 항상 같은 결과가 나온다.
-import { ARENA_RADIUS, ATTACKS, BOSS, CHAINS, HITSTOP, PLAYER, REST } from './tuning.ts';
-import type { Attack, AttackId } from './tuning.ts';
+import { ARENA_RADIUS, ATTACKS, BOSS, CHAINS, DIFFICULTY, HITSTOP, PLAYER, REST, WAVE } from './tuning.ts';
+import type { Attack, AttackId, Difficulty } from './tuning.ts';
 
 export type Action = 'light' | 'heavy' | 'parry' | 'dodge' | 'heal';
 export type State =
@@ -23,12 +23,17 @@ export interface Fighter {
   radius: number;
 }
 
+/** 바닥을 달리는 불의 검기 */
+export interface Wave { id: number; x: number; z: number; yaw: number; t: number; reflected: boolean; done: boolean }
+
 export type GameEvent =
+  | { type: 'wave'; x: number; z: number; yaw: number }
+  | { type: 'waveHit'; x: number; z: number }
   | { type: 'swing'; who: 'player' | 'boss'; attack: AttackId }
   | { type: 'telegraph'; attack: AttackId; perilous: boolean }
   | { type: 'hit'; on: 'player' | 'boss'; attack: AttackId; x: number; z: number; damage: number }
   | { type: 'guard'; on: 'player' | 'boss'; x: number; z: number }
-  | { type: 'parry'; perfect: boolean; streak: number; x: number; z: number }
+  | { type: 'parry'; melee: boolean; perfect: boolean; streak: number; x: number; z: number }
   | { type: 'broken'; who: 'player' | 'boss'; x: number; z: number }
   | { type: 'evade' } | { type: 'dodge' } | { type: 'heal' } | { type: 'phase' }
   | { type: 'end'; won: boolean };
@@ -47,9 +52,12 @@ export class World {
   phase: 1 | 2 = 1;
   hitstop = 0;
   time = 0;
-  heals = PLAYER.heals;
+  heals: number;
+  readonly difficulty: Difficulty;
   over: 'won' | 'lost' | null = null;
   events: GameEvent[] = [];
+  waves: Wave[] = [];
+  private waveId = 0;
   stats = { parries: 0, perfects: 0, hitsTaken: 0, deathblows: 0 };
 
   private seed: number;
@@ -73,7 +81,10 @@ export class World {
   private parryScale = 1;
 
   /** assist: 패링 판정 배율. 접근성 옵션에서 쓴다. */
-  constructor(seed = 1, assist = 1) { this.seed = seed >>> 0; this.assist = assist; }
+  constructor(seed = 1, assist = 1, difficulty: Difficulty = 'normal') {
+    this.seed = seed >>> 0; this.difficulty = difficulty;
+    this.assist = assist * DIFFICULTY[difficulty].parry; this.heals = DIFFICULTY[difficulty].heals;
+  }
 
   private random(): number {
     this.seed = (this.seed + 0x6d2b79f5) >>> 0;
@@ -99,6 +110,7 @@ export class World {
     this.stepBoss(dt);
     this.resolve(this.player, this.boss);
     this.resolve(this.boss, this.player);
+    this.stepWaves(dt);
     this.separate();
     this.regen(this.player, dt, PLAYER.postureRegen * (input.guard ? 1.3 : 1));
     this.regen(this.boss, dt, BOSS.postureRegen * (0.35 + 0.65 * this.boss.hp / BOSS.hp));
@@ -255,7 +267,13 @@ export class World {
         const a = ATTACKS[b.attack!];
         if (b.t < a.startup - BOSS.trackUntil) this.face(b, yaw, BOSS.turn * 0.7, dt);
         this.lunge(b, a, dt, p);
-        if (b.t >= a.startup && b.t - dt < a.startup) this.events.push({ type: 'swing', who: 'boss', attack: b.attack! });
+        if (b.t >= a.startup && b.t - dt < a.startup) {
+          this.events.push({ type: 'swing', who: 'boss', attack: b.attack! });
+          if (b.attack === 'wave') {
+            const w = { id: this.waveId++, x: b.x + Math.sin(b.yaw) * WAVE.spawn, z: b.z + Math.cos(b.yaw) * WAVE.spawn, yaw: b.yaw, t: 0, reflected: false, done: false };
+            this.waves.push(w); this.events.push({ type: 'wave', x: w.x, z: w.z, yaw: w.yaw });
+          }
+        }
         const recovery = this.chain.length ? Math.min(120, a.recovery) : a.recovery;
         if (b.t >= a.startup + a.active + recovery) this.nextMove();
         break;
@@ -288,21 +306,47 @@ export class World {
   private relax(): void {
     this.chain = [];
     const [min, max] = REST[this.phase];
-    this.rest = min + this.random() * (max - min);
+    this.rest = (min + this.random() * (max - min)) * DIFFICULTY[this.difficulty].rest;
     this.strafe = this.random() < 0.5 ? -1 : 1;
     this.enter(this.boss, 'move');
   }
 
+  private stepWaves(dt: number): void {
+    const p = this.player, b = this.boss;
+    for (const w of this.waves) {
+      w.t += dt;
+      w.x += Math.sin(w.yaw) * WAVE.speed * dt / 1000; w.z += Math.cos(w.yaw) * WAVE.speed * dt / 1000;
+      if (w.t > WAVE.life) w.done = true;
+      const target = w.reflected ? b : p;
+      if (w.done || target.state === 'dead') continue;
+      // 진행 방향 기준 좌표로 바꿔 얇고 넓은 띠와 겹치는지 본다.
+      const dx = target.x - w.x, dz = target.z - w.z;
+      const ahead = dx * Math.sin(w.yaw) + dz * Math.cos(w.yaw), side = dx * Math.cos(w.yaw) - dz * Math.sin(w.yaw);
+      if (Math.abs(ahead) > WAVE.depth + target.radius || Math.abs(side) > WAVE.halfWidth) continue;
+      if (w.reflected) {
+        w.done = true;
+        this.events.push({ type: 'waveHit', x: b.x, z: b.z });
+        if (b.state !== 'phase' && b.state !== 'broken') this.addBossPosture(BOSS.perfectPosture);
+        continue;
+      }
+      const perfects = this.stats.perfects, landed = this.strikePlayer('wave', ATTACKS.wave, w.x, w.z, w.yaw + Math.PI);
+      if (this.stats.perfects > perfects) { w.reflected = true; w.yaw = Math.atan2(b.x - p.x, b.z - p.z); w.t = 0; }
+      else if (landed) { w.done = true; this.events.push({ type: 'waveHit', x: w.x, z: w.z }); }
+    }
+    if (this.waves.some(w => w.done)) this.waves = this.waves.filter(w => !w.done);
+  }
+
   // ---- 판정 ----
   private resolve(from: Fighter, to: Fighter): void {
-    if (from.state !== 'attack' || from.landed) return;
+    if (from.state !== 'attack' || from.landed || from.attack === 'wave') return;
     const id = from.attack!, a = ATTACKS[id];
     if (from.t < a.startup || from.t >= a.startup + a.active) return;
     const dx = to.x - from.x, dz = to.z - from.z;
     if (Math.hypot(dx, dz) > a.range + to.radius) return;
     if (Math.abs(wrap(Math.atan2(dx, dz) - from.yaw)) > a.arc / 2 * RAD) return;
     if (to.state === 'dead') return;
-    if (from === this.player) this.hitBoss(id, a); else this.hitPlayer(id, a);
+    if (from === this.player) this.hitBoss(id, a);
+    else { from.landed = true; if (!this.strikePlayer(id, a, from.x, from.z)) from.landed = false; }
   }
 
   private hitBoss(id: AttackId, a: Attack): void {
@@ -343,38 +387,43 @@ export class World {
     this.events.push({ type: 'broken', who: 'boss', x: b.x, z: b.z });
   }
 
-  private hitPlayer(id: AttackId, a: Attack): void {
-    const p = this.player, b = this.boss;
+  /**
+   * 플레이어에게 공격이 닿았을 때의 결과. 공격이 소모되면 true.
+   * (sx, sz)는 공격이 온 곳, from은 온 방향이 위치와 다를 때(검기) 쓴다.
+   */
+  private strikePlayer(id: AttackId, a: Attack, sx: number, sz: number, from?: number): boolean {
+    const p = this.player, b = this.boss, melee = from === undefined;
+    const source = from ?? Math.atan2(sx - p.x, sz - p.z);
     if (p.state === 'dodge' && p.t >= PLAYER.dodgeInvulnFrom && p.t <= PLAYER.dodgeInvulnTo) {
       if (!this.evaded) { this.evaded = true; this.events.push({ type: 'evade' }); }
-      return; // 무적이 먼저 끝나면 남은 판정에는 맞는다.
+      return false; // 무적이 먼저 끝나면 남은 판정에는 맞는다.
     }
-    if (this.invuln > 0) return;
-    const facing = Math.abs(wrap(Math.atan2(b.x - p.x, b.z - p.z) - p.yaw)) <= PLAYER.guardArc / 2 * RAD;
-    const x = (p.x + b.x) / 2, z = (p.z + b.z) / 2;
+    if (this.invuln > 0) return false;
+    const facing = Math.abs(wrap(source - p.yaw)) <= PLAYER.guardArc / 2 * RAD;
+    const x = melee ? (p.x + sx) / 2 : p.x + Math.sin(source) * 0.6, z = melee ? (p.z + sz) / 2 : p.z + Math.cos(source) * 0.6;
     const inWindow = p.state === 'parry' && p.t <= this.parryWindow();
 
     if (!a.perilous && facing && inWindow) {
       const perfect = p.t <= PLAYER.parryPerfect * this.parryScale;
-      b.landed = true; p.landed = true; this.lastParry = -Infinity;
+      p.landed = true; this.lastParry = -Infinity;
       p.postureWait = PLAYER.postureDelay;
       if (!perfect) p.posture = Math.min(PLAYER.posture - 1, p.posture + a.posture * 0.25);
       this.streak = perfect ? this.streak + 1 : 0;
       if (perfect) this.riposte = PLAYER.riposteWindow;
       // 서로 튕겨 나간다. 완벽할수록 보스가 크게 밀린다.
-      const push = Math.atan2(b.x - p.x, b.z - p.z), k = perfect ? 1 : 0.5;
-      b.vx = Math.sin(push) * BOSS.parryPush * k; b.vz = Math.cos(push) * BOSS.parryPush * k;
+      const push = source, k = perfect ? 1 : 0.5;
+      if (melee) { b.vx = Math.sin(push) * BOSS.parryPush * k; b.vz = Math.cos(push) * BOSS.parryPush * k; }
       p.vx = -Math.sin(push) * PLAYER.parryPush; p.vz = -Math.cos(push) * PLAYER.parryPush;
       this.stats.parries++; if (perfect) this.stats.perfects++;
       this.hitstop = perfect ? HITSTOP.perfect : HITSTOP.parry;
-      this.events.push({ type: 'parry', perfect, streak: this.streak, x, z });
+      this.events.push({ type: 'parry', melee, perfect, streak: this.streak, x, z });
+      if (!melee) return true;
       const last = this.chain.length === 0;
       this.addBossPosture(perfect ? BOSS.perfectPosture : BOSS.parryPosture);
       if (last && perfect && b.state === 'attack') this.enter(b, 'recoil');
-      return;
+      return true;
     }
-    b.landed = true;
-    const away = Math.atan2(p.x - b.x, p.z - b.z);
+    const away = source + Math.PI;
     if (!a.perilous && facing && (p.state === 'guard' || p.state === 'parry')) {
       p.posture += a.posture; p.postureWait = PLAYER.postureDelay;
       p.vx = Math.sin(away) * 4; p.vz = Math.cos(away) * 4;
@@ -384,15 +433,17 @@ export class World {
         p.posture = PLAYER.posture; this.enter(p, 'broken');
         this.events.push({ type: 'broken', who: 'player', x: p.x, z: p.z });
       }
-      return;
+      return true;
     }
     this.streak = 0; this.riposte = 0;
-    p.hp -= a.damage;
+    const damage = a.damage * DIFFICULTY[this.difficulty].damage;
+    p.hp -= damage;
     p.vx = Math.sin(away) * 7; p.vz = Math.cos(away) * 7;
     this.hitstop = a.hitstop; this.stats.hitsTaken++;
     this.invuln = PLAYER.hitstun + PLAYER.invulnAfterHit;
-    this.events.push({ type: 'hit', on: 'player', attack: id, x: p.x, z: p.z, damage: a.damage });
+    this.events.push({ type: 'hit', on: 'player', attack: id, x: p.x, z: p.z, damage });
     if (p.hp <= 0) { p.hp = 0; this.enter(p, 'dead'); this.finish(false); } else this.enter(p, 'hit');
+    return true;
   }
 
   private finish(won: boolean): void { this.over = won ? 'won' : 'lost'; this.events.push({ type: 'end', won }); }

@@ -9,7 +9,8 @@ const PLAYER_MOVES: AttackId[] = ['light1', 'light2', 'light3', 'heavy', 'ripost
 test('판정 거리가 화면에 보이는 칼끝과 맞는다', () => {
   const bad: string[] = [];
   for (const id of Object.keys(ATTACKS) as AttackId[]) {
-    const mine = PLAYER_MOVES.includes(id), body = new Body(0x888888, 0xffffff, mine ? 1 : 1.22);
+    if (id === 'wave') continue; // 투사체
+    const mine = PLAYER_MOVES.includes(id), body = new Body(mine ? 'player' : 'boss');
     const f = new World(1).player, a = ATTACKS[id];
     f.x = f.z = f.yaw = 0; f.state = 'attack'; f.attack = id;
     let reach = 0;

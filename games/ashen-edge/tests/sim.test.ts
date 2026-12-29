@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/sim/world.ts';
 import type { Action, Input } from '../src/sim/world.ts';
-import { ATTACKS, PLAYER } from '../src/sim/tuning.ts';
+import { ATTACKS, DIFFICULTY, PLAYER } from '../src/sim/tuning.ts';
 import { fight } from './bots.ts';
 
 const DT = 1000 / 120;
@@ -80,5 +80,23 @@ test('완벽한 패링 직후의 공격은 반격이 되고, 일반 패링 뒤�
       w.events.length = 0;
     }
     assert.equal(swing, expected);
+  }
+});
+
+test('검기: 완벽하게 쳐내면 되돌아가 보스의 자세를 깎고, 그냥 서 있으면 맞는다', () => {
+  for (const parry of [true, false]) {
+    const w = new World(1); w.player.z = -4; w.boss.z = 4;
+    w.boss.state = 'attack'; w.boss.attack = 'wave'; w.boss.t = 0;
+    const seen: string[] = []; let pressed = false;
+    for (let i = 0; i < 500; i++) {
+      const v = w.waves[0], go = parry && !pressed && !!v && v.z - w.player.z < 1.5;
+      if (go) pressed = true;
+      w.step(DT, input({ pressed: go ? ['parry'] : [] }));
+      for (const e of w.events) seen.push(e.type);
+      if (parry ? seen.includes('waveHit') : seen.includes('hit')) break;
+      w.events.length = 0;
+    }
+    if (parry) { assert.ok(!seen.includes('hit')); assert.ok(w.boss.posture > 0, seen.join()); assert.equal(w.stats.perfects, 1); }
+    else assert.equal(w.player.hp, PLAYER.hp - ATTACKS.wave.damage * DIFFICULTY.normal.damage);
   }
 });
