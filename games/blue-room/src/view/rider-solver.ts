@@ -75,13 +75,14 @@ export class RiderSolver {
   time = 0;
   private readonly speed = new Float64Array(N); private readonly goal: Pose = Float64Array.from(STANCE); private readonly last: Pose = Float64Array.from(STANCE); private readonly temp: Pose = new Float64Array(N);
   private readonly rates = new Map<number, [number, number, number, number][]>();
-  private started = false; private state: RiderPose['state'] = 'ride'; private before: RiderPose['state'] = 'ride'; private fallSide = 1; private fell = false; private gazeOn = 0;
+  private started = false; private state: RiderPose['state'] = 'ride'; private before: RiderPose['state'] = 'ride'; private fallSide = 1; private fell = false; private gazeOn = 0; private wreck = 0; private wrecked = 0;
   private readonly lastPos = V(); private readonly velocity = V(); private readonly accel = V(); private readonly push = V(); private readonly move = V();
   private readonly frameQ = new Quaternion(); private readonly frameP = V(); private readonly stanceQ = new Quaternion(); private readonly fallQ = new Quaternion(); private readonly quat = new Quaternion();
   private readonly headP = V(); private readonly headQ = new Quaternion(); private readonly ankleP = V(); private readonly tailP = V(); private readonly touchP = V(); private lean = 0;
   private readonly hands = [V(), V()]; private readonly shoulders = [V(), V()];
 
   /** 스프링과 머리카락을 지금 자세에 바로 맞춘다. 새 판을 시작할 때처럼 위치가 튈 때 쓴다. */
+  restart(): void { this.started = false; }
   reset(p: RiderPose): void { this.started = false; this.update(p, 1 / 60); }
 
   update(p: RiderPose, dtSeconds: number): void {
@@ -111,7 +112,7 @@ export class RiderSolver {
 
   // ---- 상태에서 자세로 ----
   private target(p: RiderPose, o: Pose): void {
-    const t = Math.max(0, finite(p.t, 0)), now = this.time, L = this.lean, crouch = clamp(finite(p.crouch, 0)), twist = clamp(finite(p.twist, 0), -1, 1), tube = clamp(finite(p.tube, 0)), grab = clamp(finite(p.grab, 0)), wobble = clamp(finite(p.wobble, 0)), quick = smooth(3, 13, finite(p.speed, 0));
+    const t = Math.max(0, finite(p.t, 0)), now = this.time, L = this.lean, crouch = 0.22 + 0.78 * clamp(finite(p.crouch, 0)), twist = clamp(finite(p.twist, 0), -1, 1), tube = clamp(finite(p.tube, 0)), grab = clamp(finite(p.grab, 0)), wobble = clamp(finite(p.wobble, 0)), quick = smooth(3, 13, finite(p.speed, 0));
     if (p.state === 'paddle') { this.paddle(o, t, now); return; }
     if (p.state === 'wipeout') { play(o, TUMBLE, t); if (this.fallSide < 0) o[C.cRoll] *= -1; const k = 1 - 0.75 * smooth(1, 2.2, t), s = Math.sin(now * 11) * 0.05 * k, c = Math.cos(now * 9) * 0.06 * k; o[C.fy] += s; o[C.by] -= c; o[C.fln] += c; o[C.bln] += s; o[C.flw] += s * 1.5; o[C.blw] -= s * 1.5; return; }
     if (p.state === 'done' && this.fell) { o.set(SIT); const b = Math.sin(now * 1.9); o[C.cPitch] += 2.5 * b; o[C.fy] += 0.006 * b; o[C.jaw] = 0.05 + 0.05 * b; o[C.flw] += 0.05 * Math.sin(now * 1.3); o[C.blw] += 0.05 * Math.sin(now * 1.3 + 2); o[C.fly] += 0.02 * Math.sin(now * 1.7);
@@ -150,27 +151,27 @@ export class RiderSolver {
 
   // ---- 보드와 몸틀 ----
   private board(p: RiderPose, dt: number): void {
-    const v = this.value, t = p.t; this.boardPos.set(0, 0, 0); this.boardQuat.copy(this.quat);
+    const v = this.value, t = p.t; if (this.state !== 'wipeout' && !this.fell && this.wrecked < 0.002) this.wreck = 0; this.boardPos.set(0, 0, 0); this.boardQuat.copy(this.quat);
     // 몸틀: 데크 법선과 하늘 사이에서 균형을 잡고, 턴 안쪽으로 눕는다
-    A.copy(X).applyQuaternion(this.quat); B.copy(Y).applyQuaternion(this.quat); const upside = smooth(-0.2, 0.5, B.y); D.copy(B).lerp(Y, 0.42 * upside); D.addScaledVector(A, -D.dot(A) * (0.75 + 0.25 * (1 - upside))).normalize();
+    A.copy(X).applyQuaternion(this.quat); B.copy(Y).applyQuaternion(this.quat); const upside = smooth(-0.2, 0.5, B.y); D.copy(B).lerp(Y, 0.54 * upside); D.addScaledVector(A, -D.dot(A) * (0.66 + 0.34 * (1 - upside))).normalize();
     E.copy(A).negate(); F.crossVectors(E, D).normalize(); E.crossVectors(D, F).normalize(); this.stanceQ.setFromRotationMatrix(M.makeBasis(E, D, F));
-    this.stanceQ.multiply(QA.setFromAxisAngle(X, v[C.tilt] * RAD));
+    this.stanceQ.multiply(QA.setFromAxisAngle(X, v[C.tilt] * (1 - 0.55 * Math.abs(A.y)) * RAD)); // 보드가 곧추서면 덜 눕는다
     const mid = (v[C.ffx] * 0.5 + v[C.bfx] * 0.5), x = clamp(mid + (1 - v[C.attach]) * ((FRONT_X + BACK_X) / 2 - mid), -0.6, 0.3); this.frameP.set(x, surfaceAt(x), 0).applyQuaternion(this.quat); this.frameQ.copy(this.stanceQ);
-    const wreck = this.state === 'wipeout' || this.fell && this.state === 'done', free = v[C.free];
+    const down = this.state === 'wipeout' || this.fell && this.state === 'done', free = v[C.free]; if (this.state === 'wipeout') this.wreck = finite(t, 0); else if (down) this.wreck = Math.min(this.wreck + dt * (this.wreck < 2.4 ? 2.2 : 1), 60);
+    this.wrecked = down ? 1 : this.wrecked * Math.exp(-7 * dt); const wreck = this.wrecked > 0.002, w = this.wreck;
     if (wreck) { // 보드는 몸과 반대로 튕겨 구르고, 끝에는 곁으로 돌아온다
-      const s = this.fallSide, w = this.state === 'done' ? 2.6 + t : t, u = smooth(0.1, 0.35, w) * (1 - smooth(1.5, 2.5, w)); A.set(-0.55, 0.30 * Math.sin(Math.PI * clamp((w - 0.1) / 0.9)) - 0.12 * smooth(0.9, 1.3, w), -0.75 * s); this.boardPos.copy(A).multiplyScalar(u);
+      const s = this.fallSide, u = this.wrecked * smooth(0.1, 0.35, w) * (1 - smooth(1.5, 2.5, w)); A.set(-0.55, 0.30 * Math.sin(Math.PI * clamp((w - 0.1) / 0.9)) - 0.12 * smooth(0.9, 1.3, w), -0.75 * s); this.boardPos.copy(A).multiplyScalar(u);
       const roll = s * Math.PI * 2 * smooth(0.08, 1.35, w), pitch = 0.9 * Math.sin(Math.PI * clamp((w - 0.08) / 1.2)); this.boardQuat.multiply(QA.setFromAxisAngle(X, roll)).multiply(QA.setFromAxisAngle(Z, pitch));
       // 끝에는 물 위에 반듯이 뜬다
-      const flat = smooth(1.5, 2.5, w); A.copy(X).applyQuaternion(this.quat); A.y *= 0.25; A.normalize(); B.crossVectors(A, Y).normalize(); D.crossVectors(B, A); QB.setFromRotationMatrix(M.makeBasis(A, D, B)); QB.multiply(QA.setFromAxisAngle(X, 0.05 * Math.sin(this.time * 1.7))).multiply(QA.setFromAxisAngle(Z, 0.03 * Math.sin(this.time * 1.3 + 1))); this.boardQuat.slerp(QB, flat); this.boardPos.y += flat * 0.02 * Math.sin(this.time * 1.7);
-      E.copy(A).negate(); F.crossVectors(E, D).normalize(); QC.setFromRotationMatrix(M.makeBasis(E, D, F)); this.frameQ.slerp(QC, flat); const seat = -0.22; A.set(seat, surfaceAt(seat), 0).applyQuaternion(this.boardQuat).add(this.boardPos); this.frameP.lerp(A, smooth(1.2, 2.2, w));
+      const flat = smooth(1.5, 2.5, w); A.copy(X).applyQuaternion(this.quat); A.y *= 0.25; A.normalize(); B.crossVectors(A, Y).normalize(); D.crossVectors(B, A); QB.setFromRotationMatrix(M.makeBasis(A, D, B)); QB.multiply(QA.setFromAxisAngle(X, 0.05 * Math.sin(this.time * 1.7))).multiply(QA.setFromAxisAngle(Z, 0.03 * Math.sin(this.time * 1.3 + 1))); this.boardQuat.slerp(QB, flat); if (!down) { QA.copy(this.quat); this.boardQuat.copy(QA.slerp(this.boardQuat, this.wrecked)); } this.boardPos.y += flat * 0.02 * Math.sin(this.time * 1.7);
+      E.copy(A).negate(); F.crossVectors(E, D).normalize(); QC.setFromRotationMatrix(M.makeBasis(E, D, F)); this.frameQ.slerp(QC, flat * this.wrecked); const seat = -0.22; A.set(seat, surfaceAt(seat), 0).applyQuaternion(this.boardQuat).add(this.boardPos); this.frameP.lerp(A, smooth(1.2, 2.2, w) * this.wrecked);
     }
     if (free > 1e-4) {
-      const w = this.state === 'wipeout' ? t : 2.6, s = this.fallSide, e = 1 - Math.exp(-2.4 * Math.max(0, w - 0.08)); P.set(0.25 * e, 0.20 + 0.50 * Math.sin(Math.PI * clamp((w - 0.05) / 0.85)) - 0.62 * smooth(0.55, 1.2, w) + 0.06 * smooth(1.3, 2.1, w) + 0.03 * Math.sin(this.time * 2), 0.85 * e * s);
-      const a = Math.PI * 2 * 1.0 * (1 - Math.exp(-1.9 * Math.max(0, w - 0.05))) / (1 - Math.exp(-1.9 * 2.2)); A.set(0.80 * s, 0.25, -0.55).normalize(); QA.setFromAxisAngle(A, a); QB.copy(QA).multiply(this.fallQ);
-      // 물 위로 떠오를 때는 머리가 위로
-      QC.setFromAxisAngle(Y, Math.PI * 0.5 * (s > 0 ? 1.4 : 0.4)); QB.slerp(QC, smooth(1.15, 1.95, w)); this.frameQ.slerp(QB, free); this.frameP.lerp(P, free);
+      const s = this.fallSide, e = 1 - Math.exp(-2.4 * Math.max(0, w - 0.08)); P.set(0.25 * e, 0.20 + 0.50 * Math.sin(Math.PI * clamp((w - 0.05) / 0.85)) - 0.62 * smooth(0.55, 1.2, w) + 0.06 * smooth(1.3, 2.1, w) + 0.03 * Math.sin(this.time * 2), 0.85 * e * s);
+      const spun = Math.max(0, w - 0.03), a = Math.PI * 2 * Math.min(1, (1 - Math.exp(-2.1 * spun * spun / (spun + 0.35))) / 0.978); A.set(0.80 * s, 0.25, -0.55).normalize(); QA.setFromAxisAngle(A, a);
+      // 한 바퀴를 돌면서 머리가 위인 자세로 옮겨 간다. 두 고정된 방향 사이만 이어서 뒤집히지 않는다
+      A.set(0, 0, 1).applyQuaternion(this.fallQ); QC.setFromAxisAngle(Y, Math.atan2(A.x, A.z)); QB.copy(this.fallQ).slerp(QC, smooth(0.6, 1.9, w)).premultiply(QA); this.frameQ.slerp(QB, this.state === 'wipeout' ? smooth(0, 0.12, w) : free); this.frameP.lerp(P, free);
     }
-    void dt;
   }
 
   // ---- 몸 풀기 ----
@@ -214,7 +215,7 @@ export class RiderSolver {
       const press = v[s ? C.deckB : C.deckF] * (1 - free);
       if (press > 0.01) { G.copy(Y).applyQuaternion(bq); H.set(1, 0, 0.12 * -k).applyQuaternion(bq); D.copy(B).sub(this.boardPos).applyQuaternion(QA.copy(bq).invert()); D.x = clamp(D.x + 0.05, -0.1, 0.5); D.z = clamp(D.z, -0.15, 0.15); D.y = surfaceAt(D.x); D.applyQuaternion(bq).add(this.boardPos); palm = smooth(0, 1, press); }
       else if (!s && touch > 0.01) { D.copy(p.wall).sub(this.lastPos); E.subVectors(D, A); const reach = ARM * 0.97 + 0.07; if (!Number.isFinite(E.x) || E.length() < 1e-3) E.copy(B).sub(A); if (E.length() > reach) E.setLength(reach); D.copy(A).add(E); G.copy(E).normalize().negate().addScaledVector(F.set(-1, 0, 0).applyQuaternion(FQ), 0.55).addScaledVector(Y, 0.35).normalize(); H.set(-0.72, 0.62, 0.1).applyQuaternion(FQ); palm = touch; }
-      else if (s && grab > 0.01) { const x = -0.20; D.set(x, RIG.board.bottom[Math.round((x - RIG.board.x0) / RIG.board.step)] + 0.012, -halfWidth(x) + 0.012).applyQuaternion(bq).add(this.boardPos); G.set(0.1, -0.55, -0.85).applyQuaternion(bq).normalize(); H.set(0.12, -0.75, 0.55).applyQuaternion(bq); palm = grab; }
+      else if (s && grab > 0.01) { const x = -0.30; D.set(x, RIG.board.bottom[Math.round((x - RIG.board.x0) / RIG.board.step)] + 0.012, -halfWidth(x) + 0.012).applyQuaternion(bq).add(this.boardPos); G.set(0.1, -0.55, -0.85).applyQuaternion(bq).normalize(); H.set(0.12, -0.75, 0.55).applyQuaternion(bq); palm = grab; }
       if (palm > 0) { // 손바닥 접점에서 손목 자리를 거꾸로 구한다
         basis(QC, H, F.copy(G).negate()).multiply(hand.rest); E.copy(D).sub(F.copy(hand.contact).applyQuaternion(QC)); B.lerp(E, palm); QD.copy(QC);
       }

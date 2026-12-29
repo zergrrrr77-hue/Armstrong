@@ -199,6 +199,6 @@ export class Ride {
   }
   private tumble(dt: number): void {
     this.tube *= Math.exp(-3 * dt); this.speed *= Math.exp(-1.6 * dt); this.x += this.speed * .6 * dt; this.r += (.25 - this.r) * dt * 2; this.place();
-    if (this.t > 2.4) { this.enter('done'); this.events.push({ type: 'end', clean: false }); }
+    if (this.t > 1.9) { this.enter('done'); this.events.push({ type: 'end', clean: false }); }
   }
 }

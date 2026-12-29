@@ -6,6 +6,7 @@ import { RIDE_HIGH, RIDE_LOW, clamp, point, smooth, tubeOpen } from '../sim/wave
 import type { RiderPose, RiderView, Spot } from './contracts.ts';
 import { LOOKS, applyLook, noise, sky, skyUniforms } from './look.ts';
 import { Spray } from './spray.ts';
+import { under } from './under.ts';
 import { Water } from './water.ts';
 
 const V = () => new THREE.Vector3(), X = V(), Y = V(), Z = V(), A = V(), B = V(), M = new THREE.Matrix4(), QT = new THREE.Quaternion(), P = { z: 0, y: 0 }, Q = { z: 0, y: 0 };
@@ -14,6 +15,7 @@ const TRAIL = 40;
 export class Stage {
   readonly renderer: THREE.WebGLRenderer; readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(66, .5, .12, 1500);
   readonly shared = skyUniforms(noise()); readonly water = new Water(this.shared); readonly spray = new Spray(this.shared);
+  readonly under = under(this.shared); sunk = 0;
   rider: RiderView | null = null; spot: Spot = 'dawn'; origin = 0; scale = 1; autoScale = true; frameTime = 16; shot: 'title' | 'ride' | 'end' = 'title'; shotTime = 0;
   readonly pose: RiderPose = { state: 'paddle', t: 0, position: V(), quaternion: new THREE.Quaternion(), speed: 6, lean: 0, crouch: .3, twist: 0, tube: 0, touch: 0, wall: V(), grab: 0, wobble: 0 };
   /** 화면 흔들림과 순간 확대 */
@@ -23,7 +25,7 @@ export class Stage {
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false }); this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.info.autoReset = true;
-    this.scene.add(sky(this.shared), this.water.group, this.spray.points, this.sun, this.sun.target, this.hemi);
+    this.scene.add(sky(this.shared), this.water.group, this.spray.points, this.under, this.sun, this.sun.target, this.hemi);
     const g = new THREE.BufferGeometry(), index: number[] = []; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL * 9), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('k', new THREE.BufferAttribute(new Float32Array(TRAIL * 9), 3).setUsage(THREE.DynamicDrawUsage)); for (let i = 0; i < TRAIL - 1; i++) for (let s = 0; s < 2; s++) { const a = i * 3 + s; index.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); } g.setIndex(index);
     this.trailMesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.shared, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, vertexShader: 'attribute vec3 k; varying vec3 f; void main(){ f = k; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: 'precision highp float; uniform sampler2D tNoise; uniform vec3 uFoam; uniform float uNight; varying vec3 f; void main(){ float side = abs(f.x); vec2 q = vec2(f.z * .23, f.x * .20 + f.z * .04); float n = texture2D(tNoise, q).g * .6 + texture2D(tNoise, q * 2.7 + .4).g * .4, m = texture2D(tNoise, q * .7).r; float core = smoothstep(.75, .0, side) * f.y; float a = smoothstep(.62, .95, n * .8 + core * .52 + (m - .5) * .5) * smoothstep(1., .7, side) * smoothstep(0., .25, f.y); vec3 c = uFoam * (.62 + .5 * m); if (uNight > .5) c += vec3(.05, .75, 1.4) * f.y; gl_FragColor = vec4(c, a * .82);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
@@ -32,19 +34,20 @@ export class Stage {
   setRider(r: RiderView): void { if (this.rider) { this.scene.remove(this.rider.root); this.rider.dispose(); } this.rider = r; this.scene.add(r.root); r.setLight(this.env?.texture ?? null, 1); }
   setSpot(spot: Spot): void {
     this.spot = spot; const l = LOOKS[spot]; applyLook(this.shared, l); this.renderer.toneMappingExposure = l.exposure; this.sun.position.copy(l.sun).multiplyScalar(30); this.sun.color.copy(l.sunColor); this.sun.intensity = l.night ? 2.4 : 1.0;
-    this.hemi.color.copy(l.horizon).lerp(l.zenith, .35); this.hemi.groundColor.copy(l.mid).lerp(l.foam, l.night ? 0 : .32); this.hemi.intensity = l.night ? 9 : 1.5;
+    this.hemi.color.copy(l.horizon).lerp(l.zenith, .35); this.hemi.groundColor.copy(l.mid).lerp(l.foam, l.night ? 0 : .32); this.hemi.intensity = l.night ? 15 : 1.5;
     const s = new THREE.Scene(), tone = this.renderer.toneMapping; s.add(sky(this.shared)); this.renderer.toneMapping = THREE.NoToneMapping; const pm = new THREE.PMREMGenerator(this.renderer), old = this.env; this.env = pm.fromScene(s, 0, .1, 1000); pm.dispose(); this.renderer.toneMapping = tone; this.scene.environment = this.env.texture; this.rider?.setLight(this.env.texture, l.night ? 3 : 1); old?.dispose();
   }
   resize(): void { const el = this.renderer.domElement.parentElement!, w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight; this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2, Math.sqrt(1.25e6 / (w * h))) * this.scale); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.spray.uniforms.uScale.value = h * this.renderer.getPixelRatio() * .75; }
   /** 60fps를 지키도록 해상도를 조절한다. 뜨거워진 휴대폰에서도 부드럽게 */
   adapt(ms: number): void { this.frameTime += (ms - this.frameTime) * .05; if (!this.autoScale || ms > 200) return; if (ms > 19.5) { this.slow++; this.fast = 0; } else { this.fast++; this.slow = Math.max(0, this.slow - .5); } if (this.slow > 40 && this.scale > .5) { this.scale = Math.max(.5, this.scale - .1); this.slow = 0; this.resize(); } else if (this.fast > 1500 && this.scale < 1) { this.scale = Math.min(1, this.scale + .06); this.fast = 0; this.resize(); } }
-  begin(): void { this.fresh = true; this.trail.length = 0; this.spray.clear(); this.wasTube = 0; this.inside = 0; }
-  setShot(s: 'title' | 'ride' | 'end'): void { this.shot = s; this.shotTime = 0; }
+  begin(): void { this.fresh = true; this.trail.length = 0; this.spray.clear(); this.wasTube = 0; this.inside = 0; this.rider?.reset?.(); }
+  setShot(s: 'title' | 'ride' | 'end'): void { this.shot = s; this.shotTime = 0; this.rider?.lookAt?.(s === 'end' ? this.camera.position : null); }
 
   update(r: Ride, dt: number, now: number): void {
     this.shotTime += dt; this.shared.uTime.value = r.time; const ox = this.origin = r.x, l = r.local;
     this.board(r, dt, ox); this.wake(r, dt, ox); this.splash(r, dt, ox); this.film(r, dt, now);
     this.water.update(r.wave, r.time, ox, this.camera.position); this.water.uniforms.uBoard.value.set(this.pose.position.x, this.pose.position.y, this.pose.position.z, 1.2); this.water.uniforms.uInside.value = r.tube * tubeOpen(l);
+    const w = this.under; w.visible = this.sunk > .01; w.material.uniforms.uSunk.value = this.sunk; w.material.uniforms.uNow.value = now / 1000 % 1000; w.material.uniforms.uAspect.value = this.camera.aspect; this.water.group.visible = this.sunk < .99;
     this.spray.update(dt, ox); this.renderer.render(this.scene, this.camera);
   }
   private frameAt(l: Local, v: number, heading: number, lean: number): void {
@@ -100,7 +103,9 @@ export class Stage {
     else { const air = r.state === 'air' ? Math.sin(clamp(r.air.t / r.air.length) * Math.PI) : 0;
       // 평소에는 파도 앞바다 쪽에서 앞 구간이 보이게 따라가고, 배럴에서는 떨어지는 물을 뚫고 안으로 들어간다
       const want = r.state !== 'air' && l.hollow > .55 && l.d < (this.inside > .5 ? 3.4 : 2.0) && r.state !== 'wipeout' ? 1 : 0; this.inside += (want - this.inside) * ease(want ? 6 : r.state === 'air' ? 9 : 3.2);
+      const sunk = smooth(2.5, -1, l.d) * (r.state === 'wipeout' ? 1 : 0); // 넘어지면 물거품 위로 물러난다
       const i = smooth(0, 1, this.inside), out = Math.max(1.42 * H + .4, 3.8); A.set(-5.2 - air * 1.2, 1.55 + r.y * .32 + air * .35, out); B.set(1.75, r.y * .62 + .72 + air * .25, r.z * .6 - .3);
+      A.x += sunk * 4.5; A.y += sunk * 2.2; A.z += sunk * 1.6;
       if (i > .001) { const back = Math.max(2.0, Math.min(3.3, l.d + 6.6)); r.wave.at(r.x - back, r.time, this.l); point(this.l, 3.1 / 14, P); point(this.l, 7.1 / 14, Q); const y = P.y + (Q.y - P.y) * .47; X.set(-back, Math.max(.75, y), P.z * .3 + r.z * .7 + .2); Y.set(3.2, r.y * .72 + .7, r.z * .86 + .1); A.lerp(X, i); B.lerp(Y, i); }
       fov = 60 + clamp((r.speed - 8) / 7) * 8 + i * 18 - air * 3; }
     this.eye.lerp(A, ease(this.shot === 'ride' ? 7 : 2.5)); this.look.lerp(B, ease(this.shot === 'ride' ? 8 : 2.5)); this.camera.position.copy(this.eye); this.camera.lookAt(this.look);

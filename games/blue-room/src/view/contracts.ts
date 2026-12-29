@@ -36,6 +36,10 @@ export interface RiderPose {
 }
 
 export interface RiderView {
+  /** 다음 장면부터 자세를 새로 잡는다 */
+  reset?(): void;
+  /** 이 점을 바라본다. null이면 앞을 본다 */
+  lookAt?(point: THREE.Vector3 | null): void;
   readonly root: THREE.Object3D;
   /** 물보라를 낼 자리: 보드 뒤쪽 레일의 월드 좌표 */
   readonly tail: THREE.Vector3;

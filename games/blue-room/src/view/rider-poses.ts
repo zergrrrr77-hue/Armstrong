@@ -49,7 +49,7 @@ export const HEELSIDE = make({ ph: 0.60, pw: -0.17, pn: -0.03, open: 50, pitch: 
 /** 배럴: 낮게 접고 뒤팔을 앞으로 모은다. */
 export const TUBE = make({ ph: 0.365, pw: -0.115, pn: 0.05, open: 44, pitch: 46, roll: 4, cOpen: 24, cPitch: 30, cRoll: 0, gOpen: 88, gPitch: 7, fn: 0.40, fy: 0.02, fw: 0.22, fSwivel: 16, bn: 0.12, by: -0.06, bw: 0.42, bSwivel: 26, bFlex: -10, bKnee: 34, fKnee: 4, bfHeel: 24, tilt: 4, smile: 0.35, brow: 0.3 });
 /** 공중 잡기: 뒷손이 발가락 쪽 레일을 잡고 앞팔은 균형을 위해 높이 던진다. */
-export const GRAB = make({ ph: 0.365, pw: -0.06, pn: -0.04, open: 22, pitch: 48, roll: -10, cOpen: 4, cPitch: 32, cRoll: -10, gOpen: 74, gPitch: -6, fn: 0.33, fy: 0.36, fw: -0.12, fSwivel: 30, fFlex: 6, fCurl: 0.04, bKnee: 38, fKnee: -16, bCurl: 0.8, tilt: 6, smile: 0.45, jaw: 0.2 });
+export const GRAB = make({ ph: 0.350, pw: -0.05, pn: -0.03, open: 20, pitch: 54, roll: -14, cOpen: 6, cPitch: 42, cRoll: -20, gOpen: 74, gPitch: -6, fn: 0.33, fy: 0.36, fw: -0.12, fSwivel: 30, fFlex: 6, fCurl: 0.04, bKnee: 38, fKnee: -16, bCurl: 0.8, tilt: 6, smile: 0.45, jaw: 0.2 });
 /** 떠 있는 동안의 기본: 무릎을 당기고 팔을 넓게 */
 export const AIR = make({ ph: 0.47, pw: -0.09, open: 36, pitch: 30, cPitch: 20, cOpen: 20, gOpen: 88, gPitch: -16, fn: 0.35, fy: 0.20, fw: 0.10, bn: -0.35, by: 0.24, bw: 0.02, bKnee: 24, fKnee: -2, smile: 0.25, jaw: 0.12 });
 

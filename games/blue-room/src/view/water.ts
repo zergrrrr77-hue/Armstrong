@@ -22,7 +22,7 @@ void main(){
   vec3 es = vec3(0., b.y - a.y, b.x - a.x), ex = vec3(.6, e.y - w.y, e.x - w.x); vec3 n = normalize(cross(ex, es) + vec3(0., 1e-5, 0.)); if (dot(n, n) < .5) n = vec3(0., 1., 0.);
   // 무너진 물은 울퉁불퉁하게 끓어오른다
   float idx = v * 14.; float churn = smoothstep(-4.5, -9.5, l.x) * smoothstep(2.4, 4., idx) * smoothstep(13., 11., idx) + smoothstep(-.4, -2.2, l.x) * smoothstep(8.6, 9.4, idx) * smoothstep(12., 10.4, idx);
-  vec2 uv = vec2(x, arc * l.y - uTime * 6.2); float boil = texture2D(tNoise, uv * vec2(.10, .13) + vec2(0., uTime * .21)).r - .42; vec3 P = vec3(grid.x, p.y, p.x) + n * boil * churn * 1.5 * min(1., l.y * .4);
+  vec2 uv = vec2(x, arc * l.y - uTime * 6.2); vec2 bw = vec2(x, p.x * .8 + p.y); float boil = texture2D(tNoise, bw * vec2(.075, .09) - vec2(0., uTime * .16)).r * .7 + texture2D(tNoise, bw * .24 + vec2(uTime * .07, -uTime * .3)).r * .3 - .42; vec3 P = vec3(grid.x, p.y, p.x) + n * boil * churn * 2.1 * min(1., l.y * .4);
   P.y += (texture2D(tNoise, vec2(x * .021, p.x * .03 + uTime * .02)).r - .5) * .22 * smoothstep(3., 1., idx);
   vP = P; vN = n; vL = l; vUv = uv; vV = idx; vChurn = churn; gl_Position = projectionMatrix * modelViewMatrix * vec4(P, 1.);
 }`;
@@ -58,8 +58,13 @@ void main(){
   float lace = (smoothstep(10., 1.5, d) * .20 + .09) * smoothstep(7.5, 3., vV) + smoothstep(9., 3., d) * smoothstep(6.2, 7.6, vV) * smoothstep(10.5, 8.5, vV) * .34;
   float amount = max(max(max(crash, outer), max(tip, splash)), max(curtain, lace)); float cell = texture2D(tNoise, vUv * vec2(.23, .15)).g * .62 + texture2D(tNoise, vUv * vec2(.61, .42) + .3).g * .38; float edge = 1. - amount * 1.04;
   float foam = smoothstep(edge - .04, edge + .20, cell) * smoothstep(.0, .12, amount); foam = max(foam, smoothstep(.72, 1., amount) * .92);
-  float relief = texture2D(tNoise, vUv * vec2(.31, .26) + vec2(0., uTime * .1)).r; float shade = clamp(dot(N, uSun) * .5 + .5, 0., 1.);
-  vec3 white = uFoam * (mix(.24, .78, shade * shade) * (.42 + .95 * relief)) + uGlow * .07 * shade; white = mix(white, white * (uMid * 2. + .35), uInside * .55); c = mix(c, white, foam);
+  // 부서진 물: 뭉게뭉게 끓는 덩어리와 그 위의 잔거품. 늘어난 단면 좌표 대신 공간 좌표를 쓴다
+  float heap = max(max(crash, outer * .8), splash); vec2 w = vec2(vUv.x, vP.y * 1.25 - vP.z * .85), roll = vec2(uTime * .10, -uTime * .55);
+  float relief = mix(texture2D(tNoise, vUv * vec2(.31, .26) + vec2(0., uTime * .1)).r, texture2D(tNoise, w * .17 + roll * .5).r * .55 + texture2D(tNoise, w * .43 + roll).r * .45, heap);
+  float bubble = texture2D(tNoise, w * .62 + roll * 1.3).g * .6 + texture2D(tNoise, w * 1.7 + roll * 2.).g * .4, puff = smoothstep(.30, .68, relief);
+  float shade = clamp(dot(N, uSun) * .5 + .5, 0., 1.); vec3 white = uFoam * (mix(.24, .78, shade * shade) * (.42 + .95 * relief)) + uGlow * .07 * shade;
+  vec3 cloud = mix(uFoam * .40 + uMid * .55 + uDeep * .5, uFoam * 1.02 + uSunColor * .035, puff * (.45 + .55 * shade)) * (.80 + .34 * bubble * near); white = mix(white, cloud, heap);
+  white = mix(white, white * (uMid * 2. + .35), uInside * .55 * (1. - heap)); c = mix(c, white, foam);
   // 보드가 스치는 자리의 어두운 그늘
   c *= 1. - .45 * smoothstep(uBoard.w, uBoard.w * .2, distance(vP, uBoard.xyz)) * (1. - foam);
   // ---- 밤바다의 생물 발광: 물이 흔들리는 곳만 빛난다

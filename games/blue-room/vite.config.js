@@ -1,1 +1,1 @@
-export default { base: './', build: { chunkSizeWarningLimit: 1200 } };
+export default { base: './', assetsInclude: ['**/*.glb'], build: { chunkSizeWarningLimit: 2000 } };

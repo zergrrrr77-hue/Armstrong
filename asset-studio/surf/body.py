@@ -6,12 +6,13 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from rig import BI, BONES, norm
 from human import DATA
+from sheet import _islands
 
 ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
 TIE = np.array([0, 1.664, -.050])          # 머리를 묶은 자리
 NAPE = norm(np.array([0, .30, -.95]))      # 묶은 자리에서 바깥으로 나가는 방향
 TRIS = dict(suit=6000, head=4900, hand=1250, foot=680)
-HAIRLINE = np.array([[0, 1.680], [25, 1.677], [42, 1.666], [56, 1.640], [66, 1.612], [74, 1.590], [82, 1.584], [90, 1.600], [104, 1.604], [118, 1.580], [132, 1.545], [150, 1.518], [180, 1.505]])
+HAIRLINE = np.array([[0, 1.680], [25, 1.677], [40, 1.666], [52, 1.644], [60, 1.618], [65, 1.590], [70, 1.584], [74, 1.612], [84, 1.617], [94, 1.610], [102, 1.580], [116, 1.552], [132, 1.532], [150, 1.516], [180, 1.505]])
 
 
 def hairline(p):
@@ -27,12 +28,7 @@ class Src:
         s.n = norm(n); mask = {}
         for k in ('lips', 'eyelids', 'scalp'):
             ids = np.array([int(i) for i in json.load(gzip.open(f'{DATA}/uv_layers/{k}_solid.json.gz'))]); m = np.zeros(len(H.v)); m[np.unique(H.f[ids])] = 1; mask[k] = m
-        ear = np.zeros(len(H.v))
-        for side in 'lr':
-            for line in gzip.open(f'{DATA}/targets/ears/{side}-ear-scale-incr.target.gz', 'rt'):
-                p = line.split()
-                if len(p) == 4 and p[0][0] != '#': ear[int(p[0])] = np.linalg.norm([float(x) for x in p[1:]])
-        ear /= ear.max(); y = H.v; ear *= ((np.abs(y[:, 0]) - np.interp(y[:, 1], [1.52, 1.56, 1.60, 1.64], [.0665, .0690, .0705, .0705])) > 0)   # 머리에서 떨어져 나온 귓바퀴만
+        e = np.hypot((H.v[:, 2] - .046) / .022, (H.v[:, 1] - 1.583) / .037); ear = ss(1.12, .92, e) * (np.abs(H.v[:, 0]) > .06)
         s.A = np.stack([mask['lips'], mask['eyelids'], ear], 1); s.S = H.S
         s.tri = np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]]); s.bvh = BVHTree.FromPolygons([Vector(x) for x in H.v], s.tri.tolist())
 
@@ -174,15 +170,26 @@ def build(H):
             b.normal_update()
         N = _smooth_normals(b); r = _decimate(b, tris, sym); parts.append((name, r, _surface(r, b, N)))
     skin('head', mid[:, 1] > 1.40, collar - cn * .016, cn, 1, TRIS['head'], True)
-    skin('hand', mid[:, 0] > .36, wrist - fore * .014, fore, 1, TRIS['hand'], False)
-    skin('foot', (mid[:, 1] < .3) & (mid[:, 0] > 0), ankle + [0, .014, 0], [0, 1, 0], -1, TRIS['foot'], False)
+    skin('hand', mid[:, 0] > .36, wrist - fore * .030, fore, 1, TRIS['hand'], False)
+    skin('foot', (mid[:, 1] < .3) & (mid[:, 0] > 0), ankle + [0, .040, 0], [0, 1, 0], -1, TRIS['foot'], False)
     out = []
     for name, b, n in parts:
-        v, F, UV = _arrays(b); W, A = src.at(v); out.append(dict(name=name, v=v, n=n, F=np.array(F), UV=np.array(UV), W=W, A=A)); print(name, len(F))
+        v, F, UV = _arrays(b); F, UV = np.array(F), np.array(UV); inner = np.zeros(len(v))
+        if name == 'head':   # 입안 조각은 UV가 따로 떨어져 있다. 정점을 나눠 안쪽이라고 적어 둔다
+            isl = _islands(F, UV)
+            for i in range(isl.max() + 1):
+                k = isl == i; q = v[F[k]].reshape(-1, 3)
+                if np.abs(q[:, 0]).max() < .05 and 1.44 < q[:, 1].min() and q[:, 1].max() < 1.58 and k.sum() > 30: use, inv = np.unique(F[k], return_inverse=True); F[k] = inv.reshape(-1, 3) + len(v); v, n, inner = np.concatenate([v, v[use]]), np.concatenate([n, n[use]]), np.concatenate([inner, np.ones(len(use))]); print('입안', k.sum())
+        W, A = src.at(v); out.append(dict(name=name, v=v, n=n, F=F, UV=UV, W=W, A=np.column_stack([A, inner]))); print(name, len(F))
     # 눈: 앞쪽 반구만. 위(y)와 옆(x) 좌표를 그대로 텍스처에 쓴다
     e = H.f[H.groups == 'helper-l-eye']; c = H.J['eyeL']; use, inv = np.unique(e, return_inverse=True); v = H.v[use]; e = inv.reshape(e.shape); c = (v.min(0) + v.max(0)) / 2; R = np.ptp(v, axis=0).max() / 2; e = e[(v[e].mean(1)[:, 2] - c[2]) > R * .25]; T = np.concatenate([e[:, :3], e[:, [0, 2, 3]]]); T = T[np.array([len(set(t)) == 3 for t in T])]; use, inv = np.unique(T, return_inverse=True); v = v[use]; W = np.zeros((len(v), len(BONES))); W[:, BI['eyeL']] = 1
     H.eye = (c, R); out.append(dict(name='eye', v=v, n=norm(v - c), F=inv.reshape(-1, 3), uvv=np.stack([(v[:, 0] - c[0]) / R * .5 + .5, .5 - (v[:, 1] - c[1]) / R * .5], 1), W=W))
     e = H.f[H.groups == 'helper-upper-teeth']; use, inv = np.unique(e, return_inverse=True); v = H.v[use]; e = inv.reshape(e.shape); e = e[v[e].mean(1)[:, 2] > np.percentile(v[:, 2], 35)]; T = np.concatenate([e[:, :3], e[:, [0, 2, 3]]]); T = T[np.array([len(set(t)) == 3 for t in T])]; W = np.zeros((len(v), len(BONES))); W[:, BI['head']] = 1; c = v.mean(0); out.append(dict(name='teeth', v=v, n=norm((v - c) * [1, .2, 1] + [0, 0, .012]), F=T, uvv=np.stack([(v[:, 0] - v[:, 0].min()) / np.ptp(v[:, 0]), (v[:, 1].max() - v[:, 1]) / np.ptp(v[:, 1])], 1), W=W))
     for i, (v, n, uv, F, W) in enumerate(hair(H)): out.append(dict(name='hair', v=v, n=n, F=F, uvv=uv, W=W))
     v, n, F, W = H.band; out.append(dict(name='band', v=v, n=n, F=F, uvv=np.tile([.5, .5], (len(v), 1)), W=W))
+    # 뒷발목의 리쉬 고리: 다리 둘레를 따라 감는다
+    sv = out[0]['v']; q = sv[(np.abs(sv[:, 1] - .158) < .022) & (sv[:, 0] > 0)]; c = q.mean(0); a = np.arctan2(q[:, 2] - c[2], q[:, 0] - c[0]); d = np.hypot(q[:, 2] - c[2], q[:, 0] - c[0]); V, N = [], []
+    for y, o in ((.139, .0005), (.142, .0062), (.170, .0066), (.173, .0005)):
+        for t in np.linspace(0, 2 * np.pi, 15): k = np.exp(-(np.angle(np.exp(1j * (a - t))) / .35) ** 2); r = (d * k).sum() / k.sum() + o; tab = 1 + .16 * np.exp(-(np.angle(np.exp(1j * (t + np.pi / 2))) / .3) ** 2) * (o > .002); V.append([c[0] + np.cos(t) * r * tab, y, c[2] + np.sin(t) * r * tab]); N.append([np.cos(t), (.6 if y > .16 else -.6) * (o < .002), np.sin(t)])
+    F = np.array([f for i in range(3) for j in range(14) for f in ([i * 15 + j, i * 15 + 15 + j, i * 15 + j + 1], [i * 15 + j + 1, i * 15 + 15 + j, i * 15 + 16 + j])]); W = np.zeros((len(V), len(BONES))); W[:, BI['shinL']] = 1; out.append(dict(name='band', v=np.array(V), n=norm(np.array(N)), F=F, uvv=np.tile([.5, .5], (len(V), 1)), W=W))
     return out

@@ -22,7 +22,7 @@ const store = () => { try { localStorage.setItem('blue-room', JSON.stringify(sav
 const buzz = (p: number | number[]) => { if (save.buzz) try { navigator.vibrate?.(p); } catch { /* 진동이 없는 기기 */ } };
 
 // ---- 상태
-let screen: Screen = 'load', back: Screen = 'title', spot: SpotSpec = SPOTS[0], heat: number[] = [], number = 0, ride = demo(), slow = 1, freeze = 0, acc = 0, last = 0, shown = 0, ended = 0, wet = 0, lesson = 0, lessonTime = 0, lessonUp = 0, ahead: unknown = null;
+let screen: Screen = 'load', back: Screen = 'title', spot: SpotSpec = SPOTS[0], heat: number[] = [], number = 0, ride = demo(), slow = 1, freeze = 0, acc = 0, last = 0, shown = 0, ended = 0, wet = 0, sunk = 0, lesson = 0, lessonTime = 0, lessonUp = 0, ahead: unknown = null;
 const text = (id: string, v: string) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
 function demo(): Ride { const r = new Ride(new Wave({ height: 3.3, pace: .9, hollow: 1, sections: [['takeoff', 10], ['barrel', 2400], ['close', 40]] })); r.state = 'ride'; r.speed = 8; return r; }
 function show(s: Screen): void { screen = s; frame.dataset.screen = s; thumb.enabled = s === 'ride'; if (s !== 'ride') thumb.release(); }
@@ -49,7 +49,7 @@ function handle(e: RideEvent): void {
     sound.play(e.cue, e.power, e.step); const h = HAPTIC[e.cue]; if (h) buzz(h);
     if (e.cue === 'land') { freeze = .045; stage.shake += 1.6; stage.kick = 1; stage.burst(ride, 70, 4.5); } else if (e.cue === 'landHard') { stage.shake += 2.6; stage.burst(ride, 60, 3.5); }
     else if (e.cue === 'launch') { stage.kick = .7; stage.burst(ride, 46, 3.2); } else if (e.cue === 'spray') { freeze = .03 * e.power; stage.shake += e.power; stage.burst(ride, Math.round(50 * e.power), 5.2 * e.power + 1); }
-    else if (e.cue === 'tubeOut') { stage.spit(ride, 46); stage.kick = 1.3; stage.shake += 1.5; wet = .8; } else if (e.cue === 'tubeIn') wet = .45; else if (e.cue === 'wipeout') { freeze = .07; stage.shake += 4; wet = 1.1; } else if (e.cue === 'wobble') stage.shake += 1.2;
+    else if (e.cue === 'tubeOut') { stage.spit(ride, 46); stage.kick = 1.3; stage.shake += 1.5; wet = .8; } else if (e.cue === 'tubeIn') wet = .45; else if (e.cue === 'wipeout') { try { $('ahead').getAnimations().forEach(a => a.cancel()); } catch { /* 오래된 브라우저 */ } freeze = .07; stage.shake += 4; wet = 1.1; } else if (e.cue === 'wobble') stage.shake += 1.2;
   } else if (e.type === 'move') {
     const m = $('move'); m.children[0].textContent = e.label; m.children[1].textContent = `+${e.points.toFixed(1)}${e.repeat > 1 ? '  반복 감점' : e.step > 2 ? `  연속 ${e.step}` : ''}`; try { m.getAnimations().forEach(a => a.cancel()); m.animate([{ opacity: 0, transform: 'scale(.7)' }, { opacity: 1, transform: 'scale(1.08)', offset: .1 }, { opacity: 1, transform: 'none', offset: .18 }, { opacity: 1, offset: .75 }, { opacity: 0 }], { duration: 1500, easing: 'ease-out' }); } catch { /* 오래된 브라우저 */ }
   } else { ended = e.clean ? 1.5 : .05; stage.setShot('end'); $('tube').classList.remove('on'); }
@@ -104,6 +104,7 @@ function tick(now: number): void {
   if (screen === 'ride') { acc += step; while (acc >= STEP) { acc -= STEP; ride.step(STEP, thumb); } for (const e of ride.events.splice(0)) handle(e); teach(dt); hud(dt); if (ended > 0 && (ended -= dt) <= 0) finish(); sound.setMusic(ended > 0 ? 'ride' : ride.flow > .55 ? 'flow' : 'ride'); }
   else if (screen === 'title') { ride.time += step; ride.x = ride.wave.peel(ride.time) - 1.5; ride.r = .34 + .05 * Math.sin(ride.time * .9); ride.heading = .04 * Math.cos(ride.time * .9); ride.wave.at(ride.x, ride.time, ride.local); ride.tube = 1; ride.speed = 7; glue(); if (ride.time > 260) ride.time = 1; }
   else { ride.time += step; ride.x += 7 * step; ride.wave.at(ride.x, ride.time, ride.local); glue(); }
+  const under = (screen === 'ride' || screen === 'wave') && ride.cause && ride.local.d < 1.5 && (ride.state === 'wipeout' ? ride.t > .32 : ride.state === 'done') ? 1 : 0; sunk = under ? Math.min(1, sunk + dt * 4) : Math.max(0, sunk - dt * 5); stage.sunk = sunk;
   wet *= Math.exp(-1.9 * dt); $('wet').style.opacity = Math.min(1, wet).toFixed(2); stage.update(ride, step, now);
   sound.mix({ speed: screen === 'ride' ? ride.speed : 5, carve: screen === 'ride' ? stage.carve : 0, curl: Math.abs(ride.local.d), tube: screen === 'ride' ? ride.tube : .35, air: ride.state === 'air' ? 1 : 0, under: ride.state === 'wipeout' ? 1 : 0 });
 }

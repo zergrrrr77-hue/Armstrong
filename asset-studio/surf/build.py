@@ -14,7 +14,7 @@ def main(stage):
     if stage <= 0 or not os.path.exists(c):
         H = rig.surfer(); P = body.build(H); corner = sheet.pack(P); g = sheet.merge(P, corner); B = board.shape(); pickle.dump((H, g, corner, B), open(c, 'wb'))
     H, g, corner, B = pickle.load(open(c, 'rb')); v, n, uv, tri = B; print('몸', len(g['tri']), '보드', len(tri), '정점', len(g['v']))
-    glb.write(OUT + '/rider.glb', [('body', g), ('board', dict(v=v, n=n, uv=uv, tri=tri, W=np.eye(len(rig.BONES))[np.zeros(len(v), int)]))], rig.BONES, H.J)
+    glb.write(ROOT + '/games/blue-room/src/view/rider.glb', [('body', g), ('board', dict(v=v, n=n, uv=uv, tri=tri, W=np.eye(len(rig.BONES))[np.zeros(len(v), int)]))], rig.BONES, H.J)
     # 발바닥: 기본 자세에서 뒤꿈치, 앞꿈치, 발가락 끝이 닿는 점
     foot = g['v'][(g['part'] == g['names'].index('foot')) & (g['mir'] == 0)]; low = foot[foot[:, 1] < .012]; f4 = lambda a: [round(float(x), 5) for x in a]; xs = np.linspace(-.925, .925, 38)
     data = dict(bones=rig.BONES, joints={b: f4(H.J[b]) for b in rig.BONES}, curl={s: f4(H.curl[s]) for s in 'LR'}, mid={s: f4(H.mid[s]) for s in 'LR'}, hair={k: [f4(p) for p in v] for k, v in H.hair.items()}, sole=dict(heel=f4([low[:, 0].mean(), 0, low[:, 2].min()]), ball=f4([H.J['toeL'][0], 0, H.J['toeL'][2]]), tip=f4([low[:, 0].mean(), 0, low[:, 2].max()]), y=round(float(foot[:, 1].min()), 5)),

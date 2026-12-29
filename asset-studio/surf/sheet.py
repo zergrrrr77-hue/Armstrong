@@ -49,7 +49,7 @@ def merge(parts, corner):
         if 'UV' in p: idx, uv = F.reshape(-1), p['UV'].reshape(-1, 2)
         else: o, u, d = corner[p['name']]; w = p['uvv']; idx = np.arange(len(p['v'])); uv = o + w[:, :1] * (u - o) + w[:, 1:] * (d - u)
         q = np.concatenate([idx[:, None], np.round(uv * 40000)], 1).astype(np.int64); _, first, inv = np.unique(q, axis=0, return_index=True, return_inverse=True); inv = inv.reshape(-1); f = inv.reshape(-1, 3) if 'UV' in p else inv[F]; i = idx[first]; f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]
-        A = p['A'][i] if 'A' in p else np.zeros((len(i), 3))
+        A = p['A'][i] if 'A' in p else np.zeros((len(i), 4))
         for m in ((0, 1) if p['name'] in ('hand', 'foot', 'eye') else (0,)):
             s = np.array([-1, 1, 1]) if m else 1; W = p['W'][i]; W = W[:, flip] if m else W
             for k, val in (('v', p['v'][i] * s), ('n', p['n'][i] * s), ('uv', uv[first]), ('W', W), ('A', A), ('part', np.full(len(i), j)), ('mir', np.full(len(i), m))): out[k].append(val)
