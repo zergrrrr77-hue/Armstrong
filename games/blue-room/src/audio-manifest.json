@@ -1,0 +1,165 @@
+{
+ "wrap": 0.25,
+ "beds": {
+  "rush": {
+   "gain": 0.2174,
+   "length": 4.0
+  },
+  "rail": {
+   "gain": 0.4542,
+   "length": 3.0
+  },
+  "roar": {
+   "gain": 0.1515,
+   "length": 7.0
+  },
+  "tube": {
+   "gain": 0.2171,
+   "length": 4.5
+  },
+  "wind": {
+   "gain": 0.4158,
+   "length": 4.0
+  },
+  "under": {
+   "gain": 0.5189,
+   "length": 5.0
+  }
+ },
+ "sfx": {
+  "ui": {
+   "n": 1,
+   "gain": 0.5256
+  },
+  "start": {
+   "n": 1,
+   "gain": 0.6222
+  },
+  "popup": {
+   "n": 2,
+   "gain": 1.1701
+  },
+  "carve": {
+   "n": 3,
+   "gain": 0.5739
+  },
+  "spray": {
+   "n": 3,
+   "gain": 0.6445
+  },
+  "lip": {
+   "n": 3,
+   "gain": 0.658
+  },
+  "launch": {
+   "n": 2,
+   "gain": 1.0084
+  },
+  "grab": {
+   "n": 2,
+   "gain": 1.0826
+  },
+  "land": {
+   "n": 3,
+   "gain": 1.5352
+  },
+  "landHard": {
+   "n": 2,
+   "gain": 0.6802
+  },
+  "tubeIn": {
+   "n": 1,
+   "gain": 0.6688
+  },
+  "tubeOut": {
+   "n": 1,
+   "gain": 0.4757
+  },
+  "close": {
+   "n": 1,
+   "gain": 0.8332
+  },
+  "wobble": {
+   "n": 3,
+   "gain": 1.078
+  },
+  "wipeout": {
+   "n": 1,
+   "gain": 0.7564
+  },
+  "score": {
+   "n": 2,
+   "gain": 0.4984
+  },
+  "best": {
+   "n": 1,
+   "gain": 1.0263
+  },
+  "result": {
+   "n": 1,
+   "gain": 0.5446
+  }
+ },
+ "music": {
+  "dawn": {
+   "beat": 0.625,
+   "key": -3,
+   "title": {
+    "gain": 0.4951,
+    "length": 20.0
+   },
+   "ride": {
+    "gain": 0.4948,
+    "length": 40.0
+   },
+   "flow": {
+    "gain": 0.3621,
+    "length": 20.0
+   },
+   "result": {
+    "gain": 0.5492,
+    "length": 20.0
+   }
+  },
+  "noon": {
+   "beat": 0.51725,
+   "key": 4,
+   "title": {
+    "gain": 0.5296,
+    "length": 16.552
+   },
+   "ride": {
+    "gain": 0.4754,
+    "length": 33.104
+   },
+   "flow": {
+    "gain": 0.3639,
+    "length": 16.552
+   },
+   "result": {
+    "gain": 0.5128,
+    "length": 16.552
+   }
+  },
+  "night": {
+   "beat": 0.5555833333333333,
+   "key": 3,
+   "title": {
+    "gain": 0.5252,
+    "length": 17.778666666666666
+   },
+   "ride": {
+    "gain": 0.5203,
+    "length": 35.55733333333333
+   },
+   "flow": {
+    "gain": 0.3458,
+    "length": 17.778666666666666
+   },
+   "result": {
+    "gain": 0.6102,
+    "length": 17.778666666666666
+   }
+  }
+ }
+}

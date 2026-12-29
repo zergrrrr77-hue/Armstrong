@@ -7,3 +7,4 @@ __pycache__/
 # 재배포 제한 자료 (SMPL-X 등)
 asset-studio/research-only/*
 !asset-studio/research-only/README.md
+__pycache__/
