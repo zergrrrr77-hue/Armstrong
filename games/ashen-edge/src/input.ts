@@ -46,7 +46,7 @@ export class Controls {
     const k = (c: string) => this.keys.has(c) ? 1 : 0;
     let x = k('KeyD') - k('KeyA'), y = k('KeyW') - k('KeyS');
     let guard = this.guardMouse;
-    const pad = navigator.getGamepads?.().find(p => p?.connected && p.mapping === 'standard');
+    const pad = gamepads().find(p => p?.connected && p.mapping === 'standard');
     if (pad) {
       const [sx, sy] = stick(pad.axes[0], pad.axes[1]), [rx, ry] = stick(pad.axes[2], pad.axes[3]);
       if (sx || sy) { x = sx; y = -sy; }
@@ -68,7 +68,7 @@ export class Controls {
   }
 
   rumble(strong: number, weak: number, duration: number): void {
-    const pad = navigator.getGamepads?.().find(p => p?.connected);
+    const pad = gamepads().find(p => p?.connected);
     pad?.vibrationActuator?.playEffect('dual-rumble', { strongMagnitude: strong, weakMagnitude: weak, duration }).catch(() => {});
   }
 }
@@ -78,4 +78,11 @@ function stick(x: number, y: number): [number, number] {
   if (len < dead) return [0, 0];
   const k = Math.min(1, (len - dead) / (1 - dead)) / len;
   return [x * k, y * k];
+}
+
+/** 일부 웹 환경은 게임패드 접근을 예외로 막는다. 그때는 키보드와 마우스만 쓴다. */
+let padBlocked = false;
+function gamepads(): (Gamepad | null)[] {
+  if (padBlocked) return [];
+  try { return [...navigator.getGamepads()]; } catch { padBlocked = true; return []; }
 }

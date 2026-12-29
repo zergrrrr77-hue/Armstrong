@@ -61,6 +61,11 @@ export class Stage {
     for (const actor of [this.player, this.boss]) if (actor) { this.scene.remove(actor.root); actor.dispose(); }
     this.player = this.make('player'); this.boss = this.make('boss');
     this.scene.add(this.player.root, this.boss.root);
+    // 역광에서도 두 사람의 형태가 읽히도록 하늘빛을 배경보다 강하게 받는다.
+    for (const actor of [this.player, this.boss]) actor.root.traverse(o => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if (m?.isMeshStandardMaterial) { m.envMap = this.arena.environment; m.envMapIntensity = 2.1; }
+    });
     this.arena.setPhase(1);
     this.yaw = 0; this.pitch = 0.2; this.lockOn = true; this.shake = this.kick = 0; this.post.drain = 0;
   }
@@ -85,6 +90,8 @@ export class Stage {
   }
 
   impact(shake: number, kick = 0): void { this.shake = Math.max(this.shake, shake); this.kick = Math.max(this.kick, kick); }
+
+  cutTrail(who: 'player' | 'boss'): void { this.trails[who].clear(); }
 
   private trail(who: 'player' | 'boss', f: Fighter, dt: number): void {
     const a = f.state === 'attack' ? ATTACKS[f.attack!] : null, actor = this[who];
@@ -126,14 +133,14 @@ export class Stage {
   /** 장면마다 카메라가 있을 곳(want)과 바라볼 곳(wantLook)을 정한다. */
   private aim(w: World, sec: number): void {
     const p = w.player, b = w.boss, t = this.shotTime / 1000;
-    let fov = 56;
+    let fov = 52;
     if (this.shot === 'title') {
       // 보스의 등 뒤 역광을 천천히 훑는다.
       const a = 0.62 + Math.sin(t * 0.06) * 0.22;
       this.want.set(b.x - Math.sin(a) * 5.2, 0.75, b.z - Math.cos(a) * 5.2); this.wantLook.set(b.x + 1.5, 1.75, b.z); fov = 42;
     } else if (this.shot === 'intro') {
       if (t < 2.6) { const k = smooth(t / 2.6); this.want.set(b.x + 1.1 - k * 0.7, 0.5 + k * 1.5, b.z - 2.3 - k * 0.5); this.wantLook.set(b.x, 1.1 + k * 0.95, b.z); fov = 38; }
-      else { const k = smooth((t - 2.6) / 2); this.fight(w, 1); this.want.lerp(P.set(p.x + 2.6, 1.0, p.z + 1.2), 1 - k); this.wantLook.lerp(P.set(p.x, 1.35, p.z), 1 - k); fov = 44 + 12 * k; }
+      else { const k = smooth((t - 2.6) / 2); this.fight(w, 1); this.want.lerp(P.set(p.x - 1.25, 1.25, p.z + 2.5), 1 - k); this.wantLook.lerp(P.set(p.x, 1.4, p.z), 1 - k); fov = 44 + 8 * k; }
     } else if (this.shot === 'end') {
       const f = w.over === 'won' ? p : b, a = f.yaw + Math.PI * 0.82 + t * 0.09, d = 4.4 - smooth(t / 5) * 0.8;
       P.set(f.x + Math.sin(a) * d, 0.9 + smooth(t / 6) * 0.5, f.z + Math.cos(a) * d);
@@ -146,13 +153,14 @@ export class Stage {
   private fight(w: World, sec: number): void {
     const p = w.player, b = w.boss, d = w.distance();
     if (this.lockOn) {
-      const yaw = Math.atan2(b.x - p.x, b.z - p.z);
+      // 어깨 너머로 비스듬히 본다: 주인공이 보스의 칼을 가리지 않는다.
+      const yaw = Math.atan2(b.x - p.x, b.z - p.z) + 0.40 * Math.min(1, 3.2 / Math.max(d, 1));
       this.yaw = wrap(this.yaw + wrap(yaw - this.yaw) * (1 - Math.exp(-(d < 1.4 ? 5 : 8) * sec)));
-      this.pitch += (0.17 - this.pitch) * (1 - Math.exp(-4 * sec));
+      this.pitch += (0.235 - this.pitch) * (1 - Math.exp(-4 * sec));
     }
-    const ahead = this.lockOn ? Math.min(1.7, d * 0.26) : 0, sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), shoulder = 0.62;
+    const ahead = this.lockOn ? Math.min(1.7, d * 0.26) : 0, sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), shoulder = 0.55;
     this.focus.lerp(P.set(p.x + sy * ahead, 1.45, p.z + cy * ahead), 1 - Math.exp(-11 * sec));
-    const back = 4.2 + (this.lockOn ? Math.min(1.5, d * 0.13) : 0) - this.kick * 0.6, cp = Math.cos(this.pitch);
+    const back = 4.0 + (this.lockOn ? Math.min(1.5, d * 0.13) : 0) - this.kick * 0.6, cp = Math.cos(this.pitch);
     this.want.set(this.focus.x - sy * back * cp - cy * shoulder, Math.max(0.3, this.focus.y + 0.25 + Math.sin(this.pitch) * back), this.focus.z - cy * back * cp + sy * shoulder);
     this.wantLook.set(this.focus.x - cy * shoulder * 0.7, this.focus.y, this.focus.z + sy * shoulder * 0.7);
   }

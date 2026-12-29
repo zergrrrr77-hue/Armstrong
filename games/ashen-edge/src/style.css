@@ -35,7 +35,7 @@ input[type=range]{width:100%;accent-color:var(--ember)}input[type=checkbox]{floa
 @keyframes hurt{from{opacity:.8}to{opacity:0}}.pulse{animation:pulse .45s ease-out}@keyframes pulse{from{transform:scaleY(4);filter:brightness(2.2)}}
 .letterbox{position:fixed;left:0;right:0;height:11vh;background:#000;pointer-events:none;transition:transform .8s cubic-bezier(.6,0,.2,1)}.top{top:0;transform:translateY(-101%)}.bottom{bottom:0;transform:translateY(101%)}
 .cinema .letterbox{transform:none}.cinema #hud{opacity:0}
-#card{position:fixed;left:0;right:0;top:44%;text-align:center;pointer-events:none;opacity:0;transition:opacity .9s;text-shadow:0 0 34px #000,0 2px 8px #000}#card.on{opacity:1}
+#card{position:fixed;left:0;right:0;top:62%;text-align:center;pointer-events:none;opacity:0;transition:opacity .9s;text-shadow:0 0 34px #000,0 2px 8px #000}#card.on{opacity:1}
 #card strong{display:block;font-size:clamp(38px,5.4vw,78px);line-height:1.15}#card span{font-size:19px}#card.won strong{color:#ffd59b}#card.lost strong{color:#e2503c}
 #perf{position:fixed;right:10px;bottom:8px;font:12px ui-monospace,monospace;background:rgba(0,0,0,.6);padding:3px 8px}
 @media(max-height:640px){#menu{padding-top:24px;gap:10px}h1{font-size:44px}}

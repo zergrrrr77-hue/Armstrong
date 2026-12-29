@@ -16,5 +16,5 @@ for (const page of ['warriors', 'arena', 'audio']) {
 }
 rmSync(join(target, 'dev'), { recursive: true });
 mkdirSync(join(out, 'images'), { recursive: true });
-for (const f of ['index.html', 'images']) cpSync(join(here, f), join(out, f), { recursive: true });
+for (const f of ['index.html', 'images', 'title.woff2', 'OFL.txt']) cpSync(join(here, f), join(out, f), { recursive: true });
 console.log('완성: ' + out);

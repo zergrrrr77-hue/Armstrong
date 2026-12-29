@@ -76,7 +76,7 @@ function start(): void {
   stage.reset(); accumulator = slow = 0; hintAt = 0; $('hurt').classList.remove('on'); hideCard();
   $('heals').replaceChildren(...Array.from({ length: world.heals }, () => document.createElement('i')));
   sound.setMusic('fight1');
-  if (first) { mode = 'intro'; stage.setShot('intro'); document.body.classList.add('cinema'); showCard('재의 검객', '', ''); setTimeout(() => { if (mode === 'intro') hideCard(); }, 2500); }
+  if (first) { mode = 'intro'; stage.setShot('intro'); document.body.classList.add('cinema'); showCard('재의 검객', '', ''); }
   else begin();
 }
 let resume: Mode = 'fight';
@@ -142,7 +142,7 @@ function react(e: GameEvent): void {
     }
     case 'guard': stage.impacts.clash(AT, 0.3); stage.impacts.burst(AT, 10, 4, 12); stage.impact(0.35); controls.rumble(0.2, 0.5, 60); break;
     case 'parry':
-      stage.player.deflect(e.perfect); if (e.melee) stage.boss.repelled(e.perfect);
+      stage.player.deflect(e.perfect); if (e.melee) { stage.cutTrail('boss'); stage.boss.repelled(e.perfect); }
       AT.y = 1.38; stage.impacts.clash(AT, e.perfect ? 1 : 0.45); stage.impacts.burst(AT, e.perfect ? 110 : 22, e.perfect ? 11 : 5.5, e.perfect ? 130 : 30);
       stage.impact(e.perfect ? 1.05 : 0.4, e.perfect ? 1 : 0.15); controls.rumble(e.perfect ? 0.8 : 0.3, 1, e.perfect ? 160 : 70);
       if (e.perfect) {
@@ -197,10 +197,10 @@ function steps(dt: number): void {
 }
 function frame(now: number): void {
   requestAnimationFrame(frame);
-  const raw = now - last, dt = Math.min(100, raw); last = now;
+  const raw = Math.max(0, now - last), dt = Math.min(100, raw); last = now;
   const move = controls.poll(dt), live = mode === 'fight' || mode === 'ending';
   let frozen = false;
-  if (mode === 'intro') { if (controls.pressed.length && stage.shotTime > 400 || stage.shotTime > INTRO) begin(); controls.pressed.length = 0; }
+  if (mode === 'intro') { if (stage.shotTime > 1900) hideCard(); if (controls.pressed.length && stage.shotTime > 400 || stage.shotTime > INTRO) begin(); controls.pressed.length = 0; }
   if (live) {
     if (controls.toggleLock) { stage.lockOn = !stage.lockOn; controls.toggleLock = false; }
     if (!stage.lockOn) { stage.yaw -= controls.lookX; stage.pitch = Math.min(1.2, Math.max(-0.2, stage.pitch + controls.lookY)); }

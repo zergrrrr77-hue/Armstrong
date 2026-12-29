@@ -20,13 +20,16 @@ export class Trail {
     this.mesh = new THREE.Mesh(this.geometry, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
       uniforms: { color: { value: new THREE.Color(color).multiplyScalar(intensity) } },
-      vertexShader: 'attribute vec2 fade; varying vec2 f; void main(){ f = fade; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `uniform vec3 color; varying vec2 f;
+      vertexShader: 'attribute vec2 fade; varying vec2 f; varying float near; void main(){ f = fade; near = smoothstep(1.6, 3.4, -(modelViewMatrix * vec4(position, 1.)).z); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `uniform vec3 color; varying vec2 f; varying float near;
         void main(){ float edge = pow(f.y, 3.) + pow(f.y, 24.) * 2.2; float streak = .75 + .25 * sin(f.y * 70. + f.x * 5.);
-          gl_FragColor = vec4(color * edge * streak * f.x * f.x, 1.); }`,
+          gl_FragColor = vec4(color * edge * streak * f.x * f.x * near, 1.); }`,
     }));
     this.mesh.frustumCulled = false; this.mesh.visible = false;
   }
+
+  /** 칼이 튕기면 궤적을 끊는다. */
+  clear(): void { this.samples.length = 0; this.mesh.visible = false; }
 
   update(live: boolean, hilt: THREE.Vector3, tip: THREE.Vector3, dt: number): void {
     for (const s of this.samples) s.age += dt;

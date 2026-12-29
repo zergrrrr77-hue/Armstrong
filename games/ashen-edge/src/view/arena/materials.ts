@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { SUN } from './atmosphere.ts';
+
+const SUN_GLSL = `vec3(${SUN.toArray().map(v => v.toFixed(5)).join(', ')})`;
 
 /** 넓은 얼룩, 재, 그을음에 쓰는 이음매 없는 잡음. r 큰 무늬, g 중간, b 잔무늬 */
 export function noiseTexture(size = 256): THREE.DataTexture {
@@ -43,6 +46,6 @@ export function weather(m: THREE.MeshStandardMaterial, noise: THREE.Texture, kin
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 1.0, ashK);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize(vNormal) * faceDirection, ashK * ${kind === 'ground' ? '0.15' : '0.6'}));`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
-{ float ba = vColor.a; reflectedLight.indirectDiffuse *= ba * mix(0.8, 1.0, ba); reflectedLight.indirectSpecular *= ba * ba; reflectedLight.directDiffuse *= mix(0.62, 1.0, ba); ${kind === 'paving' || kind === 'ground' ? 'reflectedLight.directSpecular *= 0.3; // 낮은 해가 바닥에서 하얗게 번져 전투원을 가리지 않게' : 'reflectedLight.directSpecular *= 0.6;'}\n}`);
+{ float ba = vColor.a; reflectedLight.indirectDiffuse *= ba * mix(0.8, 1.0, ba); reflectedLight.indirectSpecular *= ba * ba; reflectedLight.directDiffuse *= mix(0.62, 1.0, ba); ${kind === 'stone' ? `float lit = mix(0.06, 1.0, smoothstep(0.12, 0.42, dot(normalize(vWN), ${SUN_GLSL}))); reflectedLight.directDiffuse *= lit; reflectedLight.directSpecular *= lit; // 역광 벽의 벽돌 모서리마다 금색 선이 그려지지 않게` : ''} ${kind === 'paving' ? 'reflectedLight.directDiffuse *= smoothstep(0.55, 0.97, vWN.y);' : ''} ${kind === 'paving' || kind === 'ground' ? 'reflectedLight.directSpecular *= 0.3; // 낮은 해가 바닥에서 하얗게 번져 전투원을 가리지 않게' : 'reflectedLight.directSpecular *= 0.6;'}\n}`);
   };
 }
