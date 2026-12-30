@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#091729">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BoxScan">
+<title>BoxScan</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="home">
+  <header><h1 id="title">BoxScan</h1><button id="openList" class="link">목록 보기</button></header>
+  <section id="cam">
+    <video id="video" playsinline muted autoplay></video>
+    <div id="frame"></div>
+    <button id="torch" class="glass" hidden>조명 켜기</button>
+    <button id="tip" disabled>바코드 양끝이 다 보이게 비춰주세요</button>
+    <div id="start"><p id="startMsg">카메라로 라벨의 바코드를 비추면 중량이 자동으로 더해져요.</p><button id="startBtn" class="btn primary">스캔 시작</button></div>
+    <pre id="diag" hidden></pre>
+  </section>
+  <section id="total" class="glass" aria-live="polite">
+    <div class="sum"><span id="sum">0.0</span><small>kg</small></div>
+    <div class="sub"><span id="plus"></span><span id="count">0박스</span></div>
+  </section>
+  <div class="row"><button id="undo" class="btn glass">마지막 취소</button><button id="manual" class="btn primary">직접 입력</button></div>
+</main>
+
+<section id="list" class="page" hidden>
+  <header><h2>스캔 목록</h2><button class="link" data-close>닫기</button></header>
+  <div class="glass head"><div class="sum"><span id="sum2">0.0</span><small>kg</small></div>
+    <div class="sub"><span id="count2"></span><span>눌러서 수정·삭제</span></div></div>
+  <div id="items" class="glass"></div>
+  <div class="row"><button id="reset" class="btn glass">전체 초기화</button><button id="share" class="btn primary">공유하기</button></div>
+</section>
+
+<section id="keypad" class="page" hidden>
+  <header><h2 id="padTitle">직접 입력</h2><button class="link" data-close>닫기</button></header>
+  <div class="glass pad"><span id="padVal">0</span><small>kg</small></div>
+  <p id="padMsg"></p>
+  <div id="keys"></div>
+  <div class="row"><button id="padDel" class="btn glass" hidden>삭제</button><button id="padOk" class="btn primary"></button></div>
+</section>
+
+<div id="shade" hidden><div id="pop" role="dialog" aria-modal="true"><h3 id="popT"></h3><p id="popP"></p><div id="popB"></div></div></div>
+<script src="weight.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

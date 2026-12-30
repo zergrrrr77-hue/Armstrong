@@ -1,0 +1,53 @@
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;background:#091729}
+body{font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;color:#eef6ff;font-variant-numeric:tabular-nums;word-break:keep-all;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0}
+button:focus-visible{outline:3px solid #7fe3c4;outline-offset:2px}
+main,.page{position:fixed;inset:0;display:flex;flex-direction:column;gap:12px;
+  padding:calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 14px);
+  background:radial-gradient(120% 60% at 85% 0,#24507f 0,transparent 60%),radial-gradient(100% 50% at 0 100%,#17486b 0,transparent 65%),#091729}
+header{display:flex;justify-content:space-between;align-items:center;padding:0 4px}
+h1,h2{font-size:20px;font-weight:700}
+.link{min-height:48px;padding:0 6px;font-size:18px;font-weight:600;color:#cfe3f7}
+.glass{background:rgba(214,235,255,.12);border:1px solid rgba(214,235,255,.26);border-radius:22px}
+.row{display:flex;gap:10px}
+.btn{flex:1;min-height:70px;border-radius:20px;font-size:21px;font-weight:700}
+.primary{background:#d5ecff;color:#0a1d33}
+.btn:active,#keys button:active{filter:brightness(1.35)}.primary:active{filter:brightness(.85)}
+.btn:disabled{opacity:.4}
+
+#cam{position:relative;flex:1;min-height:0;border-radius:22px;overflow:hidden;background:#14110d}
+#video{width:100%;height:100%;object-fit:cover;display:block}
+#frame{position:absolute;left:4%;right:4%;top:50%;height:min(200px,62%);transform:translateY(-50%);border:3px solid #d5ecff;border-radius:18px;box-shadow:0 0 0 600px rgba(4,12,24,.42)}
+#frame.ok{border-color:#7fe3c4;border-width:6px}#frame.warn{border-color:#ffd27a}
+#tip{position:absolute;left:8px;right:8px;bottom:8px;min-height:48px;padding:6px 10px;border-radius:16px;font-size:17px;font-weight:600;background:rgba(6,16,30,.72);color:#eef6ff}
+#tip.warn{color:#ffd27a}
+#torch{position:absolute;top:8px;right:8px;min-height:48px;padding:0 16px;font-size:16px;font-weight:700;background:rgba(6,16,30,.72)}
+#start{position:absolute;inset:0;padding:22px;display:flex;flex-direction:column;justify-content:center;gap:20px;text-align:center;font-size:19px;line-height:1.5;background:#0d2036}
+#start .btn{flex:none;min-height:84px;font-size:25px}
+#diag{position:absolute;left:8px;top:8px;right:120px;font-size:12px;white-space:pre-wrap;word-break:break-all;background:rgba(0,0,0,.7);padding:6px;border-radius:8px}
+
+#total,.head{padding:12px 20px}
+.sum{font-size:clamp(44px,15.5vw,64px);font-weight:800;letter-spacing:-.03em;line-height:1.1;white-space:nowrap}
+.sum small,.pad small{font-size:26px;letter-spacing:0;margin-left:6px}
+.head .sum{font-size:44px}
+.sub{display:flex;justify-content:space-between;align-items:baseline;min-height:32px;font-size:19px;font-weight:600;color:#cfe3f7}
+#plus{font-size:26px;font-weight:800;color:#7fe3c4}
+
+#items{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+#items button{width:100%;min-height:68px;padding:0 18px;display:flex;justify-content:space-between;align-items:center;font-size:17px;color:#cfe3f7}
+#items button+button{border-top:1px solid rgba(214,235,255,.18)}
+#items b{font-size:27px;color:#fff}
+#items p{padding:40px 20px;text-align:center;font-size:18px;color:#cfe3f7}
+
+.pad{padding:12px 22px;text-align:right;font-size:62px;font-weight:800;line-height:1.15}
+#padMsg{min-height:24px;text-align:center;font-size:17px;font-weight:600;color:#ffd27a}
+#keys{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+#keys button{font-size:32px;font-weight:700}#keys button:last-child{font-size:21px}
+#padDel{flex:0 0 32%}
+
+#shade{position:fixed;inset:0;background:rgba(4,12,24,.7);display:flex;align-items:flex-end}
+#pop{width:100%;background:#1a3452;border-top:1px solid rgba(214,235,255,.3);border-radius:32px 32px 0 0;padding:26px 18px calc(env(safe-area-inset-bottom) + 20px);display:grid;gap:14px}
+#pop h3{font-size:25px;font-weight:800;color:#ffd27a}#pop p{font-size:18px;line-height:1.5}
+#popB{display:grid;gap:10px}#popB .btn{min-height:72px}
