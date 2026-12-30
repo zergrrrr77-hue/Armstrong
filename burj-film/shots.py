@@ -246,7 +246,7 @@ class Deck(Set):
     def set(s, u):
         s.clear(); s.base(); R = s.R; lx, ly = R-16.4, -.0; 
         x, y, _ = min(s.cols, key=lambda c: math.hypot(c[0]-(R-18), c[1]-9.)); lx, ly = R-19.5, 8.; s.lift.matrix_world = s.B@Matrix.Translation((lx+.05*math.sin(u*1.7), ly+.04*math.cos(u*1.3), .12+max(0,2.3-.62*u)))@Matrix.Rotation(.25*math.sin(u*.7),4,'Z'); s.people(u, lx, ly)
-        c = V3(R-5.6-.45*u, 8.6-.30*u, 4.5+.16*u)+sway(u); s.cam(c, (R-27,2.6,3.0), 54, (R-17,6.,1.2), 3.2)
+        c = V3(R-5.6-.45*u, 8.6-.30*u, 4.5+.16*u)+sway(u); pan = smooth(1.4, 4.2, u); s.cam(c, (R-27,2.6+4.6*pan,3.0-.25*pan), 54, (R-17,6.,1.2), 3.2)   # 내려오는 기둥 철근을 따라 오른쪽으로 돈다
 def hook(c, z):
     """후크 블록: 검정·노랑 줄무늬"""
     c.box(-.30,-.17,z+.45,.30,.17,z+1.25,IX['yel']); [c.ext([(-.30+.2*k,z+.45),(-.20+.2*k,z+.45),(-.0+.2*k,z+1.25),(-.10+.2*k,z+1.25)] if k < 2 else [(.1,z+.45),(.2,z+.45),(.3,z+.85),(.3,z+1.05)], sg*.172, sg*.176, IX['blk']) for k in range(3) for sg in (1,-1)]; [c.disc((x,0,z+1.25),(0,1,0),.21,.10,22,IX['blk']) for x in (-.1,.1)]; c.disc((0,0,z+.40),(0,0,1),.09,.16,14,IX['galv']); c.tube([(0,0,z+.34),(.0,0,z+.22),(.12,0,z+.10),(.10,0,z-.05),(-.03,0,z-.10),(-.13,0,z-.02)], [.05,.05,.055,.055,.045,.02], 12, IX['galv'])
