@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '새버전 17 정식 주소 준비 (2026-12-30)';
+const VERSION = '새버전 18 매입바코드 확인 (2026-12-30)';
 const { format, plain, calc, inRange, toSpeech, Tracker } = BoxWeight;
 const $ = (id) => document.getElementById(id);
 
@@ -583,6 +583,7 @@ const pickRow = (fn) => showPick(kgRows().map((r) => ({ name: r.name, code: code
 function link(pid, row) {
   const same = book.products.find((p) => p.id !== pid && Sheet.rowOf(rows(), p) === row);
   pid = book.assign(pid, row.id, row.name, same ? same.id : null);
+  Sheet.keep(rows(), book, book.product(pid), row);
   save(); render($('plus').textContent);
   return pid;
 }
@@ -602,9 +603,20 @@ $('padItem').onclick = () => openPick((pid) => { if (counting) return openPad(nu
 // 조사표에서 못 찾은 박스를 어디에 넣을지 묻는다. 중량은 이미 합계에 들어가 있다.
 let later = []; // [{ it, box, hit, at }] 라벨의 다른 바코드가 읽힐 시간을 준 뒤 묻는다
 function askLater(q) {
-  const { it, box, hit } = q;
+  const { it, box, hit, clash } = q;
   if (!book.items.includes(it) || it.set) return;
   fromScan = !!stream;
+  if (clash) {
+    const pick = (r) => () => {
+      it.pid = Sheet.settle(rows(), book, hit[0], r); it.set = true;
+      if (book.items[book.items.length - 1] === it) book.current = it.pid;
+      save(); render($('plus').textContent);
+    };
+    popup('상품을 확인해 주세요', `${format(it.w)} kg은 더했어요. 이 매입바코드(${hit[0].bar.slice(0, 6)})는 조사표에서\n‘${hit[0].name}’인데,\n예전에는 ‘${hit[1].name}’에 넣으셨어요.`, [
+      [`${hit[0].name}\n${codeText(hit[0])}`, pick(hit[0])], [`${hit[1].name}\n${codeText(hit[1])}`, pick(hit[1])], ['나중에 고르기'],
+    ]);
+    return;
+  }
   if (hit.length > 1) {
     popup('어느 상품인가요?', `${format(it.w)} kg은 더했어요. 이 라벨에는 조사표 상품이 ${hit.length}개 걸려요. 고르면 같은 업체 라벨은 다음부터 자동으로 넣어요.`, [
       ...hit.map((r) => [`${r.name} (${r.bar.slice(0, 6)})`, () => {
@@ -757,13 +769,13 @@ function onTexts(texts) {
 function addBox(box) {
   // 매장 팩을 후방에, 박스를 매장에 넣을 때는 칸을 소리로 알려준다.
   const odd = box.pack !== (book.loc === 'shop') ? `, ${Sheet.LOCS[book.loc]}에 넣었어요` : '';
-  const { pid, hit } = Sheet.place(rows(), book, box), p = book.product(pid);
+  const { pid, hit, clash } = Sheet.place(rows(), book, box), p = book.product(pid);
   if (sheet) {
     const isNew = !Sheet.rowOf(rows(), p) && !(p && (p.off || asked.has(p.id)));
     const it = add(box.w, '바코드', pid, box.key, isNew ? ', 어떤 상품인지 골라주세요' : odd);
     if (p && isNew) asked.add(p.id);
     // 34·37자리 라벨은 바코드가 여러 개라서, 조사표에 있는 번호가 뒤이어 읽히는지 잠깐 기다린다.
-    if (isNew) later.push({ it, box, hit, at: performance.now() + (hit.length > 1 ? 0 : 1500) });
+    if (isNew) later.push({ it, box, hit, clash, at: performance.now() + (hit.length > 1 ? 0 : 1500) });
     return;
   }
   const isNew = !p.name && !asked.has(p.id);
@@ -775,11 +787,11 @@ function linkMore(box) {
   const it = book.items.filter((i) => i.key === box.key).pop();
   if (!it || it.set || it.seen >= box.codes.length || box.codes.length < 2) return;
   it.seen = box.codes.length;
-  const { pid, hit } = Sheet.place(rows(), book, box);
+  const { pid, hit, clash } = Sheet.place(rows(), book, box);
   const last = book.items[book.items.length - 1] === it;
   if (hit.length > 1) {
     it.pid = null;
-    if (!later.some((q) => q.it === it && q.hit.length > 1)) later = [...later.filter((q) => q.it !== it), { it, box, hit, at: 0 }];
+    if (!later.some((q) => q.it === it && q.hit.length > 1)) later = [...later.filter((q) => q.it !== it), { it, box, hit, clash, at: 0 }];
   } else it.pid = pid;
   if (last) book.current = it.pid;
   save(); render($('plus').textContent);

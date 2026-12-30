@@ -172,3 +172,4 @@ mark.g2{background:var(--grade);color:#1c0f3d;box-shadow:none}mark.g3{background
 #old .side .link{white-space:nowrap}
 @media(max-width:350px){#hasSheet>.chips{gap:4px}#hasSheet>.chips:not(#cats):not(#subs) button{font-size:14px;padding:0 4px}#old .side .link{font-size:15px;padding:0 3px}}
 #homeTip{color:var(--warn);font-weight:600;font-size:17px;min-height:44px}#start:has(#homeTip:not([hidden])){gap:10px}
+#popB button{white-space:pre-line;padding-top:12px;padding-bottom:12px;line-height:1.35}

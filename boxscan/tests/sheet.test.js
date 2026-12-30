@@ -93,7 +93,8 @@ test('상품 바코드와 박스 환산', () => {
   const list = [{ id: 'a', unit: 'EA', bar: '8800000000015', pack: '3' }, { id: 'b', unit: 'KG', bar: '4006381333931', pack: '1' }, { id: 'c', unit: 'EA', bar: '9', pack: '', auto: false }], b = new Book();
   assert.equal(S.goodsRow(list, b, '8800000000015').id, 'a');
   assert.equal(S.goodsRow(list, b, '4006381333931'), null); // kg 상품은 개수로 세지 않는다
-  b.alias['ean:4006381333931'] = 'c'; assert.equal(S.goodsRow(list, b, '4006381333931').id, 'c');
+  b.alias['ean:4006381333931'] = 'c'; assert.equal(S.goodsRow(list, b, '4006381333931'), null); // 조사표의 매입바코드가 예전 선택보다 먼저
+  b.alias['ean:5901234123457'] = 'c'; assert.equal(S.goodsRow(list, b, '5901234123457').id, 'c'); // 조사표에 없는 번호는 골라둔 것을 따른다
   assert.deepEqual([S.countWords(list[0], 17), S.countWords(list[0], 15), S.countWords(list[0], 2), S.countWords(list[2], 5), S.packOf(list[2])], ['17개 (5박스 + 낱개 2개)', '15개 (5박스)', '2개', '5개', 1]);
 });
 test('매입바코드로 중량 상품 찾기는 한 줄에만 맞을 때만', () => {
@@ -156,4 +157,24 @@ test('앱 기록과 결과표를 비교한다', () => {
   const more = S.compare(rows, cells(), [{ bar: '9999990000000', unit: 'KG', name: '없는 상품', qty: 10, cost: 1 }]);
   assert.match(more.find((d) => !d.row).why, /조사표에 없는/);
   assert.match(more.find((d) => d.row === rows[2]).why, /결과표에 없는/);
+});
+
+test('조사표가 바뀌어 매입바코드와 예전 선택이 어긋나면 묻는다', () => {
+  const old = rows.slice(1), b = new Book(); // 첫 조사표에는 111111 상품이 없다
+  const first = S.place(old, b, box(['111111']));
+  b.product(first.pid).name = '나 등심'; b.product(first.pid).row = rows[1].id;
+  const p = S.place(rows, b, box(['111111']));
+  assert.equal(p.pid, null); assert.ok(p.clash); assert.deepEqual(p.hit, [rows[0], rows[1]]);
+  const b2 = new Book(JSON.parse(JSON.stringify(b)));
+  S.settle(rows, b, rows[0], rows[0]);
+  assert.equal(S.rowOf(rows, b.product(S.place(rows, b, box(['111111'])).pid)), rows[0]);
+  assert.equal(S.rowOf(rows, b.product(S.place(rows, b, box(['222222'])).pid)), rows[1]);
+  S.settle(rows, b2, rows[0], rows[1]); // 예전 상품이 맞다고 하면 다시 묻지 않는다
+  assert.equal(S.rowOf(rows, b2.product(S.place(rows, b2, box(['111111'])).pid)), rows[1]);
+});
+test('낱개 상품은 조사표의 매입바코드가 예전 선택보다 먼저다', () => {
+  const b = new Book(), ea = rows.find(S.countable), two = { ...ea, id: 'z', code: 'z', bar: '8800000000019' };
+  b.alias['ean:8800000000019'] = ea.id;
+  assert.equal(S.goodsRow([ea], b, '8800000000019'), ea);
+  assert.equal(S.goodsRow([ea, two], b, '8800000000019'), two);
 });

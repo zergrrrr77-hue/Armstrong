@@ -136,13 +136,37 @@
   const prefix = (r) => r.bar.slice(0, 6);
   // 읽은 박스가 어느 품목인지 정한다. 한 라벨에 조사표 상품이 둘 이상 걸리면 정하지 않고 hit로 돌려줘 물어보게 한다.
   function place(rows, book, box) {
-    let codes = [...new Set(box.codes.map((c) => book.alias[box.vendor + ':' + c] || c))];
+    const there = (c) => c && rows.some((r) => usable(r) && prefix(r) === c); // 이번 조사표에 있는 상품일 때만 예전 선택을 따른다
+    let codes = [...new Set(box.codes.map((c) => { const a = book.alias[box.vendor + ':' + c]; return there(a) || !there(c) ? a || c : c; }))];
     const hit = rows.filter((r) => usable(r) && codes.includes(prefix(r)));
     if (hit.length > 1) return { pid: null, hit };
     if (hit.length) codes = [prefix(hit[0]), ...codes.filter((c) => c !== prefix(hit[0]))];
+    const other = hit.length ? clash(rows, book, hit[0], codes) : null;
+    if (other) return { pid: null, hit: [hit[0], other], clash: true };
     const p = book.link(codes);
     if (hit.length && !p.name) p.name = hit[0].name;
     return { pid: p.id, hit };
+  }
+  // 매입바코드가 가리키는 상품(row)과 예전에 직접 골라둔 상품이 다르면 그 예전 상품. 조사표가 바뀌면 생길 수 있다.
+  function clash(rows, book, row, codes) {
+    const code = prefix(row), same = book.products.filter((p) => p.codes.includes(code));
+    for (const p of same.length ? same : book.products.filter((x) => x.codes.some((c) => codes.includes(c)))) {
+      const old = rows.find((r) => r.id === p.row);
+      if (old && old !== row && book.alias['keep:' + code] !== old.id) return old;
+    }
+    return null;
+  }
+  // 위에서 물어본 답. 그 매입바코드는 다음부터 고른 상품에만 넣는다.
+  function settle(rows, book, row, to) {
+    const code = prefix(row), id = productFor(rows, book, to);
+    for (const p of book.products) p.codes = p.codes.filter((c) => c !== code);
+    book.product(id).codes.push(code);
+    keep(rows, book, book.product(id), to);
+    return id;
+  }
+  // 바코드와 다른 상품을 사람이 직접 고른 것을 기억해 같은 것을 다시 묻지 않는다.
+  function keep(rows, book, p, to) {
+    for (const r of rows) if (usable(r) && p.codes.includes(prefix(r))) { if (r === to) delete book.alias['keep:' + prefix(r)]; else book.alias['keep:' + prefix(r)] = to.id; }
   }
   // 둘 중 하나를 고르면 같은 업체의 같은 라벨은 다음부터 묻지 않는다.
   function choose(rows, book, box, hit, row) {
@@ -165,8 +189,8 @@
     return body + check(body);
   }
   const countable = (r) => r.unit === 'EA' && !r.auto;
-  // 상품 바코드가 가리키는 낱개 상품 줄. 직접 골라 기억한 것이 먼저다.
-  const goodsRow = (rows, book, code) => rows.find((r) => countable(r) && r.id === book.alias['ean:' + code]) || rows.find((r) => countable(r) && r.bar === code) || null;
+  // 상품 바코드가 가리키는 낱개 상품 줄. 조사표의 매입바코드가 먼저고, 조사표에 없는 번호일 때만 예전에 골라둔 것을 따른다.
+  const goodsRow = (rows, book, code) => rows.find((r) => countable(r) && r.bar === code) || (kgRow(rows, code) ? null : rows.find((r) => countable(r) && r.id === book.alias['ean:' + code])) || null;
   // 상품 바코드로 중량(kg) 상품 찾기. 매입바코드 전체 또는 앞 6자리가 한 줄에만 맞을 때만.
   function kgRow(rows, code) {
     const kg = rows.filter(usable), same = kg.filter((r) => r.bar === code), hit = same.length ? same : kg.filter((r) => prefix(r) === code.slice(0, 6));
@@ -398,7 +422,7 @@
     return out;
   }
 
-  const api = { LOCS, gtin, countable, goodsRow, kgRow, barText, packOf, countWords, group, tabs, subs, parse, usable, place, choose, productFor, rowOf, fill, carry, tidy, lostText, stockOf, diff, kg, cellText, parseResult, compare, toXlsx, readPdf, readAny, toPdf };
+  const api = { LOCS, gtin, countable, goodsRow, kgRow, barText, packOf, countWords, group, tabs, subs, parse, usable, place, choose, settle, keep, productFor, rowOf, fill, carry, tidy, lostText, stockOf, diff, kg, cellText, parseResult, compare, toXlsx, readPdf, readAny, toPdf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Sheet = api;
 })(typeof self !== 'undefined' ? self : this);
