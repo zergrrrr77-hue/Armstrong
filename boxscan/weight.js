@@ -35,6 +35,27 @@
     return w >= (pack ? MIN_PACK : MIN) && w <= MAX ? w : null;
   }
 
+  // 계산식(+ − ×)을 푼다. 곱하기를 먼저 한다. 소수 오차가 없게 1/1000 단위 정수로 계산한다.
+  // 덜 적은 식이거나 1/1000 아래가 남으면(몰래 반올림하지 않으려고) null.
+  // parts: 12.5+13.2나 12.5×3처럼 여러 박스로 나눌 수 있으면 박스별 중량, 아니면 null
+  const NUM = '\\d{1,4}(?:\\.\\d{0,3})?', EXPR = new RegExp(`^${NUM}(?:[+−×]${NUM})*$`);
+  const milli = (s) => { const [a, b = ''] = s.split('.'); return Number(a) * 1000 + Number(b.padEnd(3, '0')); };
+  function calc(s) {
+    if (!EXPR.test(s)) return null;
+    let sum = 0n, parts = [];
+    for (const [, sign, term] of s.matchAll(/([+−]?)([^+−]+)/g)) {
+      const f = term.split('×').map(milli), scale = 1000n ** BigInt(f.length - 1), p = f.reduce((a, x) => a * BigInt(x), 1n);
+      if (p % scale) return null;
+      sum += (sign === '−' ? -1n : 1n) * (p / scale);
+      let w = f[0], n = 1;
+      if (f.length === 2) [w, n] = f[1] % 1000 === 0 ? [f[0], f[1] / 1000] : [f[1], f[0] / 1000];
+      if (sign === '−' || f.length > 2 || !Number.isInteger(n) || n < 1 || n > 100) parts = null;
+      if (parts) parts.push(...Array(n).fill(w));
+    }
+    return { value: Number(sum), parts: parts && parts.length > 1 && parts.length <= 100 ? parts : null };
+  }
+  const inRange = (w, pack = false) => w >= (pack ? MIN_PACK : MIN) && w <= MAX;
+
   // 0.1kg로 떨어지면 23.3, 아니면 1.336처럼 g까지 보여준다.
   const decimals = (g) => (g % 100 ? String(g % 1000).padStart(3, '0') : String((g % 1000) / 100));
   const plain = (g) => Math.floor(g / 1000) + '.' + decimals(g); // 쉼표 없는 숫자(복사·엑셀용)
@@ -43,8 +64,8 @@
   // 음성용 한글 읽기. 23300 -> "이십삼점삼 킬로" (폰마다 숫자를 다르게 읽지 않도록 직접 바꾼다)
   const DIGIT = ['영', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구'];
   function toSpeech(g) {
-    const n = Math.floor(g / 1000), t = Math.floor(n / 10), o = n % 10, d = String(g % 1000).padStart(3, '0').replace(/0+$/, '');
-    const whole = (t ? (t > 1 ? DIGIT[t] : '') + '십' : '') + (o || !t ? DIGIT[o] : '');
+    const n = Math.floor(g / 1000), d = String(g % 1000).padStart(3, '0').replace(/0+$/, '');
+    const whole = n ? [...String(n)].reverse().map((c, i) => (c === '0' ? '' : (c === '1' && i ? '' : DIGIT[c]) + ['', '십', '백', '천'][i])).reverse().join('') : DIGIT[0];
     return whole + (d ? '점' + [...d].map((x) => DIGIT[x]).join('') : '') + ' 킬로';
   }
 
@@ -91,7 +112,7 @@
     resume(now) { this.pending = null; if (this.held) this.held.seen = now; }
   }
 
-  const api = { parseBarcode, parseManual, format, plain, toSpeech, Tracker, MIN, MAX };
+  const api = { parseBarcode, parseManual, calc, inRange, format, plain, toSpeech, Tracker, MIN, MAX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BoxWeight = api;
 })(typeof self !== 'undefined' ? self : this);

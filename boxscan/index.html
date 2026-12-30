@@ -17,11 +17,12 @@
     <video id="video" playsinline muted autoplay></video>
     <div id="frame"></div>
     <button id="torch" class="glass" hidden>조명 켜기</button>
+    <button id="camOff" class="glass" hidden>카메라 끄기</button>
     <button id="tip" disabled>바코드 양끝이 다 보이게 비춰주세요</button>
     <div id="start"><p id="startMsg">카메라로 라벨의 바코드를 비추면 중량이 자동으로 더해져요.</p><button id="startBtn" class="btn primary">스캔 시작</button></div>
     <pre id="diag" hidden></pre>
   </section>
-  <div class="row"><button id="now" class="glass"><b id="nowName"></b></button><button id="next" class="glass">다음 상품</button></div>
+  <div class="row"><button id="now" class="glass"><b id="nowName"></b><span id="nowCode"></span></button><button id="next" class="glass">다음 상품</button></div>
   <section id="total" class="glass" aria-live="polite">
     <div class="sum"><span id="sum">0.0</span><small id="sumUnit">kg</small></div>
     <div class="sub"><span id="plus"></span><span id="count">0박스</span></div>
@@ -94,8 +95,9 @@
   <header><h2 id="padTitle">직접 입력</h2><button class="link" data-close>닫기</button></header>
   <div class="row"><button id="padItem" class="glass"><b id="padItemName"></b><span id="padItemHint">바꾸기</span></button><button id="padLoc" class="glass"></button></div>
   <div id="padSplit" class="row"><button id="padBox" class="glass">박스 <b></b></button><button id="padOne" class="glass">낱개 <b></b></button></div>
-  <div class="glass pad"><span id="padVal">0</span><small id="padUnit">kg</small></div>
+  <div class="glass pad"><p id="padExp" hidden></p><span id="padVal">0</span><small id="padUnit">kg</small></div>
   <p id="padMsg"></p>
+  <div id="padAs" class="seg" role="group" aria-label="저장 방법" hidden><button id="asMany"></button><button id="asOne"></button></div>
   <div id="keys"></div>
   <div class="row"><button id="padDel" class="btn glass" hidden>삭제</button><button id="padOk" class="btn primary"></button></div>
 </section>

@@ -96,3 +96,9 @@ test('상품 바코드와 박스 환산', () => {
   b.alias['ean:4006381333931'] = 'c'; assert.equal(S.goodsRow(list, b, '4006381333931').id, 'c');
   assert.deepEqual([S.countWords(list[0], 17), S.countWords(list[0], 15), S.countWords(list[0], 2), S.countWords(list[2], 5), S.packOf(list[2])], ['17개 (5박스 + 낱개 2개)', '15개 (5박스)', '2개', '5개', 1]);
 });
+test('매입바코드로 중량 상품 찾기는 한 줄에만 맞을 때만', () => {
+  const row = (id, bar, unit = 'KG') => ({ id, bar, unit, auto: false }), list = [row('a', '1111110000000'), row('b', '2222220000000'), row('c', '2222220000001'), row('d', '3333330000000', 'EA')];
+  const f = (c) => (S.kgRow(list, c) || {}).id;
+  assert.deepEqual(['1111110000000', '1111119999999', '2222220000001', '2222225555555', '3333330000000', '9999990000000'].map(f), ['a', 'a', 'c', undefined, undefined, undefined]);
+  assert.deepEqual([S.barText(list[0]), S.barText(list[3])], ['매입바코드 111111', '매입바코드 3333330000000']);
+});

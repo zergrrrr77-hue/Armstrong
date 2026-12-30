@@ -1,6 +1,6 @@
 'use strict';
-const VERSION = '새버전 10 박스 환산 (2026-12-30)';
-const { format, plain, parseManual, toSpeech, Tracker } = BoxWeight;
+const VERSION = '새버전 11 계산기·배터리 (2026-12-30)';
+const { format, plain, calc, inRange, toSpeech, Tracker } = BoxWeight;
 const $ = (id) => document.getElementById(id);
 
 /* ---------- 저장 ---------- */
@@ -107,6 +107,8 @@ function render(plus = '') {
   $('share').disabled = !book.items.length;
   $('reset').disabled = book.empty();
   $('nowName').textContent = book.next ? '상품을 찍어주세요' : row ? row.name : book.label(book.current);
+  const line = nowRow(), p = book.product(book.current);
+  $('nowCode').textContent = book.next ? '' : line ? `${line.code} · ${Sheet.barText(line)}` : p && p.codes[0] ? `매입바코드 ${p.codes[0]}` : '';
   $('now').disabled = $('next').disabled = book.next;
   $('locBack').className = book.loc === 'back' ? 'on' : '';
   $('locShop').className = book.loc === 'shop' ? 'on' : '';
@@ -228,7 +230,7 @@ function popup(title, text, buttons, withInput = false, value = '') {
     const b = document.createElement('button');
     b.className = 'btn ' + (i === 0 ? 'primary' : 'glass');
     b.textContent = label;
-    b.onclick = () => { popOpen = false; $('shade').hidden = true; resumeScan(); if (fn) fn(); };
+    b.onclick = () => { popOpen = false; $('shade').hidden = true; resumeScan(); if (fn) fn(); if (!busy()) fromScan = false; };
     $('popB').append(b);
   });
   $('shade').hidden = false;
@@ -279,7 +281,7 @@ $('undo').onclick = () => {
   }
   const last = book.undo();
   if (!last) return;
-  save(); render('−' + format(last.w)); say(toSpeech(last.w) + ' 취소'); tip(`${Sheet.LOCS[last.loc]} ${format(last.w)} kg을 취소했어요`);
+  save(); render('−' + format(last.w)); say(toSpeech(last.w) + ' 취소'); tip(`${Sheet.LOCS[last.loc]} ${last.n ? last.n + COUNT[last.loc] + ' ' : ''}${format(last.w)} kg을 취소했어요`);
   tipHold = performance.now() + 2000;
 };
 $('reset').onclick = () => popup('새 재고조사를 시작할까요?', `지금 기록(${countText(book.items)}, ${format(book.total())} kg)은 '지난 기록'에 저장되고, 화면은 0부터 시작해요. 품목 이름과 조사표는 남아요.`, [
@@ -302,8 +304,9 @@ $('share').onclick = async () => {
 
 /* ---------- 숫자 키패드 ---------- */
 let pad = '', padPid = null, editing = null, fresh = false, padLoc = 'back', counting = null; // counting: 개수를 적는 조사표 줄
+let replacing = [], asOne = false; // replacing: 저장할 때 대신 지울 박스들, asOne: 여러 박스 식을 한 박스로 저장
 function openPad(item = null, pid = book.current, loc = book.loc) {
-  editing = item; counting = null;
+  editing = item; counting = null; replacing = []; asOne = false;
   padLoc = item ? item.loc : loc;
   padPid = item ? item.pid : pid; // 직접 입력은 방금 찍은 품목이 기본. 화면에 보여주고 바꿀 수 있다
   pad = item ? format(item.w) : '';
@@ -315,9 +318,14 @@ function openPad(item = null, pid = book.current, loc = book.loc) {
 }
 // 개수 입력: 박스 수 × 입수 + 낱개. base는 앞서 적은 개수에 더할 때만 쓴다.
 let cnt = { box: '', one: '' }, field = 'box', base = 0;
-const cntTotal = () => base + Number(cnt.box || 0) * Sheet.packOf(counting) + Number(cnt.one || 0);
+// 칸에 적은 식의 값. 비었으면 0, 덜 적었거나 음수면 null
+const cntOf = (f) => { if (!cnt[f]) return 0; const c = calc(cnt[f]); return c && c.value >= 0 && c.value % 1000 === 0 ? c.value / 1000 : null; };
+function cntTotal() {
+  const box = cntOf('box'), one = cntOf('one');
+  return box === null || one === null ? null : base + box * Sheet.packOf(counting) + one;
+}
 function openCount(row, loc, from = 0) {
-  editing = null; counting = row; padLoc = loc; base = from;
+  editing = null; counting = row; padLoc = loc; base = from; replacing = [];
   cnt = { box: '', one: '' };
   field = Sheet.packOf(row) > 1 ? 'box' : 'one';
   $('padTitle').textContent = from ? '개수 더하기' : '개수 입력';
@@ -332,6 +340,7 @@ function beginCount(row, loc = book.loc) {
   popup('이미 적은 상품이에요', `${row.name}\n${Sheet.LOCS[loc]} ${Sheet.countWords(row, v)}`, [
     ['여기에 더하기', () => openCount(row, loc, v)],
     ['처음부터 새로 적기', () => openCount(row, loc)],
+    ['개수 지우기 (빈칸으로)', () => { book.count(row.id, loc, null); save(); render(); refresh(); toast('개수를 지웠어요'); }],
     ['그만두기'],
   ]);
 }
@@ -339,46 +348,75 @@ for (const [id, f] of [['padBox', 'box'], ['padOne', 'one']]) $(id).onclick = ()
 function drawPad() {
   $('padLoc').textContent = Sheet.LOCS[padLoc];
   $('padLoc').className = 'glass ' + padLoc;
-  $('padItem').disabled = $('padLoc').disabled = $('padItemHint').hidden = !!counting;
+  $('padLoc').disabled = !!counting || !!replacing.length;
+  $('padItem').disabled = $('padItemHint').hidden = !!replacing.length;
+  $('padAs').hidden = $('padExp').hidden = true;
   $('padUnit').textContent = counting ? '개' : 'kg';
-  $('keys').children[9].disabled = !!counting; // 개수에는 소수점이 없다
+  dotKey.disabled = !!counting; // 개수에는 소수점이 없다
   $('padSplit').hidden = !counting || Sheet.packOf(counting) === 1;
   $('padDel').textContent = counting ? '비우기' : '삭제';
   if (counting) {
     $('padItemName').textContent = counting.name;
-    const p = Sheet.packOf(counting), typed = cnt.box !== '' || cnt.one !== '', total = cntTotal();
+    const p = Sheet.packOf(counting), typed = cnt.box !== '' || cnt.one !== '', total = cntTotal(), ok = typed && total !== null && total <= 9999;
     for (const [id, f] of [['padBox', 'box'], ['padOne', 'one']]) {
-      $(id).className = 'glass' + (field === f ? ' on' : '');
+      $(id).className = 'glass' + (field === f ? ' on' : '') + (cnt[f].length > 6 ? ' long' : '');
       $(id).querySelector('b').textContent = cnt[f] || '0';
     }
-    $('padVal').textContent = String(total);
-    $('padOk').disabled = !typed;
-    $('padOk').textContent = typed ? `${total}개로 저장` : '저장';
-    $('padMsg').textContent = (base ? `앞서 적은 ${base}개 + ` : '') + (p > 1 ? `${cnt.box || 0}박스 × ${p}개 + 낱개 ${cnt.one || 0}개` : base ? `${cnt.one || 0}개` : '낱개로 센 전체 개수를 적어주세요. 없으면 0');
+    if (p === 1 && OPS.test(cnt.one)) { $('padExp').hidden = false; $('padExp').textContent = cnt.one; }
+    $('padVal').textContent = total === null ? '…' : String(total);
+    $('padOk').disabled = !ok;
+    $('padOk').textContent = ok ? `${total}개로 저장` : '저장';
+    const box = cntOf('box'), one = cntOf('one');
+    $('padMsg').textContent = total === null ? '계산식을 마저 적어주세요' : total > 9999 ? '9999개까지만 적을 수 있어요'
+      : (base ? `앞서 적은 ${base}개 + ` : '') + (p > 1 ? `${box}박스 × ${p}개 + 낱개 ${one}개` : base ? `${one}개` : typed ? '' : '낱개로 센 전체 개수를 적어주세요. 없으면 0');
     return;
   }
   $('padItemName').textContent = book.label(padPid);
-  const w = parseManual(pad, padLoc === 'shop');
-  $('padVal').textContent = pad || '0';
-  $('padOk').disabled = w === null;
-  $('padOk').textContent = w === null ? '더하기' : `${format(w)} kg${editing ? '로 수정' : ' 더하기'}`;
-  $('padMsg').textContent = pad && w === null ? (padLoc === 'shop' ? '0.05~50 kg만 넣을 수 있어요' : '1~50 kg만 넣을 수 있어요') : '';
+  const t = typedWeights(), unit = COUNT[padLoc], shop = padLoc === 'shop';
+  $('padExp').hidden = !OPS.test(pad); $('padExp').textContent = pad;
+  $('padVal').textContent = OPS.test(pad) ? (t.sum === null ? '…' : t.sum < 0 ? '−' + format(-t.sum) : format(t.sum)) : pad || '0';
+  $('padOk').disabled = !t.list;
+  $('padOk').textContent = !t.list ? (editing ? '수정' : '더하기') : `${t.list.length > 1 ? `${t.list.length}${unit} ` : ''}${format(t.sum)} kg${editing ? '로 수정' : replacing.length ? '로 바꾸기' : ' 더하기'}`;
+  $('padAs').hidden = !t.many;
+  if (t.many) {
+    $('asMany').textContent = `${t.many.length}${unit}로 저장`; $('asOne').textContent = `1${unit}로 저장`;
+    $('asMany').className = t.list && t.list.length > 1 ? 'on' : ''; $('asOne').className = t.list && t.list.length === 1 ? 'on' : '';
+    $('asOne').disabled = !t.one;
+  }
+  $('padMsg').textContent = !pad ? (replacing.length ? `지금 ${replacing.length}${unit} ${format(sumOf(replacing))} kg 대신 넣을 중량을 적어주세요` : '')
+    : t.sum === null ? (OPS.test(pad.slice(-1)) ? '이어서 적어주세요' : '소수 셋째 자리까지만 나오게 적어주세요')
+      : !t.list ? `한 ${shop ? '팩' : '박스'}는 ${shop ? '0.05' : '1'}~50 kg만 넣을 수 있어요` : '';
 }
-for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '지우기']) {
-  const b = document.createElement('button');
-  b.className = 'glass';
-  b.textContent = k;
+const OPS = /[+−×]/;
+// 적은 식을 저장할 중량 목록으로 바꾼다. many: 여러 박스로 나눈 값, one: 한 박스로 넣을 수 있는지
+function typedWeights() {
+  const c = calc(pad), shop = padLoc === 'shop';
+  if (!c) return { sum: null, list: null, many: null };
+  const one = inRange(c.value, shop), many = !editing && c.parts && c.parts.every((w) => inRange(w, shop)) ? c.parts : null;
+  return { sum: c.value, one, many, list: many && !(asOne && one) ? many : one ? [c.value] : null };
+}
+$('asMany').onclick = () => { asOne = false; drawPad(); };
+$('asOne').onclick = () => { asOne = true; drawPad(); };
+// 식 뒤에 글자 하나를 붙인다. 붙일 수 없으면 그대로 돌려준다.
+function typeKey(s, k, dot) {
+  if (k === '지우기') return s.slice(0, -1);
+  if (k === '모두 지움') return '';
+  if (s.length >= 40) return s;
+  if (OPS.test(k)) return !s ? s : OPS.test(s.slice(-1)) ? s.slice(0, -1) + k : s + k; // 기호를 잇달아 누르면 바꾼다
+  const [, head, op, num] = (s + k).match(/^(.*?)([+−×]?)([^+−×]*)$/s);
+  const most = !dot ? 4 : op === '×' ? 3 : 2; // 정수 자리 수
+  if (!new RegExp(`^\\d{1,${most}}${dot ? '(\\.\\d{0,3})?' : ''}$`).test(num)) return s;
+  return head + op + (/^0\d/.test(num) ? num.replace(/^0+(?=\d)/, '') : num);
+}
+let dotKey = null;
+for (const k of ['1', '2', '3', '+', '4', '5', '6', '−', '7', '8', '9', '×', '.', '0', '지우기', '모두 지움']) {
+  const b = el('button', 'glass' + (OPS.test(k) ? ' op' : k.length > 1 ? ' word' : ''), k);
+  if (k === '.') dotKey = b;
   b.onclick = () => {
-    if (counting) {
-      const old = cnt[field], next = k === '지우기' ? old.slice(0, -1) : old + k;
-      if (/^\d{0,4}$/.test(next)) cnt[field] = next && String(Number(next));
-      if (cntTotal() > 9999) cnt[field] = old;
-      return drawPad();
-    }
-    if (k === '지우기') pad = pad.slice(0, -1);
+    if (counting) cnt[field] = typeKey(cnt[field], k, false);
     else {
-      const next = (fresh ? '' : pad) + k;
-      if (/^\d{1,2}(\.\d{0,3})?$/.test(next)) pad = next; // 소수 셋째 자리(g)까지
+      pad = typeKey(fresh && /[\d.]/.test(k) ? '' : pad, k, true);
+      if (!OPS.test(pad)) asOne = false;
     }
     fresh = false;
     drawPad();
@@ -394,20 +432,26 @@ $('manual').onclick = () => {
 $('padLoc').onclick = () => { padLoc = padLoc === 'back' ? 'shop' : 'back'; drawPad(); };
 $('padOk').onclick = () => {
   if (counting) {
-    if (cnt.box === '' && cnt.one === '') return;
     const n = cntTotal();
+    if ((cnt.box === '' && cnt.one === '') || n === null || n > 9999) return;
     book.count(counting.id, padLoc, n); save(); render(); beep(true); say(`${n}개 저장했어요`);
     tip(`${Sheet.LOCS[padLoc]} ${n}개로 적었어요`, 'ok'); tipHold = performance.now() + 1500;
     return closePage($('keypad'));
   }
-  const w = parseManual(pad, padLoc === 'shop');
-  if (w === null) return;
+  const { list, sum } = typedWeights(), w = sum;
+  if (!list) return;
   if (editing) {
     if (editing.w !== w) { editing.w = w; editing.by = '직접 수정'; }
     if (editing.pid !== padPid) { editing.pid = padPid; editing.set = true; }
     editing.loc = padLoc;
     save(); render();
-  } else add(w, '직접 입력', padPid, null, '', padLoc);
+  } else {
+    const batch = list.length > 1 ? Date.now() : 0, n = list.length + COUNT[padLoc];
+    for (const it of replacing) book.remove(it);
+    for (const x of list) { const it = book.add(x, '직접 입력', padPid, null, Date.now(), padLoc); if (batch) it.batch = batch; }
+    save(); render('+' + format(sum)); beep(true); say(toSpeech(sum) + (batch ? `, ${n}` : ''));
+    tip(`${Sheet.LOCS[padLoc]}에 ${batch ? n + ' ' : ''}${format(sum)} kg을 적었어요`, 'ok'); tipHold = performance.now() + 1500;
+  }
   closePage($('keypad'));
 };
 $('padDel').onclick = () => {
@@ -433,7 +477,7 @@ function drawPick() {
   const q = $('find').value.replace(/\s/g, '').toLowerCase();
   $('picks').textContent = '';
   for (const c of choices) {
-    if (q && !(c.name + c.code).replace(/\s/g, '').toLowerCase().includes(q)) continue;
+    if (q && !(c.name + c.code + (c.bar || '')).replace(/\s/g, '').toLowerCase().includes(q)) continue;
     const b = el('button', '', c.name);
     if (c.code) b.append(el('span', '', c.code));
     b.onclick = () => { closePage($('pick')); c.go(); refresh(); };
@@ -441,22 +485,23 @@ function drawPick() {
   }
 }
 $('find').oninput = drawPick;
+const codeText = (r) => `${r.code} · ${Sheet.barText(r)}`;
 const kgRows = () => rows().filter(Sheet.usable);
 // 품목 고르기. 조사표가 있으면 조사표 상품이 먼저 나온다.
 const eaRows = () => rows().filter(Sheet.countable);
 // 낱개 상품 줄 고르기
-const pickGoods = (fn) => showPick(eaRows().map((r) => ({ name: r.name, code: r.code, go: () => fn(r) })), false);
+const pickGoods = (fn) => showPick(eaRows().map((r) => ({ name: r.name, code: codeText(r), bar: r.bar, go: () => fn(r) })), false);
 function openPick(fn, onGoods = null) { // onGoods가 있으면 낱개 상품도 함께 보여준다
   picked = fn;
   const extra = [...book.products.filter((p) => !Sheet.rowOf(rows(), p)).map((p) => p.id), null];
   showPick([
-    ...kgRows().map((r) => ({ name: r.name, code: r.code, go: () => { const pid = Sheet.productFor(rows(), book, r); save(); fn(pid); } })),
-    ...(onGoods ? eaRows().map((r) => ({ name: r.name, code: r.code, go: () => onGoods(r) })) : []),
+    ...kgRows().map((r) => ({ name: r.name, code: codeText(r), bar: r.bar, go: () => { const pid = Sheet.productFor(rows(), book, r); save(); fn(pid); } })),
+    ...(onGoods ? eaRows().map((r) => ({ name: r.name, code: codeText(r), bar: r.bar, go: () => onGoods(r) })) : []),
     ...extra.map((pid) => ({ name: book.label(pid), code: '', go: () => fn(pid) })),
   ], true);
 }
 // 조사표 줄 고르기
-const pickRow = (fn) => showPick(kgRows().map((r) => ({ name: r.name, code: r.code, go: () => fn(r) })), false);
+const pickRow = (fn) => showPick(kgRows().map((r) => ({ name: r.name, code: codeText(r), bar: r.bar, go: () => fn(r) })), false);
 function link(pid, row) {
   const same = book.products.find((p) => p.id !== pid && Sheet.rowOf(rows(), p) === row);
   pid = book.assign(pid, row.id, row.name, same ? same.id : null);
@@ -473,13 +518,15 @@ $('pickNew').onclick = () => popup('새 품목', '품목 이름을 적어주세�
   }],
   ['그만두기'],
 ], true);
-$('padItem').onclick = () => openPick((pid) => { padPid = pid; drawPad(); });
+// 개수를 적다가 중량 상품으로, 또는 그 반대로도 바꿀 수 있다. (이미 넣은 박스를 고칠 때는 중량 상품끼리만)
+$('padItem').onclick = () => openPick((pid) => { if (counting) return openPad(null, pid, padLoc); padPid = pid; drawPad(); }, editing ? null : (r) => beginCount(r, padLoc));
 
 // 조사표에서 못 찾은 박스를 어디에 넣을지 묻는다. 중량은 이미 합계에 들어가 있다.
 let later = []; // [{ it, box, hit, at }] 라벨의 다른 바코드가 읽힐 시간을 준 뒤 묻는다
 function askLater(q) {
   const { it, box, hit } = q;
   if (!book.items.includes(it) || it.set) return;
+  fromScan = !!stream;
   if (hit.length > 1) {
     popup('어느 상품인가요?', `${format(it.w)} kg은 더했어요. 이 라벨에는 조사표 상품이 ${hit.length}개 걸려요. 고르면 같은 업체 라벨은 다음부터 자동으로 넣어요.`, [
       ...hit.map((r) => [`${r.name} (${r.bar.slice(0, 6)})`, () => {
@@ -505,6 +552,7 @@ setInterval(() => { if (later.length && !busy() && performance.now() > later[0].
 const asked = new Set();
 function askName(pid, w) {
   asked.add(pid);
+  fromScan = !!stream;
   const buttons = [
     ['이름 저장', () => {
       const name = $('popI').value;
@@ -573,12 +621,13 @@ function onGoods(texts, now) {
   if (goods && now - goods.seen > 2500) goods = null;
   if (maybe && now - maybe.seen > 1500) maybe = null;
   if (!sheet || tracker.held || tracker.pending) return false;
-  const codes = [...new Set(texts.map(Sheet.gtin).filter(Boolean))], find = (c) => Sheet.goodsRow(rows(), book, c);
+  const codes = [...new Set(texts.map((t) => Sheet.gtin(t) || (/^\d{13}$/.test(t) && rows().some((r) => r.bar === t) ? t : null)).filter(Boolean))], find = (c) => Sheet.goodsRow(rows(), book, c) || Sheet.kgRow(rows(), c);
   if (!codes.length) return !!goods && now < tipHold;
   const hits = codes.filter(find);
   if (new Set(hits.map(find)).size > 1) { maybe = null; tip('바코드가 두 개 보여요. 하나만 비춰주세요', 'warn'); tipHold = now + 700; return true; }
   const code = hits[0] || codes[0], row = find(code);
-  const ask = () => (row ? beginCount(row) : pickGoods((r) => { book.alias['ean:' + code] = r.id; save(); beginCount(r); }));
+  const ask = () => { fromScan = true; go(); };
+  const go = () => (row && row.unit === 'KG' ? (() => { const pid = Sheet.productFor(rows(), book, row); save(); openPad(null, pid); })() : row ? beginCount(row) : pickGoods((r) => { book.alias['ean:' + code] = r.id; save(); beginCount(r); }));
   const show = () => {
     tipHold = now + 700;
     if (row) tip('방금 찍은 상품이에요. 더 적으려면 여기를 누르세요', 'ok', ask);
@@ -588,7 +637,7 @@ function onGoods(texts, now) {
   maybe = maybe && maybe.code === code ? { code, n: maybe.n + 1, seen: now } : { code, n: 1, seen: now };
   if (maybe.n < (row ? 2 : 4)) return true; // 조사표에 없는 번호는 잘못 읽은 것일 수 있어 더 확인한다
   goods = { code, seen: now }; maybe = null;
-  if (row) { beep(true); say('박스 수를 적어주세요'); ask(); } else { beep(false); show(); }
+  if (row) { beep(true); used = now; say(row.unit === 'KG' ? '중량을 적어주세요' : Sheet.packOf(row) > 1 ? '박스 수를 적어주세요' : '개수를 적어주세요'); ask(); } else { beep(false); show(); }
   return true;
 }
 function onTexts(texts) {
@@ -596,6 +645,7 @@ function onTexts(texts) {
   if (busy()) return;
   const r = tracker.feed(texts, now, book.keys());
   if (r.type === 'none' && onGoods(texts, now)) return;
+  if (r.type === 'add' || r.type === 'duplicate') used = now;
   if (r.type === 'add') {
     addBox(r.box);
     tip(`${format(r.box.w)} kg, ${Sheet.LOCS[book.loc]}에 더했어요`, 'ok');
@@ -653,6 +703,11 @@ function askDuplicate(box) {
 const video = $('video'), canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
 let good = false; // 방금 바코드를 읽은 방법은 한 번 더 써서 두 번째 확인을 빨리 끝낸다
 let stream = null, worker = null, ready = false, waiting = false, n = 0, opening = false, sentAt = 0;
+// 배터리: 카메라는 찍는 동안만 켠다. 다른 화면을 열거나 30초 동안 새로 읽은 것이 없으면 끈다.
+const IDLE = 30000;
+let used = 0, fromScan = false, back = false, lock = null; // fromScan: 찍어서 열린 창인지, back: 그 창을 닫으면 카메라를 다시 켤지
+const pageOpen = () => [...document.querySelectorAll('.page')].some((p) => !p.hidden);
+document.addEventListener('pointerdown', () => { used = performance.now(); });
 const stat = { reads: 0, ms: 0, last: '', err: '' };
 
 function startWorker() {
@@ -675,10 +730,11 @@ function workerFailed(msg) {
   worker = null; ready = waiting = false;
   stopCamera('바코드 읽기를 준비하지 못했어요. 인터넷 연결을 확인하고 다시 눌러주세요.');
 }
-async function startCamera() {
+async function startCamera(again = false) { // again: 찍어서 열린 창을 닫고 이어서 찍는 경우
   if (stream || opening) return;
-  opening = true;
-  initAudio(); say('스캔을 시작할게요'); startWorker(); // 누른 순간 말해야 이후 음성이 막히지 않음
+  opening = true; back = false;
+  if (!again) { goods = null; initAudio(); say('스캔을 시작할게요'); }
+  startWorker(); // 누른 순간 말해야 이후 음성이 막히지 않음
   try {
     if (!navigator.mediaDevices) throw Object.assign(new Error(), { name: 'Insecure' });
     const s = await navigator.mediaDevices.getUserMedia({
@@ -692,9 +748,11 @@ async function startCamera() {
     const caps = track.getCapabilities ? track.getCapabilities() : {};
     $('torch').hidden = !caps.torch;
     $('torch').textContent = '조명 켜기';
-    $('start').hidden = true;
-    tip('바코드 양끝이 다 보이게 비춰주세요');
-    if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});
+    $('start').hidden = true; $('camOff').hidden = false;
+    resumeScan(); used = performance.now();
+    if (!again) tip('바코드 양끝이 다 보이게 비춰주세요');
+    if (navigator.wakeLock) navigator.wakeLock.request('screen').then((l) => { if (stream === s) lock = l; else l.release(); }).catch(() => {});
+    if (document.hidden) stopCamera('잠시 멈췄어요. 합계는 그대로 있어요.');
   } catch (e) {
     stat.err = e.name + ' ' + e.message;
     stopCamera({
@@ -708,12 +766,15 @@ async function startCamera() {
 function stopCamera(msg) {
   if (stream) stream.getTracks().forEach((t) => { t.onended = null; t.stop(); });
   stream = null; video.srcObject = null; tracker.pending = null;
-  $('torch').hidden = true;
+  if (lock) lock.release().catch(() => {}); // 화면이 다시 저절로 꺼질 수 있게 한다
+  lock = null; torchOn = back = false;
+  $('torch').hidden = $('camOff').hidden = true;
   $('startMsg').textContent = msg;
-  $('startBtn').textContent = '다시 시작';
+  $('startBtn').textContent = '스캔 시작';
   $('start').hidden = false;
 }
-$('startBtn').onclick = startCamera;
+$('startBtn').onclick = () => startCamera();
+$('camOff').onclick = () => stopCamera('카메라를 껐어요. 찍을 때 다시 눌러주세요.');
 let torchOn = false;
 $('torch').onclick = async () => {
   try {
@@ -723,7 +784,7 @@ $('torch').onclick = async () => {
   } catch (e) { $('torch').hidden = true; }
 };
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && stream) { torchOn = false; stopCamera('잠시 멈췄어요. 합계는 그대로 있어요.'); }
+  if (document.hidden && stream) { stopCamera('잠시 멈췄어요. 합계는 그대로 있어요.'); }
 });
 
 // 네모 근처를 읽는다. 바코드 끝이 조금만 잘려도 못 읽으므로 좌우는 보이는 화면 전체, 위아래는 네모보다 조금 넓게 쓴다.
@@ -753,6 +814,12 @@ setInterval(() => {
   if (!$('diag').hidden) $('diag').textContent = `${VERSION}\n영상 ${video.videoWidth}x${video.videoHeight} 자른 크기 ${canvas.width}x${canvas.height}\n읽기 ${stat.reads}회, ${stat.ms}ms\n${stat.last}\n${stat.err}`;
   const now = performance.now();
   if (waiting && now - sentAt > 8000) return workerFailed('읽기 응답 없음');
+  if (stream && !opening && pageOpen()) {
+    const again = fromScan;
+    stopCamera('배터리를 아끼려고 카메라를 껐어요. 찍을 때 눌러주세요.');
+    back = again; fromScan = false;
+  } else if (stream && !opening && now - used > IDLE) stopCamera('30초 동안 찍지 않아서 카메라를 껐어요. 찍을 때 눌러주세요.');
+  else if (back && !busy() && !document.hidden) startCamera(true);
   if (!stream || !ready || waiting || busy() || !video.videoWidth) return;
   if (!good) n++;
   const { img, keep } = grab(n % 3 === 2); // 세 번에 한 번은 세로 바코드를 찾는다
@@ -813,7 +880,7 @@ function renderSheet() {
     const c = cells.get(r.id), card = el('div', 'glass line'), name = el('button', 'name', lineName(r)), row = el('div', 'row');
     card.id = 'line-' + r.id;
     if (r === live) { card.classList.add('now'); name.prepend(el('span', 'tag', '지금 세는 상품')); }
-    name.append(el('span', '', unitLine(r)));
+    name.append(el('span', '', unitLine(r)), el('span', '', Sheet.barText(r)));
     if (c.memo) name.append(el('span', 'memo', '메모: ' + c.memo));
     const before = lastTime(r);
     if (before) name.append(el('span', 'before', before));
@@ -832,11 +899,25 @@ function renderSheet() {
   if (!box.firstChild) box.append(el('p', 'hint', '빈칸이 없어요.'));
   box.scrollTop = top;
 }
+// 한 칸의 중량을 통째로 지운다. 되돌릴 수 없으므로 한 번 더 확인한다.
+function clearCell(r, loc) {
+  const its = cellItems(r, loc);
+  popup('이 칸을 비울까요?', `${r.name} · ${Sheet.LOCS[loc]}\n${its.length}${COUNT[loc]}, ${format(sumOf(its))} kg이 합계에서 빠지고 빈칸이 돼요.`, [
+    ['그대로 두기'],
+    ['비우기', () => { for (const it of its) book.remove(it); book.setCount(r.id, loc, null); save(); render(); refresh(); toast('칸을 비웠어요'); }],
+  ]);
+}
+const cellItems = (r, loc) => book.inCell(loc, (p) => Sheet.rowOf(rows(), p) === r);
 function openCell(r, loc, c) {
   const again = () => { save(); render(); renderSheet(); }, n = c.boxes[loc];
   const text = n ? `${n}${COUNT[loc]}, ${format(c[loc])} kg` : c[loc] === 0 ? '0으로 적었어요.' : '아직 비어 있어요. 0도 적어야 센 것으로 표시돼요.';
   popup(`${r.name} · ${Sheet.LOCS[loc]}`, text, [
     ['중량 직접 더하기', () => { const pid = Sheet.productFor(rows(), book, r); save(); openPad(null, pid, loc); }],
+    ...(n ? [['지우고 새로 적기', () => {
+      const pid = Sheet.productFor(rows(), book, r); save();
+      openPad(null, pid, loc); replacing = cellItems(r, loc); drawPad(); // 저장을 눌러야 앞의 중량이 지워진다
+    }]] : []),
+    ...(n ? [['이 칸 비우기', () => clearCell(r, loc)]] : []),
     ...(n ? [['숫자 복사', () => copy(plain(c[loc]), `${plain(c[loc])} 복사했어요`)]] : []),
     ...(n ? [['하나씩 보기·수정', () => (c.pids.length > 1 ? $('openList').onclick() : openItem(c.pids[0]))]] : []),
     ...(!n && c[loc] === null ? [['없음 (0)으로 적기', () => { book.setCount(r.id, loc, 0); again(); }]] : []),

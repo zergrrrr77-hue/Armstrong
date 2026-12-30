@@ -83,3 +83,12 @@ test('개수를 적은 뒤 마지막 취소는 중량이 아니라 그 개수를
   b.count('r1', 'back', 3); b.add(2000, '바코드', 'p1', 'b'); assert.deepEqual([b.countRow, b.countUndo], [null, null]);
   b.clear(); assert.deepEqual([b.next, b.countRow], [true, null]);
 });
+test('한꺼번에 더한 박스는 한꺼번에 취소하고, 한 칸의 박스만 고를 수 있다', () => {
+  const b = new Book(), p = b.create('가').id;
+  b.add(1000, '바코드', p, 'k', 1, 'back'); b.add(5000, '바코드', p, 'm', 1, 'shop');
+  for (const w of [2000, 3000]) b.add(w, '직접 입력', p, null, 1, 'back').batch = 7;
+  assert.equal(b.inCell('back', (x) => x && x.id === p).length, 3);
+  const c = new Book(JSON.parse(JSON.stringify(b))), u = c.undo();
+  assert.deepEqual([u.w, u.n, c.total()], [5000, 2, 6000]);
+  assert.deepEqual([c.undo().w, c.undo().w, c.undo()], [5000, 1000, null]);
+});

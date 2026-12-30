@@ -121,3 +121,13 @@ test('범위 밖 중량은 더하지 않는다', () => {
   t.feed([b30(900)], 0, none);
   assert.equal(t.feed([b30(900)], 100, none).type, 'range');
 });
+test('계산식: 곱하기 먼저, 정확한 g, 박스로 나누기', () => {
+  const W = require('../weight.js'), { calc } = W, v = (s) => { const c = calc(s); return c && c.value; };
+  assert.deepEqual(['12.5+13.2+8.4', '12.5×3', '20−0.7', '2+3×4', '0.1+0.2', '12.', '5−7', '1.5×1.5'].map(v), [34100, 37500, 19300, 14000, 300, 12000, -2000, 2250]);
+  assert.deepEqual(['', '12+', '+3', '1.2.3', '1×', '12.345×0.5', 'a'].map(v), Array(7).fill(null)); // 덜 적었거나 g 아래가 남으면 계산하지 않는다
+  assert.deepEqual(calc('12.5+13.2×2').parts, [12500, 13200, 13200]);
+  assert.deepEqual(calc('3×12.5').parts, [12500, 12500, 12500]);
+  assert.deepEqual(['20−0.7', '12.5', '1.5×1.5', '12.5×0', '12.5×101', '2×3×4'].map((s) => calc(s).parts), Array(6).fill(null));
+  for (let i = 0; i < 300; i++) { const a = 1 + i * 37 % 49999, b = 1 + i * 91 % 49999, f = (g) => (g / 1000).toFixed(3); assert.equal(v(`${f(a)}+${f(b)}`), a + b); }
+  assert.deepEqual([120000, 105300, 20000, 1010000, 300].map(W.toSpeech), ['백이십 킬로', '백오점삼 킬로', '이십 킬로', '천십 킬로', '영점삼 킬로']);
+});

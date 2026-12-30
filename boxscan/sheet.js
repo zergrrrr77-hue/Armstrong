@@ -95,6 +95,13 @@
   const countable = (r) => r.unit === 'EA' && !r.auto;
   // 상품 바코드가 가리키는 낱개 상품 줄. 직접 골라 기억한 것이 먼저다.
   const goodsRow = (rows, book, code) => rows.find((r) => countable(r) && r.id === book.alias['ean:' + code]) || rows.find((r) => countable(r) && r.bar === code) || null;
+  // 상품 바코드로 중량(kg) 상품 찾기. 매입바코드 전체 또는 앞 6자리가 한 줄에만 맞을 때만.
+  function kgRow(rows, code) {
+    const kg = rows.filter(usable), same = kg.filter((r) => r.bar === code), hit = same.length ? same : kg.filter((r) => prefix(r) === code.slice(0, 6));
+    return hit.length === 1 ? hit[0] : null;
+  }
+  // 화면에 보여줄 매입바코드. 중량 상품은 앞 6자리가 상품을 뜻하고, 낱개 상품은 13자리가 다 필요하다.
+  const barText = (r) => `매입바코드 ${r.unit === 'KG' ? prefix(r) : r.bar}`;
   // 한 박스에 든 개수. 1이거나 알 수 없으면 1
   const packOf = (r) => (/^[1-9]\d{0,2}$/.test(r.pack) ? Number(r.pack) : 1);
   // 개수를 읽기 쉽게: 17 -> 17개 (5박스 + 낱개 2개)
@@ -282,7 +289,7 @@
     return out;
   }
 
-  const api = { LOCS, gtin, countable, goodsRow, packOf, countWords, group, tabs, subs, parse, usable, place, choose, productFor, rowOf, fill, stockOf, diff, kg, cellText, toXlsx, readPdf, toPdf };
+  const api = { LOCS, gtin, countable, goodsRow, kgRow, barText, packOf, countWords, group, tabs, subs, parse, usable, place, choose, productFor, rowOf, fill, stockOf, diff, kg, cellText, toXlsx, readPdf, toPdf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Sheet = api;
 })(typeof self !== 'undefined' ? self : this);

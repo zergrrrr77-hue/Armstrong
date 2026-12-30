@@ -97,12 +97,20 @@
       return u;
     }
     undo() {
-      const it = this.items.pop() || null;
+      let it = this.items.pop() || null;
+      // 계산기로 한꺼번에 더한 박스들은 한꺼번에 취소한다.
+      if (it && it.batch) {
+        const all = this.items.filter((i) => i.batch === it.batch);
+        this.items = this.items.filter((i) => i.batch !== it.batch);
+        it = { ...it, w: all.reduce((a, i) => a + i.w, it.w), n: all.length + 1 };
+      }
       const last = this.items[this.items.length - 1];
       if (it) { this.current = last ? last.pid : null; this.next = !last; this.countRow = null; }
       return it;
     }
     remove(it) { this.items = this.items.filter((i) => i !== it); }
+    // 조사표 한 칸에 들어간 박스들 (row를 가리키는 품목인지는 is가 판단)
+    inCell(loc, is) { return this.items.filter((i) => i.loc === loc && is(this.product(i.pid))); }
     memo(pid) { return this.memos[pid || 'none'] || ''; }
     setMemo(pid, text) {
       text = String(text).slice(0, 200);
