@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '새버전 14 입력 검사 (2026-12-30)';
+const VERSION = '새버전 15 백업 첨부 (2026-12-30)';
 const { format, plain, calc, inRange, toSpeech, Tracker } = BoxWeight;
 const $ = (id) => document.getElementById(id);
 
@@ -1096,13 +1096,22 @@ $('export').onclick = () => {
   if (noBack) warn.push(`매장만 적고 후방이 빈 상품: ${noBack}개`);
   if (blank) warn.push(`매장과 후방이 모두 빈 상품: ${blank}개`);
   if (noShop || noBack || blank) warn.push('빈칸은 빈 채로 나가요. 세어보니 없는 상품은 0을 적어주세요.');
-  if (!warn.length) return build(sheet, book);
+  if (!warn.length) return build(sheet, book, run.id);
   popup('보내기 전에 확인해 주세요', warn.join('\n\n'), [
     ['돌아가서 채우기', () => { if (loose.length || lost.length) { onlyBlank = ''; cat = LOOSE; renderSheet(); } else showBlank(noBack ? 'back' : noShop ? 'shop' : book.loc); }],
-    ['이대로 파일 만들기', () => build(sheet, book)],
+    ['이대로 파일 만들기', () => build(sheet, book, run.id)],
   ]);
 };
-async function build(sheet, book) { // 지금 기록과 지난 기록에 함께 쓴다
+// 이 재고조사 하나만 담은 백업 파일. 만들지 못해도 PDF와 엑셀은 보낼 수 있게 null을 돌려준다.
+async function backupOne(id) {
+  try {
+    if (id === run.id) await keep();
+    const rec = await Archive.get(id), s = rec && rec.sheetId ? await Archive.sheet(rec.sheetId) : null;
+    if (!rec || !s) return null;
+    return new File([Archive.pack([rec], [s], Date.now())], `재고조사백업_${rec.date}.json`, { type: 'application/json' });
+  } catch (e) { stat.err = String(e); return null; }
+}
+async function build(sheet, book, id) { // 지금 기록과 지난 기록에 함께 쓴다
   popup('파일을 만드는 중이에요', '잠시만 기다려주세요.', []);
   try {
     const filled = Sheet.fill(sheet.rows, book), name = `재고조사표_${sheet.date}`;
@@ -1110,7 +1119,7 @@ async function build(sheet, book) { // 지금 기록과 지난 기록에 함께 
     ready2send([
       new File([pdf], name + '.pdf', { type: 'application/pdf' }),
       new File([Sheet.toXlsx(sheet.rows, filled)], name + '.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
-    ]);
+    ], await backupOne(id));
   } catch (e) {
     stat.err = String(e);
     popup('파일을 만들지 못했어요', e.name === 'SheetError' ? e.message : '인터넷 연결을 확인하고 다시 눌러주세요. 적은 기록은 그대로 있어요.', [['알겠어요']]);
@@ -1123,17 +1132,31 @@ function download(f) {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
-function ready2send(files) {
-  const down = (f) => () => { download(f); ready2send(files); };
-  const share = navigator.canShare && navigator.canShare({ files });
-  popup('파일이 준비됐어요', files.map((f) => f.name).join('\n') + (share ? '\n\n공유 창에서 메일을 고르면 두 파일이 첨부돼요. ‘파일에 저장’도 거기서 할 수 있어요.' : ''), [
-    ...(share ? [['메일로 보내기·저장', () => navigator.share({ files, title: files[0].name.replace('.pdf', '') }).then(() => ready2send(files), (e) => {
-      ready2send(files);
-      if (e.name !== 'AbortError') toast('공유 창을 열지 못했어요');
-    })]] : []),
-    ['PDF만 저장', down(files[0])],
-    ['엑셀만 저장', down(files[1])],
+function ready2send(files, backup) {
+  const again = () => ready2send(files, backup);
+  const can = (list) => !!navigator.canShare && navigator.canShare({ files: list }), all = backup ? [...files, backup] : files;
+  const send = (list) => () => navigator.share({ files: list, title: files[0].name.replace('.pdf', '') }).then(again, (e) => {
+    again();
+    if (e.name !== 'AbortError') toast('공유 창을 열지 못했어요');
+  });
+  const share = can(files), together = backup && can(all);
+  const note = !backup ? '백업 파일은 만들지 못했어요. 지난 기록에서 백업을 만들어 주세요.'
+    : together ? '백업 파일은 기록이 사라졌을 때 되살리는 파일이에요. 내 메일로 보낼 때 함께 보내고, 다른 사람에게는 PDF와 엑셀만 보내세요.'
+      : '백업 파일은 이 폰에서 함께 보낼 수 없어요. ‘이 폰에 저장하기’에서 따로 저장해 주세요.';
+  popup('파일이 준비됐어요', `${(together ? all : files).map((f) => f.name).join('\n')}\n\n${note}`, [
+    ...(together ? [['백업까지 함께 보내기', send(all)]] : []),
+    ...(share ? [[backup ? 'PDF·엑셀만 보내기' : '메일로 보내기·저장', send(files)]] : []),
+    ['이 폰에 저장하기', () => saveHere(files, backup)],
     ['닫기'],
+  ]);
+}
+
+function saveHere(files, backup) { // 공유 창이 안 열릴 때도 하나씩 저장할 수 있게
+  const down = (f) => () => { download(f); saveHere(files, backup); };
+  popup('어떤 파일을 저장할까요?', '한 번에 하나씩 저장돼요.', [
+    ['PDF 저장', down(files[0])], ['엑셀 저장', down(files[1])],
+    ...(backup ? [['백업 저장', down(backup)]] : []),
+    ['뒤로', () => ready2send(files, backup)],
   ]);
 }
 
@@ -1224,7 +1247,7 @@ function renderOld() {
   if (!box.firstChild) box.append(el('p', 'hint', '적은 것이 없어요.'));
 }
 $('oldSend').onclick = () => {
-  const n = old.loose.reduce((a, g) => a + g.count, 0) + old.lost.length, go = () => build(old.sheet, old.book);
+  const n = old.loose.reduce((a, g) => a + g.count, 0) + old.lost.length, go = () => build(old.sheet, old.book, old.rec.id);
   if (!n) return go();
   popup('보내기 전에 확인해 주세요', `조사표에 연결 안 된 기록이 ${n}개 있어요. PDF에는 안 들어가고 엑셀의 둘째 장에만 들어가요.`, [['이대로 파일 만들기', go], ['그만두기']]);
 };
@@ -1427,6 +1450,32 @@ $('backupFile').onchange = async () => {
 document.addEventListener('visibilitychange', () => { if (document.hidden) keep().catch(keepFailed); });
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); // 폰이 기록을 함부로 지우지 않게 부탁한다
 keepSoon();
+
+/* ---------- 홈 화면 아이콘으로 열도록 안내 ---------- */
+// 아이폰은 홈 화면 앱, 사파리, 다른 앱 안의 창이 기록을 따로 저장한다. 사파리는 오래 안 열면 기록을 지울 수도 있다.
+const HERE = 'boxscan.here'; // '오늘은 여기서 계속하기'를 누른 날
+const onPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const fromIcon = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+async function guideHome(asked) {
+  if (!onPhone || fromIcon) return;
+  $('homeTip').hidden = false;
+  let skip = null, n = 0;
+  try { skip = localStorage.getItem(HERE); } catch (e) { /* 물어보면 된다 */ }
+  if (!asked && skip === Archive.day(Date.now())) return;
+  try { n = (await Archive.all()).filter((x) => !new Book(x.book).empty()).length; } catch (e) { stat.err = String(e); }
+  if (!n && !book.empty()) n = 1;
+  if (popOpen || pageOpen() || stream || opening) return; // 이미 쓰기 시작했으면 끼어들지 않는다
+  popup('홈 화면 아이콘으로 열어주세요', '지금은 사파리나 다른 앱 안에서 열렸어요. 아이콘으로 연 앱과 기록이 따로 저장돼서, 섞어 쓰면 기록이 사라진 것처럼 보여요.' + (n ? `\n\n여기에 재고조사 기록 ${n}건이 있어요. 먼저 백업해서 옮겨주세요.` : ''), [
+    ...(n ? [['여기 기록 백업하기', () => $('backup').onclick()]] : []),
+    ['아이콘으로 여는 방법', howHome],
+    ['오늘은 여기서 계속하기', () => { try { localStorage.setItem(HERE, Archive.day(Date.now())); } catch (e) { stat.err = String(e); } }],
+  ]);
+}
+function howHome() {
+  popup('아이콘으로 여는 방법', '아이콘이 있으면\n이 창을 닫고 홈 화면의 BoxScan을 누르세요.\n\n아이콘이 없으면\n1. 사파리에서 이 주소를 열어요\n2. 공유 버튼(네모에 위쪽 화살표)을 눌러요\n3. ‘홈 화면에 추가’를 눌러요\n\n기록 옮기기\n아이콘으로 연 앱에서 조사표 → 지난 기록 → 백업 불러오기를 눌러요', [['알겠어요', () => guideHome(true)]]);
+}
+$('homeTip').onclick = () => guideHome(true);
+guideHome(false);
 
 let taps = [];
 $('title').onclick = () => {
