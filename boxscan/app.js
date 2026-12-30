@@ -1,6 +1,6 @@
 'use strict';
-const VERSION = '새버전 1 (2026-12-30)';
-const { format, parseManual, Tracker } = BoxWeight;
+const VERSION = '새버전 2 음성 (2026-12-30)';
+const { format, parseManual, toSpeech, Tracker } = BoxWeight;
 const $ = (id) => document.getElementById(id);
 
 /* ---------- 저장 ---------- */
@@ -49,7 +49,7 @@ function renderList() {
 }
 function add(w, by, key = null) {
   items.push({ w, by, key, at: Date.now() });
-  save(); render('+' + format(w)); beep(true);
+  save(); render('+' + format(w)); beep(true); say(toSpeech(w));
   if (navigator.vibrate) navigator.vibrate(60);
 }
 function tip(text, kind = '', action = null) {
@@ -84,7 +84,7 @@ $('openList').onclick = () => { renderList(); $('list').hidden = false; };
 $('undo').onclick = () => {
   const last = items.pop();
   if (!last) return;
-  save(); render('−' + format(last.w)); tip(`${format(last.w)} kg을 취소했어요`);
+  save(); render('−' + format(last.w)); say(toSpeech(last.w) + ' 취소'); tip(`${format(last.w)} kg을 취소했어요`);
   tipHold = performance.now() + 2000;
 };
 $('reset').onclick = () => popup('전부 지울까요?', `${items.length}박스, ${$('sum').textContent} kg이 사라지고 되돌릴 수 없어요.`, [
@@ -169,6 +169,22 @@ function beep(good) {
   }
 }
 
+/* ---------- 음성 안내 ---------- */
+let utter = null; // 아이폰에서 말하는 도중 사라지지 않게 붙잡아 둔다
+function say(text) {
+  try {
+    const synth = window.speechSynthesis;
+    if (!synth) return;
+    if (synth.speaking || synth.pending) synth.cancel(); // 밀린 말은 버리고 최신 값만 말한다
+    utter = new SpeechSynthesisUtterance(text);
+    utter.lang = 'ko-KR';
+    const voice = synth.getVoices().find((v) => v.lang.replace('_', '-') === 'ko-KR');
+    if (voice) utter.voice = voice;
+    utter.rate = 1.1;
+    synth.speak(utter);
+  } catch (e) { /* 음성이 안 되어도 스캔은 계속된다 */ }
+}
+
 /* ---------- 바코드 결과 처리 ---------- */
 const tracker = new Tracker();
 let tipHold = 0, lastBad = 0;
@@ -180,12 +196,12 @@ function onTexts(texts) {
     add(r.box.tenths, '바코드', r.box.key);
     tip(`${format(r.box.tenths)} kg 더했어요`, 'ok');
     tipHold = now + 1200;
-  } else if (r.type === 'duplicate') { beep(false); askDuplicate(r.box); }
+  } else if (r.type === 'duplicate') { beep(false); say('이미 찍은 바코드예요'); askDuplicate(r.box); }
   else if (now < tipHold) return;
   else if (r.type === 'held') tip('방금 찍은 박스예요. 다른 박스면 여기를 누르세요', 'ok', () => askDuplicate(r.box));
   else if (r.type === 'multi' || r.type === 'range') {
     tip(r.type === 'multi' ? '박스가 두 개 보여요. 하나만 비춰주세요' : '1~50 kg이 아니에요. 직접 입력해 주세요', 'warn');
-    if (now - lastBad > 2500) beep(false);
+    if (now - lastBad > 2500) { beep(false); say(r.type === 'multi' ? '박스가 두 개 보여요' : '중량을 직접 입력해 주세요'); }
     lastBad = now; tipHold = now + 700;
   } else if (r.type === 'none' && !tracker.held) tip('바코드 양끝이 다 보이게 비춰주세요');
 }
@@ -223,7 +239,7 @@ function workerFailed(msg) {
 async function startCamera() {
   if (stream || opening) return;
   opening = true;
-  initAudio(); startWorker();
+  initAudio(); say('스캔을 시작할게요'); startWorker(); // 누른 순간 말해야 이후 음성이 막히지 않음
   try {
     if (!navigator.mediaDevices) throw Object.assign(new Error(), { name: 'Insecure' });
     const s = await navigator.mediaDevices.getUserMedia({

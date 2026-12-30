@@ -29,6 +29,14 @@
   const format = (tenths) =>
     Math.floor(tenths / 10).toLocaleString('ko-KR') + '.' + (tenths % 10);
 
+  // 음성용 한글 읽기. 233 -> "이십삼점삼 킬로" (폰마다 숫자를 다르게 읽지 않도록 직접 바꾼다)
+  const DIGIT = ['영', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구'];
+  function toSpeech(tenths) {
+    const n = Math.floor(tenths / 10), t = Math.floor(n / 10), o = n % 10, d = tenths % 10;
+    const whole = (t ? (t > 1 ? DIGIT[t] : '') + '십' : '') + (o || !t ? DIGIT[o] : '');
+    return whole + (d ? '점' + DIGIT[d] : '') + ' 킬로';
+  }
+
   // 연속 스캔 판단. 카메라가 읽은 결과를 계속 받아서 "더할지 말지"를 정한다.
   class Tracker {
     constructor() {
@@ -66,7 +74,7 @@
     resume(now) { this.pending = null; if (this.held) this.held.seen = now; }
   }
 
-  const api = { parseBarcode, parseManual, format, Tracker, MIN, MAX };
+  const api = { parseBarcode, parseManual, format, toSpeech, Tracker, MIN, MAX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BoxWeight = api;
 })(typeof self !== 'undefined' ? self : this);

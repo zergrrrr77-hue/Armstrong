@@ -1,7 +1,7 @@
 // 실행: node --test boxscan/tests/weight.test.js  (바코드 번호는 실제 라벨과 같은 모양의 가짜 번호)
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseBarcode, parseManual, format, Tracker } = require('../weight.js');
+const { parseBarcode, parseManual, format, toSpeech, Tracker } = require('../weight.js');
 
 const b30 = (w, item = '111111', tail = '800000000001') => item + String(w).padStart(6, '0') + '222222' + tail;
 const b37 = (w, item = '111111', mark = '0', end = '0001') =>
@@ -42,6 +42,10 @@ test('합계 표시와 소수 오차', () => {
   assert.equal(format(12345), '1,234.5');
   assert.equal(format(0), '0.0');
   assert.equal(format(Array(30).fill(233).reduce((a, b) => a + b)), '699.0');
+});
+test('음성으로 읽을 말', () => {
+  const want = { 10: '일', 100: '십', 103: '십점삼', 140: '십사', 173: '십칠점삼', 200: '이십', 222: '이십이점이', 233: '이십삼점삼', 500: '오십' };
+  for (const [w, s] of Object.entries(want)) assert.equal(toSpeech(Number(w)), s + ' 킬로');
 });
 test('두 번 읽어야 더하고, 계속 비춰도 한 번만 더한다', () => {
   const t = new Tracker();
