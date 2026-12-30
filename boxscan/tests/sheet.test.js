@@ -78,3 +78,12 @@ test('재고 차이: 정수로 계산하고, 덜 센 상품은 따로 표시한�
   assert.deepEqual(out, { a: ['full', 10200, -100], b: ['full', 5000, 7000], c: ['full', 30, -4], d: ['half', 1000, -6000], e: ['none', null, null], g: ['bad', 0, null] });
   assert.equal(S.diff(rows, cells)[0].row.id, 'b');
 });
+test('화면 분류: 냉동은 한 탭에, 수입육은 원산지와 종류로 나눈다', () => {
+  const row = (cat, sub, name) => ({ cat, sub, name });
+  const list = [row('우육', '한우등심', '가 등심'), row('우육', '한우냉동세트', '나 세트'), row('수입육', '호주산일반목심', '호주산 곡물 다'), row('수입육', '호주산일반양지', '호주산 자유방목 라'), row('수입육', '호주산브랜드양지', '호주산 와규 마'),
+    row('수입육', '미국산등심', '(레디)바'), row('수입육', '미국산냉동육', '미국산 사'), row('수입육', '양고기', '호주산 램 아'), row('수입육', '새 분류', '자'), row('양념가공육', '직)양념', '차')];
+  assert.deepEqual(list.map((r) => Object.values(S.group(r)).join('/')), ['우육/', '냉동/', '수입육/호주산', '수입육/자유방목', '수입육/와규', '수입육/미국산', '냉동/', '수입육/양고기', '수입육/기타', '양념가공육/']);
+  assert.deepEqual(S.tabs(list), ['우육', '수입육', '냉동', '양념가공육']);
+  assert.deepEqual(S.subs(list, '수입육'), ['미국산', '호주산', '와규', '자유방목', '양고기', '기타']);
+  assert.deepEqual(S.subs(list, '우육'), []);
+});

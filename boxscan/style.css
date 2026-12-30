@@ -84,9 +84,10 @@ input:focus{outline:3px solid #7fe3c4}input::placeholder{color:#5d7088;font-weig
 #noSheet{flex:1;display:flex;flex-direction:column;justify-content:center;gap:22px;text-align:center;font-size:19px;line-height:1.5}
 #hasSheet{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
 #sheetInfo{font-size:17px;font-weight:600;color:#cfe3f7;padding:0 4px}
-.chips{display:flex;gap:8px;overflow-x:auto;flex:none}
+.chips{display:flex;gap:8px;overflow-x:auto;flex:none;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
 .chips button{flex:1 0 auto;min-height:48px;padding:0 14px;border-radius:16px;font-size:17px;font-weight:700;white-space:nowrap}
-#cats button,#oldCats button,#diffTabs button{background:rgba(214,235,255,.12);color:#cfe3f7}.chips .on{background:#d5ecff!important;color:#0a1d33!important}
+#cats button,#oldCats button,#diffTabs button,.subs button{background:rgba(214,235,255,.12);color:#cfe3f7}.chips .on{background:#d5ecff!important;color:#0a1d33!important}
+.subs{gap:6px}.subs button{min-height:44px;padding:0 9px;font-size:16px}.subs .on{background:#7fe3c4!important}
 #cats .need{color:#ffd27a}
 #rows,#pasts,#oldRows,#diffs{display:flex;flex-direction:column;gap:10px}
 .old{flex:none;padding:14px 18px;text-align:left;display:grid;gap:4px;font-size:16px;font-weight:500;color:#cfe3f7}.old b{font-size:21px;color:#fff}.old.live{border-color:#7fe3c4}.old.live b{color:#7fe3c4}

@@ -43,6 +43,23 @@
     return { date, rows };
   }
 
+  // 화면에서 보는 분류. PDF와 엑셀의 순서와 분류명은 회사 양식 그대로 둔다.
+  const SUBS = ['미국산', '호주산', '와규', '자유방목', '양고기', '기타'];
+  function group(r) {
+    const s = r.sub + ' ' + r.name;
+    if (s.includes('냉동')) return { tab: '냉동', sub: '' };
+    if (r.cat !== '수입육') return { tab: r.cat, sub: '' };
+    const sub = s.includes('양고기') ? '양고기' : ['와규', '자유방목', '미국산'].find((k) => s.includes(k)) || (s.includes('호주') ? '호주산' : '기타');
+    return { tab: r.cat, sub };
+  }
+  // 분류 버튼 목록. 냉동은 양념육 앞에 둔다. 상품이 어느 탭에도 안 보이는 일이 없게 실제 상품에서 만든다.
+  function tabs(rows) {
+    const list = [...new Set(rows.map((r) => group(r).tab))].filter((t) => t !== '냉동'), at = list.findIndex((t) => t.startsWith('양념'));
+    if (rows.some((r) => group(r).tab === '냉동')) list.splice(at < 0 ? list.length : at, 0, '냉동');
+    return list;
+  }
+  const subs = (rows, tab) => SUBS.filter((s) => rows.some((r) => group(r).tab === tab && group(r).sub === s));
+
   const usable = (r) => r.unit === 'KG' && !r.auto;
   const prefix = (r) => r.bar.slice(0, 6);
   // 읽은 박스가 어느 품목인지 정한다. 한 라벨에 조사표 상품이 둘 이상 걸리면 정하지 않고 hit로 돌려줘 물어보게 한다.
@@ -246,7 +263,7 @@
     return out;
   }
 
-  const api = { LOCS, parse, usable, place, choose, productFor, rowOf, fill, stockOf, diff, kg, cellText, toXlsx, readPdf, toPdf };
+  const api = { LOCS, group, tabs, subs, parse, usable, place, choose, productFor, rowOf, fill, stockOf, diff, kg, cellText, toXlsx, readPdf, toPdf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Sheet = api;
 })(typeof self !== 'undefined' ? self : this);
