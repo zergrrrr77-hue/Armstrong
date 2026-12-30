@@ -652,7 +652,7 @@ class Film:
         for i in range(NF):
             s.st[i].scale = (1, 1, clamp(F - i, .12, 1)); s.co[i].scale = (1, 1, clamp(F + 4 - i, .1, 1))
         for i in range(NF): s.gl[i].scale = (1, 1, clamp(G - i, .05, 1))
-        for i, o in enumerate(s.scr): V(o, 0 < F and F - 2.2 + i > -1 and t < T_TOP + .25); o.scale = (1, 1, 1-.95*smooth(T_TOP, T_TOP+.25, t)); o.data = s.scrm[top]; o.location = (0, 0, (F - 2.2 + i*1.0)*FH)
+        for i, o in enumerate(s.scr): V(o, 0 < F and F - 2.2 + i > -1 and t < T_TOP + .25); o.scale = (1, 1, 1-.95*smooth(T_TOP, T_TOP+.25, t)); o.data = s.scrm[int(clamp(math.floor(F - 2.2 + i), 0, NF-1))]; o.location = (0, 0, (F - 2.2 + i*1.0)*FH)  # 막마다 자기 높이의 층 폭을 따른다
         tip = NF*FH
         for i, (o, z0, z1) in enumerate(s.sp):
             a = lerp(T_TOP-.1, T_SPIRE, i/6.4); k = smooth(a, a+.95, t); V(o, k > .01); o.location = (0, 0, lerp(570, z0, k)); o.scale = (1, 1, max(.05, k)); tip = max(tip, o.location.z + (z1-z0)*k) if k > .01 else tip
