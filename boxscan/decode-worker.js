@@ -62,7 +62,7 @@ onmessage = async ({ data }) => {
     if (deg) g = rotate(g, deg);
     if (soft) g = smooth(g);
     const found = await ZXingWASM.readBarcodes(toImage(g), {
-      formats: ['Code128'], tryHarder: true, tryRotate: true, maxNumberOfSymbols: 12, textMode: 'Plain',
+      formats: ['Code128', 'EAN13', 'ITF'], tryHarder: true, tryRotate: true, maxNumberOfSymbols: 12, textMode: 'Plain',
     });
     postMessage({ texts: found.filter((r) => r.isValid && (!data.keep || (middle(r) > data.keep[0] && middle(r) < data.keep[1]))).map((r) => r.text), ms: Math.round(performance.now() - t0) });
   } catch (e) {

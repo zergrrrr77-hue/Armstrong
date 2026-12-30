@@ -87,3 +87,12 @@ test('화면 분류: 냉동은 한 탭에, 수입육은 원산지와 종류로 �
   assert.deepEqual(S.subs(list, '수입육'), ['미국산', '호주산', '와규', '자유방목', '양고기', '기타']);
   assert.deepEqual(S.subs(list, '우육'), []);
 });
+test('상품 바코드와 박스 환산', () => {
+  assert.equal(S.gtin('8800000000015'), S.gtin('18800000000012'));
+  assert.deepEqual(['8800000000015', '8800000000014', '123', '18800000000011', ''].map((t) => !!S.gtin(t)), [true, false, false, false, false]);
+  const list = [{ id: 'a', unit: 'EA', bar: '8800000000015', pack: '3' }, { id: 'b', unit: 'KG', bar: '4006381333931', pack: '1' }, { id: 'c', unit: 'EA', bar: '9', pack: '', auto: false }], b = new Book();
+  assert.equal(S.goodsRow(list, b, '8800000000015').id, 'a');
+  assert.equal(S.goodsRow(list, b, '4006381333931'), null); // kg 상품은 개수로 세지 않는다
+  b.alias['ean:4006381333931'] = 'c'; assert.equal(S.goodsRow(list, b, '4006381333931').id, 'c');
+  assert.deepEqual([S.countWords(list[0], 17), S.countWords(list[0], 15), S.countWords(list[0], 2), S.countWords(list[2], 5), S.packOf(list[2])], ['17개 (5박스 + 낱개 2개)', '15개 (5박스)', '2개', '5개', 1]);
+});

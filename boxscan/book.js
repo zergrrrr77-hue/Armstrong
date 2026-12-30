@@ -20,9 +20,11 @@
       this.alias = d.alias && typeof d.alias === 'object' ? { ...d.alias } : {}; // { '업체:상품번호': 대신 쓸 상품번호 }
       this.loc = d.loc === 'shop' ? 'shop' : 'back';
       this.current = ids.has(d.current) ? d.current : null;
-      this.next = d.next === true || !this.items.length; // 다음 상품을 기다리는 중 (화면만 0, 기록은 그대로)
+      this.countRow = typeof d.countRow === 'string' ? d.countRow : null; // 지금 개수를 세는 조사표 줄(낱개 상품)
+      this.countUndo = d.countUndo && d.countUndo.row ? d.countUndo : null; // 마지막으로 적은 개수를 되돌릴 값 { row, loc, before }
+      this.next = d.next === true || (!this.items.length && !this.countRow); // 다음 상품을 기다리는 중 (화면만 0, 기록은 그대로)
     }
-    toJSON() { return { products: this.products, items: this.items, memos: this.memos, counts: this.counts, notes: this.notes, alias: this.alias, loc: this.loc, current: this.current, next: this.next }; }
+    toJSON() { return { products: this.products, items: this.items, memos: this.memos, counts: this.counts, notes: this.notes, alias: this.alias, loc: this.loc, current: this.current, next: this.next, countRow: this.countRow, countUndo: this.countUndo }; }
 
     product(pid) { return this.products.find((p) => p.id === pid) || null; }
     label(pid) {
@@ -77,14 +79,27 @@
       this.items.push(it);
       this.current = it.pid;
       this.next = false;
+      this.countRow = this.countUndo = null;
       return it;
     }
     // 다음 상품으로 넘어간다. 앞 상품의 기록은 지우지 않는다.
-    startNext() { this.current = null; this.next = true; }
+    startNext() { this.current = null; this.countRow = null; this.next = true; }
+    // 낱개 상품의 개수를 적는다. 마지막 취소로 한 번 되돌릴 수 있다.
+    count(row, loc, n) {
+      const before = (this.counts[row] || {})[loc];
+      this.setCount(row, loc, n);
+      this.countUndo = { row, loc, before: Number.isInteger(before) ? before : null };
+      this.countRow = row; this.current = null; this.next = false;
+    }
+    undoCount() {
+      const u = this.countUndo;
+      if (u) { this.setCount(u.row, u.loc, u.before); this.countUndo = null; this.countRow = u.row; this.current = null; this.next = false; }
+      return u;
+    }
     undo() {
       const it = this.items.pop() || null;
       const last = this.items[this.items.length - 1];
-      if (it) { this.current = last ? last.pid : null; this.next = !last; }
+      if (it) { this.current = last ? last.pid : null; this.next = !last; this.countRow = null; }
       return it;
     }
     remove(it) { this.items = this.items.filter((i) => i !== it); }
@@ -130,7 +145,7 @@
     }
     empty() { return !this.items.length && !Object.keys(this.counts).length && !Object.keys(this.memos).length && !Object.keys(this.notes).length; }
     keys() { return new Set(this.items.map((i) => i.key).filter(Boolean)); }
-    clear() { this.items = []; this.memos = {}; this.counts = {}; this.notes = {}; this.startNext(); }
+    clear() { this.items = []; this.memos = {}; this.counts = {}; this.notes = {}; this.countUndo = null; this.startNext(); }
   }
 
   if (typeof module !== 'undefined' && module.exports) module.exports = { Book };

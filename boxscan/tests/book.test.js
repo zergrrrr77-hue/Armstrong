@@ -73,3 +73,13 @@ test('다음 상품 표시가 없는 예전 기록은 마지막 상품을 이어
   const b = new Book({ products: [{ id: 'p1', name: '가', codes: [] }], items: [{ w: 100, pid: 'p1' }], current: 'p1' });
   assert.deepEqual([b.next, b.current], [false, 'p1']);
 });
+test('개수를 적은 뒤 마지막 취소는 중량이 아니라 그 개수를 되돌린다', () => {
+  let b = new Book(); b.add(1000, '바코드', b.link(['111111']).id, 'a');
+  b.count('r1', 'back', 15); b.count('r1', 'back', 17);
+  b = new Book(JSON.parse(JSON.stringify(b)));
+  assert.deepEqual([b.countRow, b.next, b.counts.r1.back], ['r1', false, 17]);
+  b.undoCount(); assert.deepEqual([b.counts.r1.back, b.items.length, b.undoCount()], [15, 1, null]);
+  b.count('r2', 'shop', 1); b.undoCount(); assert.equal(b.counts.r2, undefined);
+  b.count('r1', 'back', 3); b.add(2000, '바코드', 'p1', 'b'); assert.deepEqual([b.countRow, b.countUndo], [null, null]);
+  b.clear(); assert.deepEqual([b.next, b.countRow], [true, null]);
+});

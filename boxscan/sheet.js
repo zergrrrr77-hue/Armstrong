@@ -84,6 +84,25 @@
     return p.id;
   }
 
+  // 상품 바코드 13자리(또는 상자용 14자리)를 13자리로 맞춘다. 검사 숫자가 틀리면 null.
+  const check = (s) => String((10 - [...s].reverse().reduce((a, c, i) => a + c * (i % 2 ? 1 : 3), 0) % 10) % 10);
+  function gtin(text) {
+    if (!/^\d{13,14}$/.test(text) || check(text.slice(0, -1)) !== text.slice(-1)) return null;
+    if (text.length === 13) return text;
+    const body = text.slice(1, 13); // 14자리는 맨 앞에 포장 번호가 하나 더 붙는다
+    return body + check(body);
+  }
+  const countable = (r) => r.unit === 'EA' && !r.auto;
+  // 상품 바코드가 가리키는 낱개 상품 줄. 직접 골라 기억한 것이 먼저다.
+  const goodsRow = (rows, book, code) => rows.find((r) => countable(r) && r.id === book.alias['ean:' + code]) || rows.find((r) => countable(r) && r.bar === code) || null;
+  // 한 박스에 든 개수. 1이거나 알 수 없으면 1
+  const packOf = (r) => (/^[1-9]\d{0,2}$/.test(r.pack) ? Number(r.pack) : 1);
+  // 개수를 읽기 쉽게: 17 -> 17개 (5박스 + 낱개 2개)
+  function countWords(r, n) {
+    const p = packOf(r), box = Math.floor(n / p), one = n % p;
+    return p === 1 || !box ? `${n}개` : `${n}개 (${box}박스${one ? ` + 낱개 ${one}개` : ''})`;
+  }
+
   // 품목이 조사표의 어느 줄인지. 직접 고른 줄이 먼저고, 바코드로는 딱 한 줄만 맞을 때만 인정한다.
   function rowOf(rows, p) {
     if (!p) return null;
@@ -263,7 +282,7 @@
     return out;
   }
 
-  const api = { LOCS, group, tabs, subs, parse, usable, place, choose, productFor, rowOf, fill, stockOf, diff, kg, cellText, toXlsx, readPdf, toPdf };
+  const api = { LOCS, gtin, countable, goodsRow, packOf, countWords, group, tabs, subs, parse, usable, place, choose, productFor, rowOf, fill, stockOf, diff, kg, cellText, toXlsx, readPdf, toPdf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Sheet = api;
 })(typeof self !== 'undefined' ? self : this);
