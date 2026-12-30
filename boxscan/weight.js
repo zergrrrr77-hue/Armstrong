@@ -1,41 +1,51 @@
 // 중량 판별 규칙. 화면이나 카메라와 상관없는 계산만 모아 둔 파일이라 자동 테스트가 쉽다.
-// 중량은 소수 오차를 피하려고 0.1kg 단위 정수로 다룬다. (23.3kg = 233)
+// 중량은 소수 오차를 피하려고 g 단위 정수로 다룬다. (23.3kg = 23300)
 (function (root) {
   'use strict';
-  const MIN = 10;   // 1.0kg
-  const MAX = 500;  // 50.0kg
+  const MIN = 1000;      // 박스 최소 1kg
+  const MIN_PACK = 50;   // 매장 팩 최소 0.05kg
+  const MAX = 50000;     // 50kg
 
-  // 확인된 중량 바코드는 두 가지뿐이다.
+  // 확인된 중량 바코드는 네 가지뿐이다. 박스 라벨의 중량은 0.1kg, 매장 팩은 g 단위다.
   //   30자리: 상품6 + 중량6 + 업체6 + 이력12
   //   37자리: 상품6 + 중량6 + 업체6 + (0 또는 L)1 + 묶음번호14 + 끝번호4
-  const SHAPES = [/^\d{30}$/, /^\d{18}[0L]\d{18}$/];
+  //   34자리(한우): 상품6 + 중량6 + 업체6 + 이력번호12(002로 시작) + 도축장4
+  //   18자리(매장 팩): 상품6 + 가격6 + 숫자1 + 중량(g)5
+  const PACK = /^\d{18}$/;
+  const SHAPES = [/^\d{30}$/, /^\d{18}[0L]\d{18}$/, /^\d{18}002\d{13}$/];
 
   function parseBarcode(text) {
+    if (PACK.test(text)) {
+      const w = Number(text.slice(13));
+      return { w, key: text, code: text.slice(0, 6), vendor: 'pack', pack: true, ok: w >= MIN_PACK && w <= MAX };
+    }
     if (!SHAPES.some((re) => re.test(text))) return null; // 중량 바코드가 아님
-    const tenths = Number(text.slice(6, 12));
-    // 37자리 라벨에는 상품 번호만 다른 바코드가 여러 개 붙는다. 상품 번호를 뺀 나머지가 같으면 같은 박스로 본다.
+    const w = Number(text.slice(6, 12)) * 100;
+    // 37자리와 34자리 라벨에는 상품 번호만 다른 바코드가 여러 개 붙는다. 상품 번호를 뺀 나머지가 같으면 같은 박스로 본다.
     // 30자리는 라벨에 하나뿐이므로 전체가 같아야 같은 박스다.
-    const key = text.length === 37 ? text.slice(6).replace('L', '0') : text;
-    return { tenths, key, code: text.slice(0, 6), ok: tenths >= MIN && tenths <= MAX };
+    const key = text.length === 30 ? text : text.slice(6).replace('L', '0');
+    return { w, key, code: text.slice(0, 6), vendor: text.slice(12, 18), pack: false, ok: w >= MIN && w <= MAX };
   }
 
   // 직접 입력한 글자를 중량으로 바꾼다. 애매하면 null.
-  function parseManual(s) {
-    if (!/^\d{1,2}(\.\d?)?$/.test(s)) return null;
+  function parseManual(s, pack = false) {
+    if (!/^\d{1,2}(\.\d{0,3})?$/.test(s)) return null;
     const [a, b] = s.split('.');
-    const tenths = Number(a) * 10 + Number(b || 0);
-    return tenths >= MIN && tenths <= MAX ? tenths : null;
+    const w = Number(a) * 1000 + Number((b || '').padEnd(3, '0'));
+    return w >= (pack ? MIN_PACK : MIN) && w <= MAX ? w : null;
   }
 
-  const format = (tenths) =>
-    Math.floor(tenths / 10).toLocaleString('ko-KR') + '.' + (tenths % 10);
+  // 0.1kg로 떨어지면 23.3, 아니면 1.336처럼 g까지 보여준다.
+  const decimals = (g) => (g % 100 ? String(g % 1000).padStart(3, '0') : String((g % 1000) / 100));
+  const plain = (g) => Math.floor(g / 1000) + '.' + decimals(g); // 쉼표 없는 숫자(복사·엑셀용)
+  const format = (g) => Math.floor(g / 1000).toLocaleString('ko-KR') + '.' + decimals(g);
 
-  // 음성용 한글 읽기. 233 -> "이십삼점삼 킬로" (폰마다 숫자를 다르게 읽지 않도록 직접 바꾼다)
+  // 음성용 한글 읽기. 23300 -> "이십삼점삼 킬로" (폰마다 숫자를 다르게 읽지 않도록 직접 바꾼다)
   const DIGIT = ['영', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구'];
-  function toSpeech(tenths) {
-    const n = Math.floor(tenths / 10), t = Math.floor(n / 10), o = n % 10, d = tenths % 10;
+  function toSpeech(g) {
+    const n = Math.floor(g / 1000), t = Math.floor(n / 10), o = n % 10, d = String(g % 1000).padStart(3, '0').replace(/0+$/, '');
     const whole = (t ? (t > 1 ? DIGIT[t] : '') + '십' : '') + (o || !t ? DIGIT[o] : '');
-    return whole + (d ? '점' + DIGIT[d] : '') + ' 킬로';
+    return whole + (d ? '점' + [...d].map((x) => DIGIT[x]).join('') : '') + ' 킬로';
   }
 
   // 연속 스캔 판단. 카메라가 읽은 결과를 계속 받아서 "더할지 말지"를 정한다.
@@ -62,23 +72,26 @@
       if (boxes.size > 1) { this.pending = null; return { type: 'multi' }; }
       const box = [...boxes.values()][0];
       if (!box.ok) { this.pending = null; return { type: 'range' }; }
+      // 같은 라벨에서 읽은 상품 번호를 모은다. 겹치는 번호가 있을 때만 같은 라벨로 본다(중량이 같은 다른 박스와 섞이지 않게).
+      const seen = this.held && this.held.key === box.key ? this.held : this.pending && this.pending.key === box.key ? this.pending : null;
+      if (seen && box.codes.some((c) => seen.codes.includes(c))) box.codes = [...new Set([...seen.codes, ...box.codes])];
       if (this.held && this.held.key === box.key) {
-        this.held.seen = now;
+        this.held.seen = now; this.held.codes = box.codes;
         return { type: 'held', box };
       }
       const p = this.pending;
-      if (p && p.key === box.key && now - p.at <= this.pendingMs) { p.count++; p.at = now; }
-      else this.pending = { key: box.key, count: 1, at: now };
+      if (p && p.key === box.key && now - p.at <= this.pendingMs) { p.count++; p.at = now; p.codes = box.codes; }
+      else this.pending = { key: box.key, count: 1, at: now, codes: box.codes };
       if (this.pending.count < this.need) return { type: 'reading', box };
       this.pending = null;
-      this.held = { key: box.key, seen: now };
+      this.held = { key: box.key, seen: now, codes: box.codes };
       return { type: known.has(box.key) ? 'duplicate' : 'add', box };
     }
     // 팝업이 떠 있던 시간은 "안 보인 시간"으로 치지 않는다.
     resume(now) { this.pending = null; if (this.held) this.held.seen = now; }
   }
 
-  const api = { parseBarcode, parseManual, format, toSpeech, Tracker, MIN, MAX };
+  const api = { parseBarcode, parseManual, format, plain, toSpeech, Tracker, MIN, MAX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BoxWeight = api;
 })(typeof self !== 'undefined' ? self : this);

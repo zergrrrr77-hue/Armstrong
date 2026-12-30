@@ -12,7 +12,7 @@
 </head>
 <body>
 <main id="home">
-  <header><h1 id="title">BoxScan</h1><button id="openList" class="link">품목별 합계</button></header>
+  <header><h1 id="title">BoxScan</h1><div class="seg" role="group" aria-label="넣을 칸"><button id="locBack">후방</button><button id="locShop">매장</button></div><button id="openSheet" class="link">조사표</button></header>
   <section id="cam">
     <video id="video" playsinline muted autoplay></video>
     <div id="frame"></div>
@@ -29,6 +29,23 @@
   <div class="row"><button id="undo" class="btn glass">마지막 취소</button><button id="manual" class="btn primary">직접 입력</button></div>
 </main>
 
+<section id="sheet" class="page" hidden>
+  <header><h2>재고조사표</h2><button class="link" data-close>닫기</button></header>
+  <div id="noSheet">
+    <p>회사 조사표 PDF를 넣으면 스캔한 중량이 알맞은 줄에 들어가요. 파일은 이 폰에만 저장돼요.</p>
+    <button class="btn primary solo" data-import>조사표 PDF 넣기</button>
+  </div>
+  <div id="hasSheet">
+    <p id="sheetInfo"></p>
+    <div class="row chips"><button id="openList" class="glass">품목별 합계</button><button id="blanks" class="glass" aria-pressed="false">빈칸만</button><button class="glass" data-import>새 조사표</button></div>
+    <div id="cats" class="chips"></div>
+    <div id="rows"></div>
+    <button id="export" class="btn primary solo">파일 만들어 보내기</button>
+  </div>
+  <button id="openList2" class="btn glass solo">품목별 합계 보기</button>
+  <input id="file" type="file" accept="application/pdf,.pdf" hidden>
+</section>
+
 <section id="list" class="page" hidden>
   <header><h2>품목별 합계</h2><button class="link" data-close>닫기</button></header>
   <div class="glass head"><div class="sum"><span id="sum2">0.0</span><small>kg</small></div><span id="count2"></span></div>
@@ -39,6 +56,7 @@
 <section id="item" class="page" hidden>
   <header><h2>품목 정보</h2><button class="link" data-close>닫기</button></header>
   <label>품목 이름<input id="itemName" maxlength="40" autocomplete="off" enterkeyhint="done" placeholder="이름을 적어주세요"></label>
+  <button id="itemRow" class="glass pick"><b></b><span>바꾸기</span></button>
   <label>메모<input id="itemMemo" maxlength="200" autocomplete="off" enterkeyhint="done" placeholder="예: 1박스 포장 찢어짐"></label>
   <div class="glass head"><div class="sum"><span id="itemSum"></span><small>kg</small></div><span id="itemCount"></span></div>
   <p class="hint">박스를 누르면 수정하거나 지울 수 있어요</p>
@@ -47,8 +65,8 @@
 
 <section id="keypad" class="page" hidden>
   <header><h2 id="padTitle">직접 입력</h2><button class="link" data-close>닫기</button></header>
-  <button id="padItem" class="glass"><b id="padItemName"></b><span>품목 바꾸기</span></button>
-  <div class="glass pad"><span id="padVal">0</span><small>kg</small></div>
+  <div class="row"><button id="padItem" class="glass"><b id="padItemName"></b><span id="padItemHint">바꾸기</span></button><button id="padLoc" class="glass"></button></div>
+  <div class="glass pad"><span id="padVal">0</span><small id="padUnit">kg</small></div>
   <p id="padMsg"></p>
   <div id="keys"></div>
   <div class="row"><button id="padDel" class="btn glass" hidden>삭제</button><button id="padOk" class="btn primary"></button></div>
@@ -56,6 +74,7 @@
 
 <section id="pick" class="page" hidden>
   <header><h2>품목 고르기</h2><button class="link" data-close>닫기</button></header>
+  <input id="find" type="search" autocomplete="off" enterkeyhint="done" aria-label="상품 찾기" placeholder="이름이나 상품코드로 찾기">
   <div id="picks" class="glass"></div>
   <button id="pickNew" class="btn primary solo">새 품목 적기</button>
 </section>
@@ -64,6 +83,7 @@
 <div id="shade" hidden><div id="pop" role="dialog" aria-modal="true"><h3 id="popT"></h3><p id="popP"></p><input id="popI" maxlength="40" autocomplete="off" enterkeyhint="done" aria-label="품목 이름" placeholder="예: 미국산 살치살" hidden><div id="popB"></div></div></div>
 <script src="weight.js"></script>
 <script src="book.js"></script>
+<script src="sheet.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

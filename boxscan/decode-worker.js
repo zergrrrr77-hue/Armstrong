@@ -6,7 +6,10 @@ ZXingWASM.prepareZXingModule({
 }).then(() => postMessage({ ready: true }), (e) => postMessage({ fatal: String(e) }));
 
 // 화면마다 한 가지씩 돌아가며 시도한다. [기울기(도), 세로 번짐 보정]
-const TRIES = [[0, false], [0, true], [8, false], [-8, false], [4, true], [-4, true], [8, true], [-8, true]];
+const TRIES = [[0, false], [0, true], [4, false], [-4, false], [8, false], [-8, false], [4, true], [-4, true], [8, true], [-8, true]];
+
+// 세로로 붙은 바코드는 화면 전체를 90도 돌린 그림으로 온다. 이때는 바코드 가운데가 네모 안(keep)에 있을 때만 인정한다.
+const middle = (r) => (r.position.topLeft.x + r.position.topRight.x + r.position.bottomLeft.x + r.position.bottomRight.x) / 4;
 
 // 빨간 펜 자국은 빨간색 값만 보면 흰 종이처럼 밝아져서 사라진다.
 function redOnly(img) {
@@ -61,7 +64,7 @@ onmessage = async ({ data }) => {
     const found = await ZXingWASM.readBarcodes(toImage(g), {
       formats: ['Code128'], tryHarder: true, tryRotate: true, maxNumberOfSymbols: 12, textMode: 'Plain',
     });
-    postMessage({ texts: found.filter((r) => r.isValid).map((r) => r.text), ms: Math.round(performance.now() - t0) });
+    postMessage({ texts: found.filter((r) => r.isValid && (!data.keep || (middle(r) > data.keep[0] && middle(r) < data.keep[1]))).map((r) => r.text), ms: Math.round(performance.now() - t0) });
   } catch (e) {
     postMessage({ texts: [], error: String(e), ms: 0 });
   }

@@ -10,9 +10,9 @@ const none = new Set();
 
 test('30자리와 37자리에서 중량을 읽는다', () => {
   for (const w of [103, 138, 140, 168, 173, 189, 191, 222, 233, 340]) {
-    assert.equal(parseBarcode(b30(w)).tenths, w);
-    assert.equal(parseBarcode(b37(w)).tenths, w);
-    assert.equal(parseBarcode(b37(w, '111111', 'L')).tenths, w);
+    assert.equal(parseBarcode(b30(w)).w, w * 100);
+    assert.equal(parseBarcode(b37(w)).w, w * 100);
+    assert.equal(parseBarcode(b37(w, '111111', 'L')).w, w * 100);
   }
 });
 test('중량이 아닌 바코드는 무시한다', () => {
@@ -30,22 +30,45 @@ test('1~50kg만 인정한다', () => {
   assert.equal(parseBarcode(b30(123400)).ok, false);
 });
 test('직접 입력', () => {
-  assert.equal(parseManual('23.3'), 233);
-  assert.equal(parseManual('23'), 230);
-  assert.equal(parseManual('23.'), 230);
-  assert.equal(parseManual('50'), 500);
-  for (const s of ['', '.', '.5', '0', '0.9', '50.1', '23.45', '1234', '1,234', '-18', 'abc', '2.3.3'])
+  assert.equal(parseManual('23.3'), 23300);
+  assert.equal(parseManual('23'), 23000);
+  assert.equal(parseManual('23.'), 23000);
+  assert.equal(parseManual('50'), 50000);
+  for (const s of ['', '.', '.5', '0', '0.9', '50.1', '23.4567', '1234', '1,234', '-18', 'abc', '2.3.3'])
     assert.equal(parseManual(s), null, s);
 });
 test('합계 표시와 소수 오차', () => {
-  assert.equal(format(5403), '540.3');
-  assert.equal(format(12345), '1,234.5');
+  assert.equal(format(540300), '540.3');
+  assert.equal(format(1234500), '1,234.5');
   assert.equal(format(0), '0.0');
-  assert.equal(format(Array(30).fill(233).reduce((a, b) => a + b)), '699.0');
+  assert.equal(format(Array(30).fill(23300).reduce((a, b) => a + b)), '699.0');
 });
 test('음성으로 읽을 말', () => {
   const want = { 10: '일', 100: '십', 103: '십점삼', 140: '십사', 173: '십칠점삼', 200: '이십', 222: '이십이점이', 233: '이십삼점삼', 500: '오십' };
-  for (const [w, s] of Object.entries(want)) assert.equal(toSpeech(Number(w)), s + ' 킬로');
+  for (const [w, s] of Object.entries(want)) assert.equal(toSpeech(Number(w) * 100), s + ' 킬로');
+});
+// 매장 팩: 상품6 + 가격6 + 숫자1 + 중량(g)5,  한우: 상품6 + 중량6 + 업체6 + 002이력 + 끝4
+const pack = (g, item = '111111', price = '012340', mark = '2') => item + price + mark + String(g).padStart(5, '0');
+const b34 = (w, item = '111111', vendor = '222222') => item + String(w).padStart(6, '0') + vendor + '002000000001' + '0001';
+test('한우 34자리와 매장 팩 18자리', () => {
+  assert.equal(parseBarcode(b34(24)).w, 2400);
+  assert.equal(parseBarcode('PS' + b34(24).slice(2)), null);
+  assert.equal(parseBarcode(b34(24).replace('002000000001', '112000000001')), null);
+  for (const g of [2370, 1336, 50]) assert.deepEqual([parseBarcode(pack(g)).w, parseBarcode(pack(g)).ok], [g, true]);
+  assert.equal(parseBarcode(pack(1336, '111111', '042484', '4')).w, 1336);
+  assert.equal(parseBarcode(pack(49)).ok, false);
+});
+test('g 단위 표시와 입력', () => {
+  assert.equal(format(1336), '1.336'); assert.equal(format(2370), '2.370'); assert.equal(format(1005), '1.005'); assert.equal(format(1234050), '1,234.050');
+  assert.equal(parseManual('1.336', true), 1336); assert.equal(parseManual('0.3', true), 300); assert.equal(parseManual('0.3'), null);
+  assert.equal(toSpeech(1336), '일점삼삼육 킬로'); assert.equal(toSpeech(2370), '이점삼칠 킬로'); assert.equal(toSpeech(1005), '일점영영오 킬로');
+});
+test('상품 번호가 겹치지 않는 라벨끼리는 번호를 모으지 않는다', () => {
+  const t = new Tracker();
+  t.feed([b34(44, '111111')], 0, none); t.feed([b34(44, '111111')], 100, none);
+  const r = t.feed([b34(44, '333333')], 200, new Set());
+  assert.deepEqual([r.type, r.box.codes], ['held', ['333333']]);
+  assert.deepEqual(t.feed([b34(44, '111111'), b34(44, '444444')], 300, none).box.codes, ['111111', '444444']);
 });
 test('두 번 읽어야 더하고, 계속 비춰도 한 번만 더한다', () => {
   const t = new Tracker();

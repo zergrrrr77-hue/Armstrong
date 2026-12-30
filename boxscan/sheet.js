@@ -1,0 +1,234 @@
+// 재고조사표(회사 PDF)를 읽고, 값을 채우고, PDF와 엑셀 파일로 만드는 파일.
+// 회사 자료는 이 폰 안에서만 처리하고 어디에도 올리지 않는다.
+(function (root) {
+  'use strict';
+  const LOCS = { shop: '매장', back: '후방' };
+  // 양식의 칸 경계(가로 위치, pt). 양식이 바뀌면 아래 검사에 걸려 읽지 않는다.
+  const COLS = { no: [0, 29], cat: [29, 100], sub: [100, 172], code: [172, 225], bar: [225, 300], name: [300, 555], unit: [555, 587], pack: [587, 638], price: [638, 690], stock: [690, 740], shop: [740, 784], back: [784, 842] };
+  const HEAD = { cat: '대분류명', code: '상품코드', bar: '매입바코드', unit: '기본단위', stock: '실시간재고', shop: '매장', back: '후방' };
+  const inside = (i, k) => i.x >= COLS[k][0] && i.x < COLS[k][1];
+  const fail = (m) => { throw Object.assign(new Error(m), { name: 'SheetError' }); };
+
+  // pages: 쪽마다 [{ s: 글자, x, y }]. 조금이라도 이상하면 오류를 낸다.
+  function parse(pages) {
+    const rows = [], last = {};
+    let date = '';
+    pages.forEach((items, page) => {
+      items = items.filter((i) => i.s.trim());
+      for (const k in HEAD) if (!items.some((i) => i.s.trim() === HEAD[k] && inside(i, k))) fail('재고조사표 양식이 아니에요');
+      const headY = items.find((i) => i.s.trim() === HEAD.code).y;
+      const top = items.filter((i) => i.y > headY && i.x < 200).map((i) => i.s).join(' ');
+      const d = (top.match(/\d{4}-\d{2}-\d{2}/) || [''])[0];
+      if (page && d !== date) fail('쪽마다 실사일자가 달라요');
+      date = d;
+      const body = items.filter((i) => i.y < headY - 5);
+      const nos = body.filter((i) => inside(i, 'no') && /^\d+$/.test(i.s.trim()));
+      for (const n of nos) {
+        const line = body.filter((i) => Math.abs(i.y - n.y) < 6).sort((a, b) => a.x - b.x);
+        const r = { page, y: n.y };
+        for (const k in COLS) r[k] = line.filter((i) => inside(i, k)).map((i) => i.s).join('').replace(/\s+/g, ' ').trim();
+        r.no = Number(r.no);
+        if (!/^\d{7}$/.test(r.code) || !/^\d{13}$/.test(r.bar) || !/^(KG|EA)$/.test(r.unit) || !r.name) fail(`${page + 1}쪽 ${n.s}번 줄을 읽지 못했어요`);
+        if (r.no !== (last[r.cat] || 0) + 1) fail(`${r.cat} ${r.no}번 앞에 빠진 줄이 있어요`);
+        last[r.cat] = r.no;
+        r.id = r.code + '-' + r.bar;
+        r.auto = r.shop === '자동적용' || r.back === '자동적용';
+        rows.push(r);
+      }
+      // 순번 없이 남은 줄이 있으면 놓친 것이므로 멈춘다.
+      if (body.filter((i) => inside(i, 'bar') && /^\d{13}$/.test(i.s.trim())).length !== nos.length) fail(`${page + 1}쪽의 줄 수가 맞지 않아요`);
+    });
+    if (!rows.length) fail('상품이 없는 조사표예요');
+    if (new Set(rows.map((r) => r.id)).size !== rows.length) fail('같은 상품이 두 번 들어 있어요');
+    return { date, rows };
+  }
+
+  const usable = (r) => r.unit === 'KG' && !r.auto;
+  const prefix = (r) => r.bar.slice(0, 6);
+  // 읽은 박스가 어느 품목인지 정한다. 한 라벨에 조사표 상품이 둘 이상 걸리면 정하지 않고 hit로 돌려줘 물어보게 한다.
+  function place(rows, book, box) {
+    let codes = [...new Set(box.codes.map((c) => book.alias[box.vendor + ':' + c] || c))];
+    const hit = rows.filter((r) => usable(r) && codes.includes(prefix(r)));
+    if (hit.length > 1) return { pid: null, hit };
+    if (hit.length) codes = [prefix(hit[0]), ...codes.filter((c) => c !== prefix(hit[0]))];
+    const p = book.link(codes);
+    if (hit.length && !p.name) p.name = hit[0].name;
+    return { pid: p.id, hit };
+  }
+  // 둘 중 하나를 고르면 같은 업체의 같은 라벨은 다음부터 묻지 않는다.
+  function choose(rows, book, box, hit, row) {
+    for (const r of hit) if (r !== row) book.alias[box.vendor + ':' + prefix(r)] = prefix(row);
+    return productFor(rows, book, row);
+  }
+  // 조사표 줄에 해당하는 품목. 없으면 만든다.
+  function productFor(rows, book, row) {
+    const p = book.products.find((x) => rowOf(rows, x) === row) || book.create(row.name, [prefix(row)]);
+    p.row = row.id;
+    return p.id;
+  }
+
+  // 품목이 조사표의 어느 줄인지. 직접 고른 줄이 먼저고, 바코드로는 딱 한 줄만 맞을 때만 인정한다.
+  function rowOf(rows, p) {
+    if (!p) return null;
+    const picked = rows.find((r) => r.id === p.row);
+    if (picked) return picked;
+    const hit = rows.filter((r) => usable(r) && p.codes.includes(prefix(r)));
+    return hit.length === 1 ? hit[0] : null;
+  }
+
+  // 조사표에 들어갈 값. KG는 중량 합계(g 정수), EA는 개수. 안 센 칸은 null.
+  // 연결 안 된 박스는 loose로 따로 돌려줘서 조용히 빠지지 않게 한다.
+  function fill(rows, book) {
+    const cells = new Map(rows.map((r) => [r.id, { shop: null, back: null, boxes: { shop: 0, back: 0 }, memo: [], pids: [] }]));
+    for (const r of rows) {
+      const c = book.counts[r.id] || {};
+      for (const loc in LOCS) if (!r.auto && Number.isInteger(c[loc])) cells.get(r.id)[loc] = c[loc];
+      if (book.notes[r.id]) cells.get(r.id).memo.push(book.notes[r.id]);
+    }
+    const loose = [], home = new Map();
+    for (const pid of [...book.products.map((p) => p.id), null]) {
+      const row = rowOf(rows, book.product(pid)), g = book.group(pid);
+      if (!row) { if (g.count) loose.push(g); continue; }
+      home.set(pid, row.id);
+      const c = cells.get(row.id);
+      c.pids.push(pid);
+      if (g.memo) c.memo.push(g.memo);
+    }
+    for (const i of book.items) {
+      if (!home.has(i.pid)) continue;
+      const c = cells.get(home.get(i.pid));
+      if (!c.boxes[i.loc]) c[i.loc] = 0; // "없음(0)" 표시보다 실제 박스가 먼저
+      c.boxes[i.loc]++;
+      c[i.loc] += i.w;
+    }
+    for (const c of cells.values()) c.memo = c.memo.join(' / ');
+    return { cells, loose };
+  }
+  // g 정수를 소수 계산 없이 양식과 같은 '0.000' 글자로 바꾼다.
+  const kg = (g) => `${Math.floor(g / 1000)}.${String(g % 1000).padStart(3, '0')}`;
+  const cellText = (r, v) => (v === null ? '' : r.unit === 'KG' ? kg(v) : String(v));
+
+  /* ---------- 엑셀 (xlsx는 xml 파일 몇 개를 zip으로 묶은 것) ---------- */
+  function crc32(b) {
+    let c = ~0;
+    for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0); }
+    return ~c >>> 0;
+  }
+  function zip(files) {
+    const enc = new TextEncoder(), parts = [], dir = [];
+    let at = 0;
+    const put = (list, sig, nums) => { // nums: [값, 바이트 수]
+      const b = new Uint8Array(4 + nums.reduce((a, n) => a + n[1], 0)), v = new DataView(b.buffer);
+      v.setUint32(0, sig, true);
+      let o = 4;
+      for (const [n, s] of nums) { if (s === 2) v.setUint16(o, n, true); else v.setUint32(o, n, true); o += s; }
+      list.push(b);
+      return b.length;
+    };
+    for (const [name, text] of files) {
+      const n = enc.encode(name), d = enc.encode(text);
+      const same = [[20, 2], [0x800, 2], [0, 2], [0, 2], [0x21, 2], [crc32(d), 4], [d.length, 4], [d.length, 4], [n.length, 2], [0, 2]];
+      put(dir, 0x02014b50, [[20, 2], ...same, [0, 2], [0, 2], [0, 2], [0, 4], [at, 4]]);
+      dir.push(n);
+      at += put(parts, 0x04034b50, same) + n.length + d.length;
+      parts.push(n, d);
+    }
+    const size = dir.reduce((a, b) => a + b.length, 0);
+    put(dir, 0x06054b50, [[0, 2], [0, 2], [files.length, 2], [files.length, 2], [size, 4], [at, 4], [0, 2]]);
+    const all = [...parts, ...dir], out = new Uint8Array(all.reduce((a, b) => a + b.length, 0));
+    let o = 0;
+    for (const b of all) { out.set(b, o); o += b.length; }
+    return out;
+  }
+  const xml = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function tab(rows, widths) {
+    const col = (n) => String.fromCharCode(65 + n);
+    const line = (r, y) => `<row r="${y + 1}">` + r.map(([v, s, num], x) => {
+      const ref = `r="${col(x)}${y + 1}" s="${s}"`;
+      if (v === '' || v === null) return `<c ${ref}/>`;
+      return num ? `<c ${ref}><v>${v}</v></c>` : `<c ${ref} t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`;
+    }).join('') + '</row>';
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>' +
+      widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('') +
+      `</cols><sheetData>${rows.map(line).join('')}</sheetData><autoFilter ref="A1:${col(widths.length - 1)}${rows.length}"/></worksheet>`;
+  }
+  // 칸 모양 번호: 0 글자, 1 제목, 2 정수, 3 중량(0.000), 4 채운 정수, 5 채운 중량
+  function toXlsx(rows, { cells, loose }) {
+    const head = (names) => names.map((n) => [n, 1]);
+    const plain = (s) => s.replace(/,/g, '');
+    const main = [head(['순번', '대분류명', '소분류명', '상품코드', '매입바코드', '상품/매입바코드명', '기본단위', '입수', '매가', '실시간재고', '매장', '후방', '메모'])];
+    for (const r of rows) {
+      const c = cells.get(r.id), isKg = r.unit === 'KG';
+      const num = (s, style) => (/^-?\d+(\.\d+)?$/.test(plain(s)) ? [plain(s), style, true] : [s, 0]);
+      const val = (loc) => (r.auto ? [r[loc], 0] : [cellText(r, c[loc]), isKg ? 5 : 4, true]);
+      main.push([[r.no, 2, true], [r.cat, 0], [r.sub, 0], [r.code, 2, true], [r.bar, 2, true], [r.name, 0], [r.unit, 0], num(r.pack, 2), num(r.price, 2), num(r.stock, isKg ? 3 : 2), val('shop'), val('back'), [c.memo, 0]]);
+    }
+    const names = ['재고조사표'], sheets = [tab(main, [6, 11, 18, 10, 16, 40, 9, 6, 10, 12, 11, 11, 30])];
+    if (loose.length) {
+      const extra = [head(['품목', '매장 kg', '매장 팩', '후방 kg', '후방 박스', '메모'])];
+      for (const g of loose) {
+        const sum = (loc) => { const i = g.items.filter((x) => x.loc === loc); return [[kg(i.reduce((a, x) => a + x.w, 0)), 3, true], [i.length, 2, true]]; };
+        extra.push([[g.name, 0], ...sum('shop'), ...sum('back'), [g.memo, 0]]);
+      }
+      names.push('조사표에 없는 품목');
+      sheets.push(tab(extra, [40, 11, 11, 11, 11, 30]));
+    }
+    const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', P = 'http://schemas.openxmlformats.org/', O = P + 'officeDocument/2006/relationships';
+    const edge = ['left', 'right', 'top', 'bottom'].map((e) => `<${e} style="thin"><color rgb="FF999999"/></${e}>`).join('');
+    const xf = (fmt, font, fill) => `<xf numFmtId="${fmt}" fontId="${font}" fillId="${fill}" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>`;
+    return zip([
+      ['[Content_Types].xml', `${X}<Types xmlns="${P}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+      ['_rels/.rels', `${X}<Relationships xmlns="${P}package/2006/relationships"><Relationship Id="rId1" Type="${O}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+      ['xl/workbook.xml', `${X}<workbook xmlns="${P}spreadsheetml/2006/main" xmlns:r="${O}"><sheets>${names.map((n, i) => `<sheet name="${n}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`],
+      ['xl/_rels/workbook.xml.rels', `${X}<Relationships xmlns="${P}package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${O}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId9" Type="${O}/styles" Target="styles.xml"/></Relationships>`],
+      ['xl/styles.xml', `${X}<styleSheet xmlns="${P}spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.000"/></numFmts><fonts count="2"><font><sz val="11"/><name val="맑은 고딕"/></font><font><b/><sz val="11"/><name val="맑은 고딕"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD4D4D4"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF6D6"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>${edge}<diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6">${xf(0, 0, 0)}${xf(0, 1, 2)}${xf(1, 0, 0)}${xf(164, 0, 0)}${xf(1, 1, 3)}${xf(164, 1, 3)}</cellXfs></styleSheet>`],
+      ...sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, s]),
+    ]);
+  }
+
+  /* ---------- PDF (브라우저에서만. 필요할 때 도구를 불러온다) ---------- */
+  let pdfjs = null;
+  async function readPdf(bytes) {
+    pdfjs = pdfjs || await import(new URL('vendor/pdf.min.mjs', document.baseURI).href);
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('vendor/pdf.worker.min.mjs', document.baseURI).href;
+    const task = pdfjs.getDocument({ data: bytes.slice(), cMapUrl: new URL('vendor/cmaps/', document.baseURI).href, cMapPacked: true, isEvalSupported: false, verbosity: 0 });
+    try {
+      const doc = await task.promise, pages = [];
+      for (let n = 1; n <= doc.numPages; n++) {
+        const t = await (await doc.getPage(n)).getTextContent();
+        pages.push(t.items.map((i) => ({ s: i.str, x: i.transform[4], y: i.transform[5] })));
+      }
+      return parse(pages);
+    } finally { task.destroy(); }
+  }
+  function loadPdfLib() {
+    if (root.PDFLib) return Promise.resolve();
+    return new Promise((ok, no) => {
+      const s = document.createElement('script');
+      s.src = 'vendor/pdf-lib.min.js';
+      s.onload = ok;
+      s.onerror = () => { s.remove(); no(new Error('pdf-lib')); };
+      document.head.append(s);
+    });
+  }
+  // 원본 PDF의 매장·후방 칸에 숫자를 쓴 뒤, 만든 파일을 다시 읽어 값이 똑같은지 확인한다.
+  async function toPdf(bytes, rows, { cells }) {
+    await loadPdfLib();
+    const doc = await PDFLib.PDFDocument.load(bytes), font = await doc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+    const want = (r, loc) => (r.auto ? r[loc] : cellText(r, cells.get(r.id)[loc]));
+    for (const r of rows) for (const loc in LOCS) {
+      const text = want(r, loc);
+      if (r.auto || !text) continue;
+      const size = Math.min(9, 9 * 40 / font.widthOfTextAtSize(text, 9)), right = loc === 'shop' ? 782 : 828;
+      doc.getPage(r.page).drawText(text, { x: right - font.widthOfTextAtSize(text, size), y: r.y, size, font });
+    }
+    const out = await doc.save(), back = await readPdf(out);
+    const bad = back.rows.length !== rows.length || back.rows.some((b, i) => b.id !== rows[i].id || ['shop', 'back'].some((l) => b[l] !== want(rows[i], l)));
+    if (bad) fail('만든 PDF의 숫자가 앱과 달라서 멈췄어요');
+    return out;
+  }
+
+  const api = { LOCS, parse, usable, place, choose, productFor, rowOf, fill, kg, cellText, toXlsx, readPdf, toPdf };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.Sheet = api;
+})(typeof self !== 'undefined' ? self : this);

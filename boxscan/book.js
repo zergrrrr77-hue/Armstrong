@@ -4,19 +4,24 @@
   const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 40);
 
   class Book {
-    // products: [{ id, name, codes: [바코드 앞 6자리] }]  이름은 초기화해도 남는다
-    // items: [{ w: 0.1kg 정수, by, key, pid: 품목 id 또는 null, at }]
+    // products: [{ id, name, codes: [바코드 앞 6자리], row: 직접 고른 조사표 줄, off: 조사표에 없음 }]  초기화해도 남는다
+    // items: [{ w: g 정수, by, key, pid: 품목 id 또는 null, at, loc: 'shop'(매장) 또는 'back'(후방) }]
     // memos: { 품목 id 또는 'none': 글 }
+    // counts: { 조사표 줄: { shop, back } }  낱개(EA) 개수, 또는 KG 상품의 '없음(0)' 표시.  notes: { 조사표 줄: 메모 }
     constructor(d = {}) {
       this.products = Array.isArray(d.products) ? d.products.filter((p) => p && p.id && Array.isArray(p.codes)) : [];
       const ids = new Set(this.products.map((p) => p.id));
       this.items = (Array.isArray(d.items) ? d.items : [])
         .filter((i) => i && Number.isInteger(i.w) && i.w > 0)
-        .map((i) => ({ ...i, pid: ids.has(i.pid) ? i.pid : null }));
+        .map((i) => ({ ...i, pid: ids.has(i.pid) ? i.pid : null, loc: i.loc === 'shop' ? 'shop' : 'back' }));
       this.memos = d.memos && typeof d.memos === 'object' ? { ...d.memos } : {};
+      this.counts = d.counts && typeof d.counts === 'object' ? { ...d.counts } : {};
+      this.notes = d.notes && typeof d.notes === 'object' ? { ...d.notes } : {};
+      this.alias = d.alias && typeof d.alias === 'object' ? { ...d.alias } : {}; // { '업체:상품번호': 대신 쓸 상품번호 }
+      this.loc = d.loc === 'shop' ? 'shop' : 'back';
       this.current = ids.has(d.current) ? d.current : null;
     }
-    toJSON() { return { products: this.products, items: this.items, memos: this.memos, current: this.current }; }
+    toJSON() { return { products: this.products, items: this.items, memos: this.memos, counts: this.counts, notes: this.notes, alias: this.alias, loc: this.loc, current: this.current }; }
 
     product(pid) { return this.products.find((p) => p.id === pid) || null; }
     label(pid) {
@@ -45,6 +50,7 @@
       const a = this.product(from), b = this.product(to);
       if (a) {
         for (const c of a.codes) if (!b.codes.includes(c)) b.codes.push(c);
+        if (!b.row && a.row) b.row = a.row;
         this.products = this.products.filter((p) => p !== a);
       }
       for (const i of this.items) if (i.pid === from) i.pid = to;
@@ -65,8 +71,8 @@
       this.merge(null, made.id);
       return made.id;
     }
-    add(w, by, pid, key, at) {
-      const it = { w, by, key: key || null, pid: this.product(pid) ? pid : null, at };
+    add(w, by, pid, key, at, loc = this.loc) {
+      const it = { w, by, key: key || null, pid: this.product(pid) ? pid : null, at, loc };
       this.items.push(it);
       this.current = it.pid;
       return it;
@@ -89,8 +95,27 @@
     }
     groups() { return [...new Set(this.items.map((i) => i.pid))].map((pid) => this.group(pid)); }
     total() { return this.items.reduce((a, i) => a + i.w, 0); }
+    setCount(row, loc, n) {
+      const c = { ...this.counts[row] };
+      if (n === null) delete c[loc]; else c[loc] = n;
+      if (Object.keys(c).length) this.counts[row] = c; else delete this.counts[row];
+    }
+    setNote(row, text) {
+      text = String(text).trim().slice(0, 200);
+      if (text) this.notes[row] = text; else delete this.notes[row];
+    }
+    // 품목을 조사표의 한 줄에 연결한다. 그 줄에 이미 연결된 품목(same)이 있으면 합친다. 최종 품목 id를 돌려준다.
+    assign(pid, row, name, same = null) {
+      if (same && same !== pid) this.merge(pid, same);
+      const p = this.product(same || pid) || this.create(name);
+      if (!same && !this.product(pid)) this.merge(null, p.id);
+      p.row = row; delete p.off;
+      if (!p.name) p.name = clean(name);
+      return p.id;
+    }
+    empty() { return !this.items.length && !Object.keys(this.counts).length && !Object.keys(this.memos).length && !Object.keys(this.notes).length; }
     keys() { return new Set(this.items.map((i) => i.key).filter(Boolean)); }
-    clear() { this.items = []; this.memos = {}; this.current = null; }
+    clear() { this.items = []; this.memos = {}; this.counts = {}; this.notes = {}; this.current = null; }
   }
 
   if (typeof module !== 'undefined' && module.exports) module.exports = { Book };

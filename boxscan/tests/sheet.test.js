@@ -1,0 +1,70 @@
+// 실행: node --test boxscan/tests/*.test.js  (상품과 번호는 모두 지어낸 것)
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { Book } = require('../book.js');
+const S = require('../sheet.js');
+
+const X = { no: 18, cat: 31, sub: 102, code: 181, bar: 229, name: 303, unit: 566, pack: 588, price: 666, stock: 709, shop: 750, back: 800 };
+const HEAD = [['대분류명', 45], ['상품코드', 176], ['매입바코드', 237], ['기본단위', 557], ['실시간재고', 692], ['매장', 753], ['후방', 798]];
+function page(lines, date = '2026-01-31') {
+  const items = [{ s: ': ' + date, x: 58, y: 509 }, ...HEAD.map(([s, x]) => ({ s, x, y: 463 }))];
+  lines.forEach((l, n) => { for (const k in l) items.push({ s: l[k], x: X[k], y: 440 - n * 22 }); });
+  return items;
+}
+const line = (no, code, name, unit = 'KG', more = {}) => ({ no: String(no), cat: '가육', sub: '등심', code: '100000' + no, bar: unit === 'KG' ? code + '0000000' : code, name, unit, pack: '1', price: '1,000', stock: '-1.5', ...more });
+const LINES = [line(1, '111111', '가 등심'), line(2, '222222', '나 등심'), line(3, '8800000000001', '다 세트', 'EA'), line(4, '8800000000002', '라 세트', 'EA', { shop: '자동적용', back: '자동적용' })];
+const rows = S.parse([page(LINES)]).rows;
+const box = (codes, vendor = 'v') => ({ codes, vendor });
+
+test('조사표를 읽는다', () => {
+  const s = S.parse([page(LINES.slice(0, 2)), page(LINES.slice(2))]);
+  assert.equal(s.date, '2026-01-31');
+  assert.deepEqual(s.rows.map((r) => [r.page, r.no, r.unit, r.auto]), [[0, 1, 'KG', false], [0, 2, 'KG', false], [1, 3, 'EA', false], [1, 4, 'EA', true]]);
+});
+test('이상한 양식은 읽지 않는다', () => {
+  const bad = (p) => assert.throws(() => S.parse(p), { name: 'SheetError' });
+  bad([[{ s: '아무 글', x: 1, y: 1 }]]);
+  bad([page([LINES[0], LINES[2]])]);                      // 줄이 빠짐
+  bad([page([{ ...LINES[0], bar: '123' }])]);             // 바코드가 짧음
+  bad([page([{ ...LINES[0], no: '' }])]);                 // 순번이 없음
+  bad([page([LINES[0]]), page([LINES[1]], '2026-02-28')]); // 날짜가 섞임
+});
+test('바코드로 줄을 찾고 매장과 후방을 나눠 더한다', () => {
+  const b = new Book();
+  const a = S.place(rows, b, box(['111111']));
+  assert.equal(b.product(a.pid).name, '가 등심');
+  b.add(16800, '바코드', a.pid, 'k1', 0, 'back'); b.add(1336, '바코드', a.pid, 'k2', 0, 'shop'); b.add(18900, '바코드', a.pid, 'k3', 0, 'back');
+  b.setCount(rows[2].id, 'shop', 12); b.setCount(rows[1].id, 'back', 0);
+  const { cells, loose } = S.fill(rows, b);
+  assert.deepEqual(rows.map((r) => [S.cellText(r, cells.get(r.id).shop), S.cellText(r, cells.get(r.id).back)]), [['1.336', '35.700'], ['', '0.000'], ['12', ''], ['', '']]);
+  assert.equal(loose.length, 0);
+});
+test('연결 안 된 기록은 빠지지 않고 따로 나온다', () => {
+  const b = new Book();
+  b.add(5000, '바코드', S.place(rows, b, box(['999999'])).pid, 'k1'); b.add(6000, '직접 입력', null);
+  let f = S.fill(rows, b);
+  assert.equal(f.loose.reduce((a, g) => a + g.sum, 0), 11000);
+  b.assign('p1', rows[0].id, rows[0].name);
+  f = S.fill(rows, b);
+  assert.equal(f.cells.get(rows[0].id).back, 5000);
+  assert.equal(S.place(rows, b, box(['999999'])).pid, 'p1'); // 다음부터 자동
+  assert.equal(b.assign(null, rows[0].id, rows[0].name, 'p1'), 'p1');
+  assert.equal(S.fill(rows, b).cells.get(rows[0].id).back, 11000);
+});
+test('한 라벨에 두 상품이 걸리면 정하지 않고, 고르면 같은 업체만 기억한다', () => {
+  const b = new Book(), both = box(['222222', '111111', '555555']);
+  const r = S.place(rows, b, both);
+  assert.equal(r.pid, null); assert.equal(r.hit.length, 2);
+  const pid = S.choose(rows, b, both, r.hit, rows[0]);
+  assert.equal(S.place(rows, b, both).pid, pid);
+  assert.equal(S.place(rows, b, box(['222222'])).pid, pid);
+  assert.equal(b.product(S.place(rows, b, box(['222222'], '다른업체')).pid).name, '나 등심');
+  assert.equal(new Book(JSON.parse(JSON.stringify(b))).alias['v:222222'], '111111');
+});
+test('엑셀은 zip 모양이고 값이 들어 있다', () => {
+  const b = new Book();
+  b.add(16800, '바코드', S.place(rows, b, box(['111111'])).pid, 'k1'); b.add(700, '직접 입력', null, null, 0, 'shop'); b.setMemo('p1', '<찢어짐> & "주의"');
+  const x = Buffer.from(S.toXlsx(rows, S.fill(rows, b))).toString('utf8');
+  assert.equal(x.slice(0, 2), 'PK');
+  for (const s of ['<v>16.800</v>', '&lt;찢어짐&gt; &amp; &quot;주의&quot;', '조사표에 없는 품목', '<v>0.700</v>']) assert.ok(x.includes(s), s);
+});
