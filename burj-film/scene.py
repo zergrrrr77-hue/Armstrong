@@ -627,7 +627,7 @@ class Film:
     def set(s, t):
         V = s.show; F, G, Z = floors(t), skin(t), height(t); sky = s.sky; sky.set(t); ng = sky.night; ctl = s.M.ctl
         def C(k, v): [setattr(o, 'default_value', v) for o in ctl.get(k, [])]
-        show = smooth(26.2, 27.4, t); C('night', ng); C('lit', .42*smooth(9, 24, t)); C('show', show*.30); C('wave', -t*5.5); C('tick', float(int(t*9))); C('beacon', 2 + 22*ng*(math.sin(t*9) > -.2)); C('traffic', t*260.); C('time', t*2.4); C('cshift', t*620.); C('cshade', .72*smooth(.12, .4, sky.el))
+        show = smooth(26.2, 27.4, t); C('night', ng); C('lit', .42*smooth(9, 24, t)); C('show', show*.30); C('wave', -t*5.5); C('tick', float(int(t*9))); C('beacon', 2 + 22*ng*(math.sin(t*9) > -.2)); C('traffic', t*260.); C('time', t*2.4); C('cshift', t*620.); C('cshade', .72*smooth(.12, .4, sky.el)*(keys([(4.7, .2), (4.76, .2), (4.95, 1)], t) if 4.7 < t < 4.95 else 1))
         s.M.hazecol.default_value = (*sky.haze, 1); s.M.hazestr.default_value = 1; s.M.dens.default_value = 1/lerp(14000, 9500, ng)
         # 굴착 → 되메우기
         fill = .84*smooth(4.6, 5.9, t) + .16*smooth(7.4, 9.6, t); rough = .9*np.sin(s.gv[:,0]*.09+1)*np.sin(s.gv[:,1]*.11)*(1-smooth(1.8, 3, t))*s.gd; jag = float(np.clip(1.25*smooth(-2.2, 2.6, t) - .12, 0, 1)); z = (rough - 24*s.gd*jag)*(1-fill) + s.gspoil*smooth(-1, 2.4, t)*(1-fill); bot = -24*(1-fill)
