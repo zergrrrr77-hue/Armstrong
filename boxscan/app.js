@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '새버전 7 재고 차이 (2026-12-30)';
+const VERSION = '새버전 8 조사표 바로가기 (2026-12-30)';
 const { format, plain, parseManual, toSpeech, Tracker } = BoxWeight;
 const $ = (id) => document.getElementById(id);
 
@@ -175,6 +175,12 @@ $('next').onclick = () => {
   tipHold = performance.now() + 2000;
 };
 
+// 고른 분류 버튼이 화면 밖에 숨지 않게 가운데로 옮긴다.
+function showTab(box) {
+  const on = box.querySelector('.on');
+  if (on) box.scrollLeft = on.offsetLeft - box.offsetLeft - (box.clientWidth - on.offsetWidth) / 2;
+}
+
 let toastTimer = 0;
 function toast(text) {
   $('toast').textContent = text;
@@ -234,7 +240,20 @@ function refresh() { // 열려 있는 화면을 최신 기록으로 다시 그�
 }
 const busy = () => popOpen || [...document.querySelectorAll('.page')].some((p) => !p.hidden);
 
-$('openSheet').onclick = () => { renderSheet(); $('sheet').hidden = false; loadPrev(); };
+// 지금 세는 상품의 조사표 줄. '다음 상품'을 누른 뒤이거나 조사표에 없으면 null
+const nowRow = () => (book.next ? null : Sheet.rowOf(rows(), book.product(book.current)));
+const toLine = (r) => { const line = document.getElementById('line-' + r.id); if (line) line.scrollIntoView({ block: 'center' }); };
+$('openSheet').onclick = async () => {
+  const r = nowRow();
+  if (r) { cat = r.cat; onlyBlank = false; }
+  else if (!book.next) cat = LOOSE; // 아직 조사표에 연결 안 된 상품
+  $('sheet').hidden = false; renderSheet();
+  if (!r) return loadPrev();
+  toLine(r);
+  const at = $('rows').scrollTop, c = cat;
+  await loadPrev(); // 지난번 숫자가 끼어들면 줄 위치가 밀리므로, 그사이 화면을 움직이지 않았으면 다시 맞춘다
+  if (cat === c && Math.abs($('rows').scrollTop - at) < 2) toLine(r);
+};
 $('openList').onclick = $('openList2').onclick = () => { renderGroups(); $('list').hidden = false; };
 $('undo').onclick = () => {
   const last = book.undo();
@@ -658,13 +677,14 @@ setInterval(() => {
 }, 60);
 
 /* ---------- 조사표 화면 ---------- */
+const LOOSE = '연결 필요';
 let cat = '', onlyBlank = false;
 function renderSheet() {
   $('noSheet').hidden = !!sheet; $('hasSheet').hidden = !sheet; $('openList2').hidden = !!sheet;
   if (!sheet) return;
   const { cells, loose } = Sheet.fill(sheet.rows, book), names = [...new Set(sheet.rows.map((r) => r.cat))];
   const open = sheet.rows.filter((r) => !r.auto), blank = (r) => cells.get(r.id).shop === null && cells.get(r.id).back === null;
-  const LOOSE = '연결 필요';
+  const live = nowRow();
   if (cat === LOOSE ? !loose.length : !names.includes(cat)) cat = names[0];
   $('sheetInfo').textContent = `${sheet.date} · 적은 상품 ${open.filter((r) => !blank(r)).length} / ${open.length}`;
   $('blanks').className = 'glass' + (onlyBlank ? ' on' : '');
@@ -675,6 +695,7 @@ function renderSheet() {
     b.onclick = () => { cat = n; renderSheet(); $('rows').scrollTop = 0; };
     $('cats').append(b);
   }
+  showTab($('cats'));
   const box = $('rows'), top = box.scrollTop;
   box.textContent = '';
   if (cat === LOOSE) for (const g of loose) {
@@ -688,6 +709,7 @@ function renderSheet() {
     if (r.cat !== cat || (onlyBlank && (r.auto || !blank(r)))) continue;
     const c = cells.get(r.id), card = el('div', 'glass line'), name = el('button', 'name', `${r.no}. ${r.name}`), row = el('div', 'row');
     card.id = 'line-' + r.id;
+    if (r === live) { card.classList.add('now'); name.prepend(el('span', 'tag', '지금 세는 상품')); }
     name.append(el('span', '', `${r.code} · ${r.unit === 'KG' ? 'kg' : '낱개'} · 전산 ${r.stock}`));
     if (c.memo) name.append(el('span', 'memo', '메모: ' + c.memo));
     const before = lastTime(r);
@@ -761,7 +783,7 @@ $('export').onclick = () => {
   if (blank) warn.push(`매장과 후방이 모두 빈 상품이 ${blank}개 있어요. 빈칸으로 나가요.`);
   if (!warn.length) return build(sheet, book);
   popup('보내기 전에 확인해 주세요', warn.join('\n\n'), [
-    ['돌아가서 채우기', () => { onlyBlank = !loose.length; if (loose.length) cat = '연결 필요'; renderSheet(); }],
+    ['돌아가서 채우기', () => { onlyBlank = !loose.length; if (loose.length) cat = LOOSE; renderSheet(); }],
     ['이대로 파일 만들기', () => build(sheet, book)],
   ]);
 };
@@ -854,8 +876,8 @@ async function openOld(rec) {
   } catch (e) { stat.err = String(e); return toast('기록을 열지 못했어요'); }
   if (rec.sheetId && !old.sheet) return popup('조사표 원본을 찾지 못했어요', '이 기록은 열 수 없어요. 백업 파일이 있으면 불러와 주세요.', [['알겠어요']]);
   oldCat = '';
-  renderOld();
   $('old').hidden = false;
+  renderOld();
 }
 function renderOld() {
   const list = old.sheet ? old.sheet.rows : [], LOOSE = old.sheet ? '연결 안 됨' : '품목별', b = old.book;
@@ -870,6 +892,7 @@ function renderOld() {
     c.onclick = () => { oldCat = n; renderOld(); $('oldRows').scrollTop = 0; };
     $('oldCats').append(c);
   }
+  showTab($('oldCats'));
   const box = $('oldRows');
   box.textContent = '';
   const card = (title, lines, vals) => {
@@ -943,6 +966,7 @@ function renderDiff() {
     b.onclick = () => { diffTab = k; renderDiff(); $('diffs').scrollTop = 0; };
     $('diffTabs').append(b);
   }
+  showTab($('diffTabs'));
   const n = diffOf.loose.reduce((a, g) => a + g.count, 0);
   $('diffNote').textContent = NOTE[diffTab] + (n ? `\n조사표에 연결 안 된 기록 ${n}개(${format(diffOf.loose.reduce((a, g) => a + g.sum, 0))} kg)는 빠져 있어요.` : '');
   const box = $('diffs');
@@ -958,8 +982,7 @@ function renderDiff() {
     card.disabled = !diffOf.live;
     card.onclick = () => { // 다시 셀 수 있게 조사표의 그 줄로 간다
       cat = r.cat; onlyBlank = false; closePage($('diff'));
-      const line = document.getElementById('line-' + r.id);
-      if (line) line.scrollIntoView({ block: 'center' });
+      toLine(r);
     };
     box.append(card);
   }
