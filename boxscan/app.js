@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '새버전 15 백업 첨부 (2026-12-30)';
+const VERSION = '새버전 16 PDF 보내기 (2026-12-30)';
 const { format, plain, calc, inRange, toSpeech, Tracker } = BoxWeight;
 const $ = (id) => document.getElementById(id);
 
@@ -1140,12 +1140,15 @@ function ready2send(files, backup) {
     if (e.name !== 'AbortError') toast('공유 창을 열지 못했어요');
   });
   const share = can(files), together = backup && can(all);
-  const note = !backup ? '백업 파일은 만들지 못했어요. 지난 기록에서 백업을 만들어 주세요.'
+  const pdfOnly = !share && can([files[0]]); // 안드로이드 크롬은 PDF만 바로 보낼 수 있다
+  const note = pdfOnly ? `이 폰에서는 PDF만 바로 보낼 수 있어요. ${backup ? '엑셀과 백업 파일은' : '엑셀은'} ‘이 폰에 저장하기’로 저장한 뒤 메일에 첨부해 주세요.${backup ? '' : '\n백업 파일은 만들지 못했어요. 지난 기록에서 백업을 만들어 주세요.'}`
+    : !backup ? '백업 파일은 만들지 못했어요. 지난 기록에서 백업을 만들어 주세요.'
     : together ? '백업 파일은 기록이 사라졌을 때 되살리는 파일이에요. 내 메일로 보낼 때 함께 보내고, 다른 사람에게는 PDF와 엑셀만 보내세요.'
       : '백업 파일은 이 폰에서 함께 보낼 수 없어요. ‘이 폰에 저장하기’에서 따로 저장해 주세요.';
-  popup('파일이 준비됐어요', `${(together ? all : files).map((f) => f.name).join('\n')}\n\n${note}`, [
+  popup('파일이 준비됐어요', `${(together || pdfOnly ? all : files).map((f) => f.name).join('\n')}\n\n${note}`, [
     ...(together ? [['백업까지 함께 보내기', send(all)]] : []),
     ...(share ? [[backup ? 'PDF·엑셀만 보내기' : '메일로 보내기·저장', send(files)]] : []),
+    ...(pdfOnly ? [['PDF 메일로 보내기', send([files[0]])]] : []),
     ['이 폰에 저장하기', () => saveHere(files, backup)],
     ['닫기'],
   ]);
