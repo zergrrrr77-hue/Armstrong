@@ -68,3 +68,13 @@ test('엑셀은 zip 모양이고 값이 들어 있다', () => {
   assert.equal(x.slice(0, 2), 'PK');
   for (const s of ['<v>16.800</v>', '&lt;찢어짐&gt; &amp; &quot;주의&quot;', '조사표에 없는 품목', '<v>0.700</v>']) assert.ok(x.includes(s), s);
 });
+test('재고 차이: 정수로 계산하고, 덜 센 상품은 따로 표시한다', () => {
+  const S = require('../sheet.js'), row = (id, unit, stock, auto = false) => ({ id, unit, stock, auto });
+  assert.deepEqual([['KG', '1,249.439'], ['KG', '-2.186'], ['KG', '5'], ['KG', '0.5'], ['KG', '-0.000'], ['EA', '-1'], ['EA', '1.5'], ['KG', '없음'], ['KG', '']].map(([u, s]) => S.stockOf(row('', u, s))),
+    [1249439, -2186, 5000, 500, 0, -1, null, null, null]);
+  const rows = [row('a', 'KG', '10.300'), row('b', 'KG', '-2.000'), row('c', 'EA', '34'), row('d', 'KG', '7.000'), row('e', 'EA', '3'), row('f', 'EA', '1', true), row('g', 'KG', 'x')];
+  const cells = new Map(Object.entries({ a: [100, 10100], b: [0, 5000], c: [0, 30], d: [null, 1000], e: [null, null], f: [null, null], g: [0, 0] }).map(([k, [shop, back]]) => [k, { shop, back }]));
+  const out = Object.fromEntries(S.diff(rows, cells).map((d) => [d.row.id, [d.state, d.real, d.diff]]));
+  assert.deepEqual(out, { a: ['full', 10200, -100], b: ['full', 5000, 7000], c: ['full', 30, -4], d: ['half', 1000, -6000], e: ['none', null, null], g: ['bad', 0, null] });
+  assert.equal(S.diff(rows, cells)[0].row.id, 'b');
+});

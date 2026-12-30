@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '새버전 6 지난 기록 (2026-12-30)';
+const VERSION = '새버전 7 재고 차이 (2026-12-30)';
 const { format, plain, parseManual, toSpeech, Tracker } = BoxWeight;
 const $ = (id) => document.getElementById(id);
 
@@ -687,6 +687,7 @@ function renderSheet() {
   } else for (const r of sheet.rows) {
     if (r.cat !== cat || (onlyBlank && (r.auto || !blank(r)))) continue;
     const c = cells.get(r.id), card = el('div', 'glass line'), name = el('button', 'name', `${r.no}. ${r.name}`), row = el('div', 'row');
+    card.id = 'line-' + r.id;
     name.append(el('span', '', `${r.code} · ${r.unit === 'KG' ? 'kg' : '낱개'} · 전산 ${r.stock}`));
     if (c.memo) name.append(el('span', 'memo', '메모: ' + c.memo));
     const before = lastTime(r);
@@ -862,7 +863,7 @@ function renderOld() {
   if (!names.includes(oldCat)) oldCat = names[0];
   $('oldTitle').textContent = old.date + ' 기록';
   $('oldInfo').textContent = `${countText(b.items)} · ${format(b.total())} kg`;
-  $('oldSend').hidden = !old.sheet;
+  $('oldSend').hidden = $('oldDiff').hidden = !old.sheet;
   $('oldCats').textContent = '';
   for (const n of names) {
     const c = el('button', n === oldCat ? 'on' : '', n);
@@ -917,6 +918,53 @@ $('oldDel').onclick = () => popup(`${old.date} 기록을 지울까요?`, `${coun
     $('old').hidden = true; renderPast(); loadPrev(); toast('기록을 지웠어요');
   }],
 ]);
+
+/* ---------- 재고 차이 (실물 - 전산). 보기만 하고 기록은 바꾸지 않는다 ---------- */
+let diffTab = 'KG', diffOf = null; // diffOf: { rows, cells, loose, live }
+function openDiff(title, rows, { cells, loose }, live) {
+  diffOf = { rows, cells, loose, live }; diffTab = 'KG';
+  $('diffTitle').textContent = title;
+  renderDiff();
+  $('diff').hidden = false;
+}
+$('openDiff').onclick = () => openDiff('재고 차이', rows(), Sheet.fill(rows(), book), true);
+$('oldDiff').onclick = () => openDiff(`${old.date} 재고 차이`, old.sheet.rows, old, false);
+function renderDiff() {
+  const all = Sheet.diff(diffOf.rows, diffOf.cells);
+  const of = { KG: all.filter((d) => d.state === 'full' && d.row.unit === 'KG'), EA: all.filter((d) => d.state === 'full' && d.row.unit === 'EA'), half: all.filter((d) => d.state === 'half'), none: all.filter((d) => d.state === 'none' || d.state === 'bad') };
+  const NAME = { KG: 'kg', EA: '낱개', half: '한 칸만 셈', none: '안 셈' };
+  const NOTE = {
+    KG: '차이 = 매장 + 후방 − 전산. 차이가 큰 순서예요.', EA: '차이 = 매장 + 후방 − 전산. 차이가 큰 순서예요.',
+    half: '한 칸이 비어 있어서 차이가 실제와 다를 수 있어요. 다 셌는데 없으면 0을 적어주세요.', none: '아직 세지 않아서 차이를 계산하지 않았어요.',
+  };
+  $('diffTabs').textContent = '';
+  for (const k in of) {
+    const b = el('button', k === diffTab ? 'on' : '', `${NAME[k]} ${of[k].length}`);
+    b.onclick = () => { diffTab = k; renderDiff(); $('diffs').scrollTop = 0; };
+    $('diffTabs').append(b);
+  }
+  const n = diffOf.loose.reduce((a, g) => a + g.count, 0);
+  $('diffNote').textContent = NOTE[diffTab] + (n ? `\n조사표에 연결 안 된 기록 ${n}개(${format(diffOf.loose.reduce((a, g) => a + g.sum, 0))} kg)는 빠져 있어요.` : '');
+  const box = $('diffs');
+  box.textContent = '';
+  for (const d of of[diffTab]) {
+    const r = d.row, num = (v) => (v < 0 ? '−' : '') + show(r, Math.abs(v)) + (r.unit === 'KG' ? ' kg' : '');
+    const card = el('button', 'glass gap'), name = el('b', '', `${r.cat} ${r.no}. ${r.name}`);
+    card.append(name);
+    if (d.diff !== null) card.append(el('strong', d.diff < 0 ? 'less' : d.diff ? 'more' : '', d.diff ? `${num(Math.abs(d.diff))} ${d.diff < 0 ? '모자람' : '많음'}` : '딱 맞음'));
+    card.append(el('span', '', `전산 ${d.stock === null ? r.stock + ' (읽지 못함)' : num(d.stock)}${d.real === null ? '' : ` · 실물 ${num(d.real)}`}`));
+    if (d.real !== null) card.append(el('span', '', `매장 ${show(r, d.shop)} · 후방 ${show(r, d.back)}`));
+    if (d.stock < 0) card.append(el('span', 'warn', '전산재고가 이미 마이너스예요'));
+    card.disabled = !diffOf.live;
+    card.onclick = () => { // 다시 셀 수 있게 조사표의 그 줄로 간다
+      cat = r.cat; onlyBlank = false; closePage($('diff'));
+      const line = document.getElementById('line-' + r.id);
+      if (line) line.scrollIntoView({ block: 'center' });
+    };
+    box.append(card);
+  }
+  if (!box.firstChild) box.append(el('p', '', diffTab === 'none' ? '모두 셌어요.' : '아직 여기에 해당하는 상품이 없어요.'));
+}
 
 /* ---------- 백업 ---------- */
 $('backup').onclick = () => afterKeep(async () => {

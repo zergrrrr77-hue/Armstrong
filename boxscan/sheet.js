@@ -108,6 +108,24 @@
   const kg = (g) => `${Math.floor(g / 1000)}.${String(g % 1000).padStart(3, '0')}`;
   const cellText = (r, v) => (v === null ? '' : r.unit === 'KG' ? kg(v) : String(v));
 
+  // 전산재고 글자를 정수(KG는 g, EA는 개)로 바꾼다. 읽을 수 없으면 null.
+  function stockOf(r) {
+    const m = String(r.stock).replace(/,/g, '').match(/^(-?)(\d+)(?:\.(\d{1,3}))?$/);
+    if (!m || (r.unit === 'EA' && Number(m[3] || 0))) return null;
+    const n = r.unit === 'KG' ? Number(m[2]) * 1000 + Number((m[3] || '').padEnd(3, '0')) : Number(m[2]);
+    return m[1] && n ? -n : n;
+  }
+  // 재고 차이 = 실물(매장 + 후방) - 전산. 차이가 큰 순서.
+  // state: full 두 칸 다 셈, half 한 칸만 셈(차이를 믿으면 안 됨), none 안 셈, bad 전산 숫자를 못 읽음
+  function diff(rows, cells) {
+    return rows.filter((r) => !r.auto).map((row) => {
+      const { shop, back } = cells.get(row.id), stock = stockOf(row), blank = (shop === null) + (back === null);
+      const real = blank === 2 ? null : (shop || 0) + (back || 0);
+      const state = stock === null ? 'bad' : ['full', 'half', 'none'][blank];
+      return { row, shop, back, stock, real, state, diff: real === null || stock === null ? null : real - stock };
+    }).sort((a, b) => Math.abs(b.diff || 0) - Math.abs(a.diff || 0));
+  }
+
   /* ---------- 엑셀 (xlsx는 xml 파일 몇 개를 zip으로 묶은 것) ---------- */
   function crc32(b) {
     let c = ~0;
@@ -228,7 +246,7 @@
     return out;
   }
 
-  const api = { LOCS, parse, usable, place, choose, productFor, rowOf, fill, kg, cellText, toXlsx, readPdf, toPdf };
+  const api = { LOCS, parse, usable, place, choose, productFor, rowOf, fill, stockOf, diff, kg, cellText, toXlsx, readPdf, toPdf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Sheet = api;
 })(typeof self !== 'undefined' ? self : this);
