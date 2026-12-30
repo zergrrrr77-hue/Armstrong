@@ -117,6 +117,17 @@
       if (!p.name) p.name = clean(name);
       return p.id;
     }
+    // 다른 기록에서 배운 품목 이름과 연결을 이어받는다. 이 기록의 중량과 품목은 바꾸지 않는다.
+    adopt(other) {
+      for (const p of other.products) {
+        const same = this.products.find((x) => (p.name && x.name === p.name) || (p.row && x.row === p.row) || x.codes.some((c) => p.codes.includes(c)));
+        if (same) { if (!same.name) same.name = p.name; continue; }
+        const made = this.create(p.name, p.codes);
+        if (p.row) made.row = p.row;
+        if (p.off) made.off = true;
+      }
+      this.alias = { ...other.alias, ...this.alias };
+    }
     empty() { return !this.items.length && !Object.keys(this.counts).length && !Object.keys(this.memos).length && !Object.keys(this.notes).length; }
     keys() { return new Set(this.items.map((i) => i.key).filter(Boolean)); }
     clear() { this.items = []; this.memos = {}; this.counts = {}; this.notes = {}; this.startNext(); }

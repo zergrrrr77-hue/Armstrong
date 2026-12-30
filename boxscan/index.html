@@ -31,7 +31,7 @@
 </main>
 
 <section id="sheet" class="page" hidden>
-  <header><h2>재고조사표</h2><button class="link" data-close>닫기</button></header>
+  <header><h2>재고조사표</h2><button id="openPast" class="link">지난 기록</button><button class="link" data-close>닫기</button></header>
   <div id="noSheet">
     <p>회사 조사표 PDF를 넣으면 스캔한 중량이 알맞은 줄에 들어가요. 파일은 이 폰에만 저장돼요.</p>
     <button class="btn primary solo" data-import>조사표 PDF 넣기</button>
@@ -47,11 +47,28 @@
   <input id="file" type="file" accept="application/pdf,.pdf" hidden>
 </section>
 
+<section id="past" class="page" hidden>
+  <header><h2>지난 기록</h2><button class="link" data-close>닫기</button></header>
+  <p id="pastInfo" class="hint"></p>
+  <div id="pasts"></div>
+  <p id="pastHint" class="hint">기록은 이 폰에만 있어요. 가끔 백업 파일을 메일이나 ‘파일’ 앱에 남겨주세요.</p>
+  <div class="row"><button id="restore" class="btn glass">백업 불러오기</button><button id="backup" class="btn primary">백업 만들기</button></div>
+  <input id="backupFile" type="file" hidden>
+</section>
+
+<section id="old" class="page" hidden>
+  <header><h2 id="oldTitle"></h2><button id="oldDel" class="link">지우기</button><button class="link" data-close>닫기</button></header>
+  <p id="oldInfo" class="hint"></p>
+  <div id="oldCats" class="chips"></div>
+  <div id="oldRows"></div>
+  <div class="row"><button id="oldEdit" class="btn glass">이어서 고치기</button><button id="oldSend" class="btn primary">파일 보내기</button></div>
+</section>
+
 <section id="list" class="page" hidden>
   <header><h2>품목별 합계</h2><button class="link" data-close>닫기</button></header>
   <div class="glass head"><div class="sum"><span id="sum2">0.0</span><small>kg</small></div><span id="count2"></span></div>
   <div id="groups"></div>
-  <div class="row"><button id="reset" class="btn glass">전체 초기화</button><button id="share" class="btn primary">공유하기</button></div>
+  <div class="row"><button id="reset" class="btn glass">새 재고조사</button><button id="share" class="btn primary">공유하기</button></div>
 </section>
 
 <section id="item" class="page" hidden>
@@ -85,6 +102,7 @@
 <script src="weight.js"></script>
 <script src="book.js"></script>
 <script src="sheet.js"></script>
+<script src="archive.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

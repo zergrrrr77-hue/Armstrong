@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '새버전 5 다음 상품 (2026-12-30)';
+const VERSION = '새버전 6 지난 기록 (2026-12-30)';
 const { format, plain, parseManual, toSpeech, Tracker } = BoxWeight;
 const $ = (id) => document.getElementById(id);
 
@@ -22,6 +22,7 @@ function load() {
 const book = load();
 let saveWarned = false;
 function save() {
+  keepSoon();
   try { localStorage.setItem(STORE, JSON.stringify(book)); }
   catch (e) {
     if (saveWarned) return;
@@ -35,6 +36,47 @@ const SHEET = 'boxscan.sheet.v1';
 let sheet = null;
 try { sheet = JSON.parse(localStorage.getItem(SHEET)); if (!sheet || !Array.isArray(sheet.rows) || !sheet.pdf) sheet = null; } catch (e) { sheet = null; }
 const rows = () => (sheet ? sheet.rows : []);
+
+/* ---------- 날짜별 기록에 자동 저장 ---------- */
+const RUN = 'boxscan.run.v1';
+let run = null; // 지금 하는 재고조사 { id, start }
+try { run = JSON.parse(localStorage.getItem(RUN)); } catch (e) { /* 아래에서 새로 만든다 */ }
+if (!run || !run.id || !Number.isInteger(run.start)) setRun(Archive.newId(Date.now()), (book.items[0] || {}).at || Date.now());
+function setRun(id, start) {
+  run = { id, start };
+  try { localStorage.setItem(RUN, JSON.stringify(run)); } catch (e) { /* save()가 알려준다 */ }
+}
+let keepTimer = 0, keepWarned = false, keptAt = 0;
+function keepSoon() { clearTimeout(keepTimer); keepTimer = setTimeout(() => keep().catch(keepFailed), 300); }
+// 지금 기록을 날짜별 기록에 저장한다. 실패하면 오류를 던져서, 저장되지 않은 채 비워지는 일이 없게 한다.
+async function keep() {
+  clearTimeout(keepTimer);
+  if (book.empty() && !sheet) return;
+  if (sheet && !sheet.id) sheet.id = Archive.sheetId(sheet);
+  const rec = { id: run.id, start: run.start, saved: Date.now(), date: sheet ? sheet.date : Archive.day(run.start), sheetId: sheet ? sheet.id : null, book: JSON.parse(JSON.stringify(book)) }, s = sheet;
+  const had = await Archive.get(rec.id);
+  if (had && had.sheetId === rec.sheetId && JSON.stringify(had.book) === JSON.stringify(rec.book)) rec.saved = had.saved; // 바뀐 것이 없으면 저장 시각도 그대로
+  else await Archive.put(rec, s);
+  keptAt = rec.saved;
+  if (!$('past').hidden) $('pastInfo').textContent = keptText();
+}
+const keptText = () => (keptAt ? `자동 저장됨 ${Archive.time(keptAt)}` : '적는 대로 자동 저장돼요');
+function keepFailed(e) {
+  stat.err = String(e);
+  if (keepWarned) return;
+  keepWarned = true;
+  popup('지난 기록에 저장이 안 되고 있어요', '지금 화면의 기록은 그대로 있어요. 끝나면 바로 파일로 만들어 보내두세요.', [['알겠어요']]);
+}
+// 지금 기록이 확실히 저장된 뒤에만 다음 일을 한다.
+async function afterKeep(next) {
+  popup('저장하는 중이에요', '잠시만 기다려주세요.', []);
+  try { await keep(); } catch (e) {
+    stat.err = String(e);
+    return popup('저장하지 못해서 멈췄어요', '지금 기록은 그대로 있어요. 폰 저장 공간을 확인하고 다시 눌러주세요.', [['알겠어요']]);
+  }
+  hidePop();
+  return next();
+}
 
 /* ---------- 화면 ---------- */
 const el = (tag, cls, text) => {
@@ -176,6 +218,7 @@ function popup(title, text, buttons, withInput = false, value = '') {
   });
   $('shade').hidden = false;
 }
+const hidePop = () => { popOpen = false; $('shade').hidden = true; };
 document.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => closePage(b.closest('.page'))));
 function closePage(page) {
   if (page === $('item')) commitName();
@@ -187,10 +230,11 @@ function refresh() { // 열려 있는 화면을 최신 기록으로 다시 그�
   if (!$('item').hidden) renderItem(false);
   if (!$('list').hidden) renderGroups();
   if (!$('sheet').hidden) renderSheet();
+  if (!$('past').hidden) renderPast();
 }
 const busy = () => popOpen || [...document.querySelectorAll('.page')].some((p) => !p.hidden);
 
-$('openSheet').onclick = () => { renderSheet(); $('sheet').hidden = false; };
+$('openSheet').onclick = () => { renderSheet(); $('sheet').hidden = false; loadPrev(); };
 $('openList').onclick = $('openList2').onclick = () => { renderGroups(); $('list').hidden = false; };
 $('undo').onclick = () => {
   const last = book.undo();
@@ -198,10 +242,11 @@ $('undo').onclick = () => {
   save(); render('−' + format(last.w)); say(toSpeech(last.w) + ' 취소'); tip(`${Sheet.LOCS[last.loc]} ${format(last.w)} kg을 취소했어요`);
   tipHold = performance.now() + 2000;
 };
-$('reset').onclick = () => popup('전부 지울까요?', `${countText(book.items)}, ${format(book.total())} kg과 낱개 개수, 메모가 사라지고 되돌릴 수 없어요. 품목 이름과 조사표는 남아요.`, [
-  ['그대로 두기'],
-  ['전부 지우기', () => { book.clear(); save(); render(); renderGroups(); }],
+$('reset').onclick = () => popup('새 재고조사를 시작할까요?', `지금 기록(${countText(book.items)}, ${format(book.total())} kg)은 '지난 기록'에 저장되고, 화면은 0부터 시작해요. 품목 이름과 조사표는 남아요.`, [
+  ['계속하기'],
+  ['저장하고 새로 시작', () => afterKeep(() => { freshRun(); render(); renderGroups(); toast('새 재고조사를 시작했어요'); })],
 ]);
+function freshRun() { setRun(Archive.newId(Date.now()), Date.now()); book.clear(); save(); loadPrev(); }
 $('share').onclick = async () => {
   const d = new Date();
   const text = `재고조사 ${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}\n\n` +
@@ -644,6 +689,8 @@ function renderSheet() {
     const c = cells.get(r.id), card = el('div', 'glass line'), name = el('button', 'name', `${r.no}. ${r.name}`), row = el('div', 'row');
     name.append(el('span', '', `${r.code} · ${r.unit === 'KG' ? 'kg' : '낱개'} · 전산 ${r.stock}`));
     if (c.memo) name.append(el('span', 'memo', '메모: ' + c.memo));
+    const before = lastTime(r);
+    if (before) name.append(el('span', 'before', before));
     name.onclick = () => (Sheet.usable(r) && c.pids.length ? openItem(c.pids[0]) : popup('메모', r.name, [
       ['저장', () => { book.setNote(r.id, $('popI').value); save(); render(); renderSheet(); }], ['그만두기'],
     ], true, book.notes[r.id] || ''));
@@ -689,18 +736,17 @@ $('file').onchange = async () => {
     stat.err = String(e);
     return popup('조사표를 읽지 못했어요', e.name === 'SheetError' ? e.message + '. 지금 조사표와 기록은 그대로 있어요.' : '파일이 PDF가 맞는지, 인터넷이 연결됐는지 확인하고 다시 넣어주세요.', [['알겠어요']]);
   }
-  const use = (wipe) => {
+  const use = () => {
     try { localStorage.setItem(SHEET, JSON.stringify(made)); }
     catch (e) { return popup('저장 공간이 부족해요', '조사표를 폰에 저장하지 못했어요. 지금 기록은 그대로 있어요.', [['알겠어요']]); }
     sheet = made; cat = '';
-    if (wipe) book.clear();
-    save(); render(); renderSheet();
+    save(); render(); renderSheet(); loadPrev();
     toast(`상품 ${made.rows.length}개를 넣었어요`);
   };
-  if (book.empty()) { popOpen = false; $('shade').hidden = true; return use(false); }
+  if (book.empty()) { hidePop(); return use(); }
   popup('지금까지 적은 기록은 어떻게 할까요?', `새 조사표: ${made.date}, 상품 ${made.rows.length}개\n지금 기록: ${countText(book.items)}, ${format(book.total())} kg`, [
-    ['그대로 두고 이어서 하기', () => use(false)],
-    ['기록을 지우고 새로 시작', () => use(true)],
+    ['그대로 두고 이어서 하기', use],
+    ['저장하고 새로 시작', () => afterKeep(() => { freshRun(); use(); })],
     ['그만두기'],
   ]);
 };
@@ -712,13 +758,13 @@ $('export').onclick = () => {
   const warn = [];
   if (loose.length) warn.push(`조사표에 연결 안 된 기록이 ${loose.reduce((a, g) => a + g.count, 0)}개(${format(loose.reduce((a, g) => a + g.sum, 0))} kg) 있어요. PDF에는 안 들어가고 엑셀의 둘째 장에만 들어가요.`);
   if (blank) warn.push(`매장과 후방이 모두 빈 상품이 ${blank}개 있어요. 빈칸으로 나가요.`);
-  if (!warn.length) return build();
+  if (!warn.length) return build(sheet, book);
   popup('보내기 전에 확인해 주세요', warn.join('\n\n'), [
     ['돌아가서 채우기', () => { onlyBlank = !loose.length; if (loose.length) cat = '연결 필요'; renderSheet(); }],
-    ['이대로 파일 만들기', build],
+    ['이대로 파일 만들기', () => build(sheet, book)],
   ]);
 };
-async function build() {
+async function build(sheet, book) { // 지금 기록과 지난 기록에 함께 쓴다
   popup('파일을 만드는 중이에요', '잠시만 기다려주세요.', []);
   try {
     const filled = Sheet.fill(sheet.rows, book), name = `재고조사표_${sheet.date}`;
@@ -733,14 +779,14 @@ async function build() {
   }
 }
 // 아이폰은 버튼을 누른 순간에만 공유 창을 열 수 있어서, 파일을 다 만든 뒤 버튼을 보여준다.
+function download(f) {
+  const a = el('a'), url = URL.createObjectURL(f);
+  a.href = url; a.download = f.name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
 function ready2send(files) {
-  const down = (f) => () => {
-    const a = el('a'), url = URL.createObjectURL(f);
-    a.href = url; a.download = f.name;
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-    ready2send(files);
-  };
+  const down = (f) => () => { download(f); ready2send(files); };
   const share = navigator.canShare && navigator.canShare({ files });
   popup('파일이 준비됐어요', files.map((f) => f.name).join('\n') + (share ? '\n\n공유 창에서 메일을 고르면 두 파일이 첨부돼요. ‘파일에 저장’도 거기서 할 수 있어요.' : ''), [
     ...(share ? [['메일로 보내기·저장', () => navigator.share({ files, title: files[0].name.replace('.pdf', '') }).then(() => ready2send(files), (e) => {
@@ -752,6 +798,169 @@ function ready2send(files) {
     ['닫기'],
   ]);
 }
+
+/* ---------- 지난 기록 ---------- */
+let prev = null; // 비교할 지난번 { date, cells }
+async function loadPrev() {
+  try {
+    const rec = Archive.previous(await Archive.all(), run);
+    prev = rec ? await filled(rec) : null;
+  } catch (e) { prev = null; stat.err = String(e); }
+  if (!$('sheet').hidden) renderSheet();
+}
+async function filled(rec) {
+  const s = await Archive.sheet(rec.sheetId), b = new Book(rec.book);
+  return { rec, sheet: s, book: b, date: rec.date, ...Sheet.fill(s ? s.rows : [], b) };
+}
+const show = (r, v) => (v === null ? '빈칸' : r.unit === 'KG' ? format(v) : v + '개');
+// 계산 없이 지난번 숫자를 나란히 보여준다.
+function lastTime(r, p = prev) {
+  const c = p && p.cells.get(r.id);
+  return c && (c.shop !== null || c.back !== null) ? `지난번 ${p.date.slice(5)} · 매장 ${show(r, c.shop)} · 후방 ${show(r, c.back)}` : '';
+}
+const counted = (b) => Object.values(b.counts).length;
+$('openPast').onclick = () => { renderPast(); $('past').hidden = false; };
+async function renderPast() {
+  $('pastInfo').textContent = keptText();
+  $('pastHint').hidden = navigator.standalone !== false;
+  let list;
+  try { await keep(); list = await Archive.all(); }
+  catch (e) { stat.err = String(e); $('pasts').replaceChildren(el('p', '', '기록을 불러오지 못했어요. 앱을 닫았다가 다시 열어주세요.')); return; }
+  const top = $('pasts').scrollTop;
+  $('pasts').textContent = '';
+  if (!list.length) $('pasts').append(el('p', '', '아직 쌓인 기록이 없어요.'));
+  for (const r of list) {
+    const b = new Book(r.book), live = r.id === run.id, n = counted(b), card = el('button', 'glass old' + (live ? ' live' : ''));
+    card.append(el('b', '', r.date + (live ? ' · 지금 하는 중' : '')),
+      el('span', '', b.empty() ? '아직 적은 것이 없어요' : `${countText(b.items)} · ${format(b.total())} kg${n ? ` · 직접 적은 상품 ${n}` : ''}`),
+      el('span', '', `시작 ${Archive.day(r.start).slice(5)} ${Archive.time(r.start)} · 저장 ${Archive.day(r.saved).slice(5)} ${Archive.time(r.saved)}${r.sheetId ? '' : ' · 조사표 없음'}`));
+    card.onclick = () => {
+      if (!live) return openOld(r);
+      closePage($('past'));
+      if ($('sheet').hidden) $('openSheet').onclick();
+    };
+    $('pasts').append(card);
+  }
+  $('pasts').scrollTop = top;
+  $('backup').disabled = !list.length;
+}
+let old = null, oldCat = '';
+async function openOld(rec) {
+  try {
+    old = await filled(rec);
+    const before = Archive.previous(await Archive.all(), rec);
+    old.prev = before ? await filled(before) : null;
+  } catch (e) { stat.err = String(e); return toast('기록을 열지 못했어요'); }
+  if (rec.sheetId && !old.sheet) return popup('조사표 원본을 찾지 못했어요', '이 기록은 열 수 없어요. 백업 파일이 있으면 불러와 주세요.', [['알겠어요']]);
+  oldCat = '';
+  renderOld();
+  $('old').hidden = false;
+}
+function renderOld() {
+  const list = old.sheet ? old.sheet.rows : [], LOOSE = old.sheet ? '연결 안 됨' : '품목별', b = old.book;
+  const names = [...new Set(list.map((r) => r.cat)), ...(old.loose.length ? [LOOSE] : [])];
+  if (!names.includes(oldCat)) oldCat = names[0];
+  $('oldTitle').textContent = old.date + ' 기록';
+  $('oldInfo').textContent = `${countText(b.items)} · ${format(b.total())} kg`;
+  $('oldSend').hidden = !old.sheet;
+  $('oldCats').textContent = '';
+  for (const n of names) {
+    const c = el('button', n === oldCat ? 'on' : '', n);
+    c.onclick = () => { oldCat = n; renderOld(); $('oldRows').scrollTop = 0; };
+    $('oldCats').append(c);
+  }
+  const box = $('oldRows');
+  box.textContent = '';
+  const card = (title, lines, vals) => {
+    const c = el('div', 'glass line'), name = el('div', 'name', title), row = el('div', 'row');
+    for (const [cls, t] of lines) if (t) name.append(el('span', cls, t));
+    for (const [where, v] of vals) { const x = el('div', 'cell' + (v && v !== '자동' ? ' full' : '')); x.append(el('span', '', where), el('b', '', v)); row.append(x); }
+    c.append(name, row); box.append(c);
+  };
+  if (oldCat === LOOSE) for (const g of old.loose) card(g.name, [['', countText(g.items)], ['memo', g.memo && '메모: ' + g.memo]],
+    ['shop', 'back'].map((l) => { const i = g.items.filter((x) => x.loc === l); return [Sheet.LOCS[l], i.length ? format(sumOf(i)) : '']; }));
+  else for (const r of list) {
+    if (r.cat !== oldCat) continue;
+    const c = old.cells.get(r.id);
+    card(`${r.no}. ${r.name}`, [['', `${r.code} · ${r.unit === 'KG' ? 'kg' : '낱개'} · 전산 ${r.stock}`], ['memo', c.memo && '메모: ' + c.memo], ['before', lastTime(r, old.prev)]],
+      ['shop', 'back'].map((l) => [Sheet.LOCS[l], r.auto ? '자동' : c[l] === null ? '' : r.unit === 'KG' ? format(c[l]) : String(c[l])]));
+  }
+  if (!box.firstChild) box.append(el('p', 'hint', '적은 것이 없어요.'));
+}
+$('oldSend').onclick = () => {
+  const n = old.loose.reduce((a, g) => a + g.count, 0), go = () => build(old.sheet, old.book);
+  if (!n) return go();
+  popup('보내기 전에 확인해 주세요', `조사표에 연결 안 된 기록이 ${n}개 있어요. PDF에는 안 들어가고 엑셀의 둘째 장에만 들어가요.`, [['이대로 파일 만들기', go], ['그만두기']]);
+};
+$('oldEdit').onclick = () => popup(`${old.date} 기록을 이어서 고칠까요?`, '지금 하던 재고조사는 지난 기록에 저장돼요. 언제든 다시 열어 이어갈 수 있어요.', [
+  ['이어서 고치기', () => afterKeep(resume)],
+  ['그만두기'],
+]);
+function resume() {
+  const b = new Book(old.rec.book);
+  b.adopt(book); // 그 뒤에 배운 품목 이름도 계속 쓴다
+  try { if (old.sheet) localStorage.setItem(SHEET, JSON.stringify(old.sheet)); else localStorage.removeItem(SHEET); }
+  catch (e) { return popup('저장 공간이 부족해요', '기록을 열지 못했어요. 지금 기록은 그대로 있어요.', [['알겠어요']]); }
+  sheet = old.sheet; cat = ''; later = [];
+  Object.assign(book, b);
+  setRun(old.rec.id, old.rec.start);
+  save(); render();
+  $('old').hidden = $('past').hidden = true;
+  $('list').hidden = true;
+  $('openSheet').onclick();
+  toast(`${old.date} 기록을 열었어요`);
+}
+$('oldDel').onclick = () => popup(`${old.date} 기록을 지울까요?`, `${countText(old.book.items)}, ${format(old.book.total())} kg이 사라지고 되돌릴 수 없어요.`, [
+  ['그대로 두기'],
+  ['지우기', async () => {
+    try { await Archive.remove(old.rec.id, sheet && sheet.id); } catch (e) { stat.err = String(e); return toast('지우지 못했어요'); }
+    $('old').hidden = true; renderPast(); loadPrev(); toast('기록을 지웠어요');
+  }],
+]);
+
+/* ---------- 백업 ---------- */
+$('backup').onclick = () => afterKeep(async () => {
+  try {
+    const records = await Archive.all(), used = new Set(records.map((r) => r.sheetId));
+    const text = Archive.pack(records, (await Archive.sheets()).filter((s) => used.has(s.id)), Date.now());
+    const f = new File([text], `재고조사백업_${Archive.day(Date.now())}.json`, { type: 'application/json' });
+    sendBackup(f, records.length);
+  } catch (e) { stat.err = String(e); popup('백업 파일을 만들지 못했어요', '기록은 그대로 있어요. 다시 눌러주세요.', [['알겠어요']]); }
+});
+function sendBackup(f, n) {
+  const share = navigator.canShare && navigator.canShare({ files: [f] }), again = () => sendBackup(f, n);
+  popup('백업 파일이 준비됐어요', `${f.name}\n기록 ${n}건 · ${Math.ceil(f.size / 1e5) / 10} MB${share ? '\n\n공유 창에서 ‘파일에 저장’이나 메일을 골라주세요.' : ''}`, [
+    ...(share ? [['저장하거나 메일로 보내기', () => navigator.share({ files: [f] }).then(again, (e) => { again(); if (e.name !== 'AbortError') toast('공유 창을 열지 못했어요'); })]] : []),
+    ['이 폰에 내려받기', () => { download(f); again(); }],
+    ['닫기'],
+  ]);
+}
+$('restore').onclick = () => { $('backupFile').value = ''; $('backupFile').click(); };
+$('backupFile').onchange = async () => {
+  const f = $('backupFile').files[0];
+  if (!f) return;
+  popup('백업 파일을 읽는 중이에요', '잠시만 기다려주세요.', []);
+  try {
+    const d = Archive.unpack(await f.text());
+    await keep();
+    const { add, same, copies } = Archive.plan(await Archive.all(), d.records), need = new Set(add.map((r) => r.sheetId));
+    popup('이 백업을 불러올까요?', `새로 넣을 기록 ${add.length}건${copies ? ` (그중 ${copies}건은 내용이 달라 따로 넣어요)` : ''}\n이미 있는 기록 ${same}건\n\n지금 있는 기록은 바뀌지 않아요.`, [
+      ...(add.length ? [['불러오기', async () => {
+        try { await Archive.addAll(add, d.sheets.filter((s) => need.has(s.id))); }
+        catch (e) { stat.err = String(e); return popup('불러오지 못했어요', '폰 저장 공간을 확인해 주세요. 지금 있는 기록은 그대로예요.', [['알겠어요']]); }
+        book.adopt(new Book([...add].sort(Archive.byNew)[0].book));
+        save(); render(); renderPast(); loadPrev(); toast(`기록 ${add.length}건을 불러왔어요`);
+      }]] : []),
+      ['닫기'],
+    ]);
+  } catch (e) {
+    stat.err = String(e);
+    popup('백업을 불러오지 못했어요', (e.name === 'BackupError' ? e.message + '. ' : '') + '지금 있는 기록은 그대로예요.', [['알겠어요']]);
+  }
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden) keep().catch(keepFailed); });
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); // 폰이 기록을 함부로 지우지 않게 부탁한다
+keepSoon();
 
 let taps = [];
 $('title').onclick = () => {
