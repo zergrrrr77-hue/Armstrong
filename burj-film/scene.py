@@ -660,7 +660,7 @@ class Film:
         for j, (ms, an) in enumerate(s.hoist):
             for i, o in enumerate(ms): V(o, i < F-1 and t < lerp(24.2, 21.2, i/NF))
         for i, o in enumerate(s.cab):
-            an = s.hoist[i % 2][1]; V(o, F > 12 and t < 22.5); z = (.5+.5*math.sin(t*(1.7+.3*i)+i*1.9))*(F-6)*FH; r = 21.5; side = 3.1 if i > 1 else -3.1; o.location = (r*math.cos(an)-side*math.sin(an), r*math.sin(an)+side*math.cos(an), max(0, z)); o.rotation_euler = (0, 0, an+math.pi/2)
+            an = s.hoist[i % 2][1]; V(o, F > 12 and t < 22.5); o.scale = (1, 1, max(.03, smooth(12, 15, F))); z = (.5+.5*math.sin(t*(1.7+.3*i)+i*1.9))*(F-6)*FH*smooth(14, 26, F); r = 21.5; side = 3.1 if i > 1 else -3.1; o.location = (r*math.cos(an)-side*math.sin(an), r*math.sin(an)+side*math.cos(an), max(0, z)); o.rotation_euler = (0, 0, an+math.pi/2)
         # 크레인
         for i, (c, an) in enumerate(zip(s.cr, CR)):
             ta = T_UP-.75 + .2*i; km = smooth(ta, ta+.36, t); te = 23.9 - .35*i; kj = smooth(ta+.3, ta+.66, t)*(1-smooth(te-.6, te-.3, t)); on = ta < t < te; r = lerp(24, 13.5, smooth(9, 19, t)); hz = max(4, F*FH + 27 + 9*i + (22*smooth(T_TOP, 22, t) if i == 0 else 0)); hz = lerp(bot+1.5, hz, km) - 60*smooth(te-.3, te, t); x, y = r*math.cos(an), r*math.sin(an)
