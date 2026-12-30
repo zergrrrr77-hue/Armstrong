@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '새버전 16 PDF 보내기 (2026-12-30)';
+const VERSION = '새버전 17 정식 주소 준비 (2026-12-30)';
 const { format, plain, calc, inRange, toSpeech, Tracker } = BoxWeight;
 const $ = (id) => document.getElementById(id);
 
@@ -1451,6 +1451,8 @@ $('backupFile').onchange = async () => {
   }
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden) keep().catch(keepFailed); });
+// 같은 주소의 옛 앱이 남긴 '옛 화면 보관' 기능을 끈다. 이 앱은 쓰지 않는다.
+if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then((l) => l.forEach((r) => r.unregister())).catch(() => {});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); // 폰이 기록을 함부로 지우지 않게 부탁한다
 keepSoon();
 

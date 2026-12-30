@@ -51,13 +51,20 @@
   /* ---------- 저장소 ---------- */
   let db = null;
   const ask = (req) => new Promise((ok, no) => { req.onsuccess = () => ok(req.result); req.onerror = () => no(req.error); });
+  const connect = (name) => new Promise((ok, no) => {
+    const q = indexedDB.open(name, 1);
+    q.onupgradeneeded = () => { q.result.createObjectStore('records', { keyPath: 'id' }); q.result.createObjectStore('sheets', { keyPath: 'id' }); };
+    q.onsuccess = () => {
+      const d = q.result, names = ['records', 'sheets'];
+      if (!names.every((n) => d.objectStoreNames.contains(n)) || !names.every((n) => d.transaction(n).objectStore(n).keyPath === 'id')) { d.close(); return no(new DOMException('옛 앱의 저장소', 'VersionError')); }
+      d.onclose = d.onversionchange = () => { d.close(); db = null; };
+      ok(d);
+    };
+    q.onerror = () => no(q.error);
+  });
+  // 같은 주소에서 쓰던 옛 앱이 같은 이름의 저장소를 남겼으면, 그것은 그대로 두고 다른 이름을 쓴다.
   function open() {
-    db = db || new Promise((ok, no) => {
-      const q = indexedDB.open('boxscan', 1);
-      q.onupgradeneeded = () => { q.result.createObjectStore('records', { keyPath: 'id' }); q.result.createObjectStore('sheets', { keyPath: 'id' }); };
-      q.onsuccess = () => { q.result.onclose = q.result.onversionchange = () => { q.result.close(); db = null; }; ok(q.result); };
-      q.onerror = () => no(q.error);
-    }).catch((e) => { db = null; throw e; });
+    db = db || connect('boxscan').catch((e) => { if (e.name !== 'VersionError') throw e; return connect('boxscan-book'); }).catch((e) => { db = null; throw e; });
     return db;
   }
   // 아이폰은 앱을 오래 내려두면 저장소 연결이 끊길 수 있어서 한 번 더 연결해 본다. 쓰기가 완전히 끝나야 성공이다.
