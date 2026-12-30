@@ -21,10 +21,11 @@
     <div id="start"><p id="startMsg">카메라로 라벨의 바코드를 비추면 중량이 자동으로 더해져요.</p><button id="startBtn" class="btn primary">스캔 시작</button></div>
     <pre id="diag" hidden></pre>
   </section>
-  <button id="now" class="glass" hidden><b id="nowName"></b><span id="nowSum"></span></button>
+  <div class="row"><button id="now" class="glass"><b id="nowName"></b></button><button id="next" class="glass">다음 상품</button></div>
   <section id="total" class="glass" aria-live="polite">
     <div class="sum"><span id="sum">0.0</span><small>kg</small></div>
     <div class="sub"><span id="plus"></span><span id="count">0박스</span></div>
+    <p id="whole"></p>
   </section>
   <div class="row"><button id="undo" class="btn glass">마지막 취소</button><button id="manual" class="btn primary">직접 입력</button></div>
 </main>

@@ -20,8 +20,9 @@
       this.alias = d.alias && typeof d.alias === 'object' ? { ...d.alias } : {}; // { '업체:상품번호': 대신 쓸 상품번호 }
       this.loc = d.loc === 'shop' ? 'shop' : 'back';
       this.current = ids.has(d.current) ? d.current : null;
+      this.next = d.next === true || !this.items.length; // 다음 상품을 기다리는 중 (화면만 0, 기록은 그대로)
     }
-    toJSON() { return { products: this.products, items: this.items, memos: this.memos, counts: this.counts, notes: this.notes, alias: this.alias, loc: this.loc, current: this.current }; }
+    toJSON() { return { products: this.products, items: this.items, memos: this.memos, counts: this.counts, notes: this.notes, alias: this.alias, loc: this.loc, current: this.current, next: this.next }; }
 
     product(pid) { return this.products.find((p) => p.id === pid) || null; }
     label(pid) {
@@ -75,12 +76,15 @@
       const it = { w, by, key: key || null, pid: this.product(pid) ? pid : null, at, loc };
       this.items.push(it);
       this.current = it.pid;
+      this.next = false;
       return it;
     }
+    // 다음 상품으로 넘어간다. 앞 상품의 기록은 지우지 않는다.
+    startNext() { this.current = null; this.next = true; }
     undo() {
       const it = this.items.pop() || null;
       const last = this.items[this.items.length - 1];
-      if (it) this.current = last ? last.pid : null;
+      if (it) { this.current = last ? last.pid : null; this.next = !last; }
       return it;
     }
     remove(it) { this.items = this.items.filter((i) => i !== it); }
@@ -115,7 +119,7 @@
     }
     empty() { return !this.items.length && !Object.keys(this.counts).length && !Object.keys(this.memos).length && !Object.keys(this.notes).length; }
     keys() { return new Set(this.items.map((i) => i.key).filter(Boolean)); }
-    clear() { this.items = []; this.memos = {}; this.counts = {}; this.notes = {}; this.current = null; }
+    clear() { this.items = []; this.memos = {}; this.counts = {}; this.notes = {}; this.startNext(); }
   }
 
   if (typeof module !== 'undefined' && module.exports) module.exports = { Book };

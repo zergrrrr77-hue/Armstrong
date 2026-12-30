@@ -55,3 +55,21 @@ test('취소와 깨진 저장 내용', () => {
   assert.equal(b.items.length, 1); assert.equal(b.items[0].pid, null);
   assert.equal(b.undo().w, 100); assert.equal(b.undo(), null); assert.equal(b.total(), 0);
 });
+test('다음 상품: 화면만 비우고 기록은 남기며, 다시 찍으면 이어진다', () => {
+  let b = new Book();
+  assert.equal(b.next, true);
+  const x = b.link(['111111']), y = b.link(['222222']);
+  b.add(100, '바코드', x.id, 'a'); assert.equal(b.next, false);
+  b.startNext();
+  b = new Book(JSON.parse(JSON.stringify(b)));
+  assert.deepEqual([b.next, b.current, b.total(), b.keys().has('a')], [true, null, 100, true]);
+  b.add(200, '바코드', y.id, 'b'); b.add(300, '바코드', x.id, 'c');
+  assert.deepEqual([b.next, b.current, b.group(x.id).sum, b.group(y.id).sum], [false, x.id, 400, 200]);
+  b.startNext(); b.undo();
+  assert.deepEqual([b.next, b.current, b.total()], [false, y.id, 300]);
+  b.undo(); b.undo(); assert.equal(b.next, true);
+});
+test('다음 상품 표시가 없는 예전 기록은 마지막 상품을 이어서 보여준다', () => {
+  const b = new Book({ products: [{ id: 'p1', name: '가', codes: [] }], items: [{ w: 100, pid: 'p1' }], current: 'p1' });
+  assert.deepEqual([b.next, b.current], [false, 'p1']);
+});

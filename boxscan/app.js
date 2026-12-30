@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '새버전 4 조사표 (2026-12-30)';
+const VERSION = '새버전 5 다음 상품 (2026-12-30)';
 const { format, plain, parseManual, toSpeech, Tracker } = BoxWeight;
 const $ = (id) => document.getElementById(id);
 
@@ -45,17 +45,18 @@ const el = (tag, cls, text) => {
 };
 function render(plus = '') {
   const here = book.items.filter((i) => i.loc === book.loc);
-  $('sum').textContent = format(sumOf(here)); // 첫 화면은 지금 고른 칸(후방 또는 매장)의 합계
-  $('count').textContent = `${Sheet.LOCS[book.loc]} ${here.length}${COUNT[book.loc]}`;
+  // 큰 숫자는 지금 상품의, 지금 고른 칸(후방 또는 매장) 합계. '다음 상품'을 누르면 0부터 보인다.
+  const mine = book.next ? [] : here.filter((i) => i.pid === book.current);
+  $('sum').textContent = format(sumOf(mine));
+  $('count').textContent = `${Sheet.LOCS[book.loc]} ${mine.length}${COUNT[book.loc]}`;
+  $('whole').textContent = `${Sheet.LOCS[book.loc]} 전체 ${here.length}${COUNT[book.loc]} · ${format(sumOf(here))} kg`;
   $('sum2').textContent = format(book.total());
   $('count2').textContent = countText(book.items);
   $('plus').textContent = plus;
   $('undo').disabled = $('share').disabled = !book.items.length;
   $('reset').disabled = book.empty();
-  const g = book.group(book.current), mine = g.items.filter((i) => i.loc === book.loc);
-  $('now').hidden = !mine.length;
-  $('nowName').textContent = g.name;
-  $('nowSum').textContent = `${mine.length}${COUNT[book.loc]} · ${format(sumOf(mine))} kg`;
+  $('nowName').textContent = book.next ? '상품을 찍어주세요' : book.label(book.current);
+  $('now').disabled = $('next').disabled = book.next;
   $('locBack').className = book.loc === 'back' ? 'on' : '';
   $('locShop').className = book.loc === 'shop' ? 'on' : '';
   document.querySelector('main').className = book.loc;
@@ -126,6 +127,11 @@ $('itemName').onchange = commitName;
 $('itemMemo').oninput = () => { book.setMemo(shown, $('itemMemo').value); save(); };
 document.querySelectorAll('input').forEach((i) => (i.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) i.blur(); }));
 $('now').onclick = () => openItem(book.current);
+$('next').onclick = () => {
+  book.startNext(); save(); render();
+  tip('앞 상품은 저장됐어요. 다음 상품을 찍어주세요'); say('다음 상품');
+  tipHold = performance.now() + 2000;
+};
 
 let toastTimer = 0;
 function toast(text) {
@@ -269,7 +275,8 @@ for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '지우�
   };
   $('keys').append(b);
 }
-$('manual').onclick = () => openPad();
+// 다음 상품을 기다리는 중에는 어떤 상품인지 먼저 골라야 앞 상품에 잘못 더해지지 않는다.
+$('manual').onclick = () => (book.next && (sheet || book.products.length) ? openPick((pid) => openPad(null, pid)) : openPad());
 $('padLoc').onclick = () => { padLoc = padLoc === 'back' ? 'shop' : 'back'; drawPad(); };
 $('padOk').onclick = () => {
   if (counting) {
