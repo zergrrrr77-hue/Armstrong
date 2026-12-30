@@ -115,3 +115,45 @@ test('새 조사표로 바꿔도 적은 개수가 사라지지 않고, 박스를
   const it = c.add(5000, 'x', S.productFor([a2, k], c, k), null, 1, 'back'); S.tidy([a2, k], c); c.remove(it);
   assert.deepEqual([S.fill([a2, k], c).cells.get(k.id).back, S.fill([a2, k], c).cells.get(k.id).shop], [null, 0]);
 });
+
+const RX = { no: 28, cat: 43, sub: 91, bar: 152, name: 213, way: 332, kind: 351, unit: 392, qty: 450, cost: 498, amount: 540 };
+const rpage = (lines, total, cat = '가육', date = '2026-01-31') => {
+  const items = [{ s: ' 결과표', x: 330, y: 789 }, { s: '실사일자', x: 30, y: 734 }, { s: ': ' + date, x: 90, y: 734 }, { s: '작업일자', x: 300, y: 734 }, { s: ': 2026-02-09', x: 350, y: 734 },
+    { s: '대분류', x: 30, y: 711 }, { s: ' : 2140', x: 90, y: 711 }, { s: ' ' + cat, x: 130, y: 711 }, { s: '작업시간', x: 300, y: 711 },
+    ...[['매입코드', 158], ['매입단위', 392], ['실사수량', 433], ['재고단가', 480], ['합계금액', 534]].map(([s, x]) => ({ s, x, y: 681 }))];
+  lines.forEach((l, n) => { const v = { cat, sub: '등심', way: 'TC', kind: '제품', ...l }; for (const k in v) items.push({ s: String(v[k]), x: RX[k], y: 660 - n * 20 }); });
+  if (total) items.push({ s: '합계', x: 307, y: 60 }, { s: total[0], x: 440, y: 60 }, { s: total[1], x: 531, y: 60 });
+  return items;
+};
+const rl = (no, bar, name, unit, qty, cost, amount) => ({ no, bar, name, unit, qty, cost, amount });
+const RL = [rl(1, '1111110000000', '가 등심', '킬로그램', '12.30', '1,000', '12,300'), rl(2, '2222220000000', '나 등심', '킬로그램', '0.00', '2,000', '0'), rl(3, '8800000000001', '다 세트', '개', '4.00', '500', '2,000')];
+test('입력 결과표를 읽고, 합계가 안 맞으면 읽지 않는다', () => {
+  const r = S.parseResult([rpage(RL.slice(0, 2)), rpage(RL.slice(2), ['16.30', '14,300'])]);
+  assert.equal(r.date, '2026-01-31');
+  assert.deepEqual(r.list.map((x) => [x.bar, x.unit, x.qty, x.cost, x.cat]), [['1111110000000', 'KG', 12300, 1000, '가육'], ['2222220000000', 'KG', 0, 2000, '가육'], ['8800000000001', 'EA', 4, 500, '가육']]);
+  const bad = (p, m) => assert.throws(() => S.parseResult(p), m);
+  bad([rpage(RL, ['16.31', '14,300'])], /합계/);
+  bad([rpage(RL, ['16.30', '14,301'])], /합계/);
+  bad([rpage(RL)], /합계/);                                        // 마지막 쪽이 없음
+  bad([rpage([RL[0], RL[2]], ['16.30', '14,300'])], /빠진 줄/);
+  bad([rpage([{ ...RL[0], qty: '12.3O' }], ['12.30', '12,300'])], /읽지 못했어요/);
+  bad([page(LINES)], /결과표 양식/);
+});
+test('앱 기록과 결과표를 비교한다', () => {
+  const b = new Book(), id = (n) => rows[n].id, st = (cells, q) => {
+    const list = rows.slice(0, 3).map((r, n) => ({ bar: r.bar, unit: r.unit, name: r.name, qty: q[n], cost: 1 }));
+    const got = S.compare(rows, cells, list); return rows.slice(0, 3).map((r) => got.find((d) => d.row === r).state);
+  };
+  const cells = () => S.fill(rows, b).cells;
+  assert.deepEqual(st(cells(), [5000, 0, 3]), ['miss', '', 'miss']);
+  b.setCount(id(0), 'shop', 0); b.setCount(id(2), 'back', 3);
+  b.add(12370, 'x', S.productFor(rows, b, rows[1]), null, 1, 'back');
+  assert.deepEqual(st(cells(), [0, 12370, 3]), ['ok', 'ok', 'ok']);
+  assert.deepEqual(st(cells(), [100, 12300, 4]), ['wrong', 'near', 'wrong']);
+  assert.deepEqual(st(cells(), [50, 12270, 0]), ['wrong', 'wrong', 'wrong']); // 0과의 차이는 작아도 알린다
+  const stock = rows.map((r, n) => (n ? r : { ...r, stock: '7.5' })), blank = S.fill(stock, new Book()).cells;
+  assert.equal(S.compare(stock, blank, [{ bar: stock[0].bar, unit: 'KG', name: '', qty: 0, cost: 1 }]).find((d) => d.row === stock[0]).state, 'zero');
+  const more = S.compare(rows, cells(), [{ bar: '9999990000000', unit: 'KG', name: '없는 상품', qty: 10, cost: 1 }]);
+  assert.match(more.find((d) => !d.row).why, /조사표에 없는/);
+  assert.match(more.find((d) => d.row === rows[2]).why, /결과표에 없는/);
+});

@@ -43,6 +43,78 @@
     return { date, rows };
   }
 
+  /* ---------- 회사 프로그램의 '신선재고조사 입력 결과표' ---------- */
+  const RCOLS = { no: [0, 39], cat: [39, 85], sub: [85, 138], bar: [138, 209], name: [209, 325], way: [325, 348], kind: [348, 388], unit: [388, 428], qty: [428, 470], cost: [470, 521], amount: [521, 595] };
+  const RHEAD = { bar: '매입코드', unit: '매입단위', qty: '실사수량', cost: '재고단가', amount: '합계금액' };
+  const isResult = (pages) => !!pages.length && pages[0].some((i) => i.s.includes('결과표')) && pages[0].some((i) => i.s.trim() === RHEAD.qty);
+  // 숫자를 1000배 정수로 바꾼다(kg은 g이 된다). 음수는 앞이나 뒤에 -가 붙는다.
+  function milli(s) {
+    const m = String(s).replace(/[,\s]/g, '').match(/^(-?)(\d+)(?:\.(\d{1,3}))?(-?)$/);
+    if (!m) return null;
+    const n = Number(m[2]) * 1000 + Number((m[3] || '').padEnd(3, '0'));
+    return (m[1] || m[4]) && n ? -n : n;
+  }
+  // 읽은 줄을 모두 더해 결과표에 찍힌 분류별 합계와 똑같을 때만 돌려준다.
+  function parseResult(pages) {
+    const list = [], sums = {}, totals = {};
+    let date = '';
+    pages.forEach((items, page) => {
+      items = items.filter((i) => i.s.trim());
+      const at = `${page + 1}쪽`, head = items.find((i) => i.s.trim() === RHEAD.bar);
+      const cell = (line, k) => line.filter((i) => i.x >= RCOLS[k][0] && i.x < RCOLS[k][1]).sort((a, b) => a.x - b.x).map((i) => i.s).join('').replace(/\s+/g, ' ').trim();
+      if (!isResult([items]) || !head) fail('입력 결과표 양식이 아니에요');
+      const heads = items.filter((i) => Math.abs(i.y - head.y) < 6);
+      for (const k in RHEAD) if (cell(heads, k) !== RHEAD[k]) fail('입력 결과표의 칸 위치가 달라졌어요');
+      const d = (items.filter((i) => i.y > head.y).sort((a, b) => b.y - a.y || a.x - b.x).map((i) => i.s).join(' ').match(/실사일자\s*:\s*(\d{4}-\d{2}-\d{2})/) || [])[1] || '';
+      if (!d || (page && d !== date)) fail('쪽마다 실사일자가 달라요');
+      date = d;
+      const team = items.filter((i) => i.y > head.y && i.s.trim() === '대분류')[0], cat = team ? items.filter((i) => Math.abs(i.y - team.y) < 3 && i.x > team.x && i.x < 300).sort((a, b) => a.x - b.x).map((i) => i.s).join('').replace(/^[\s:]*\d+[\s-]*/, '').trim() : '';
+      if (!cat) fail(`${at}의 대분류를 읽지 못했어요`);
+      const s = sums[cat] = sums[cat] || { n: 0, qty: 0, amount: 0 };
+      const body = items.filter((i) => i.y < head.y - 5), nos = body.filter((i) => i.x < RCOLS.no[1] && /^\d+$/.test(i.s.trim())).sort((a, b) => b.y - a.y);
+      for (const n of nos) {
+        const line = body.filter((i) => Math.abs(i.y - n.y) < 6), r = { cat };
+        for (const k of ['bar', 'name', 'unit']) r[k] = cell(line, k);
+        r.unit = { 킬로그램: 'KG', 개: 'EA' }[r.unit];
+        const q = milli(cell(line, 'qty')), amount = milli(cell(line, 'amount'));
+        r.cost = milli(cell(line, 'cost'));
+        if (!/^\d{13}$/.test(r.bar) || !r.name || !r.unit || q === null || amount === null || r.cost === null || (r.unit === 'EA' && q % 1000)) fail(`${at} ${n.s}번 줄을 읽지 못했어요`);
+        if (Number(n.s) !== ++s.n) fail(`${cat} ${n.s}번 앞에 빠진 줄이 있어요`);
+        r.qty = r.unit === 'EA' ? q / 1000 : q; r.cost /= 1000;
+        s.qty += q; s.amount += amount;
+        list.push(r);
+      }
+      const end = body.find((i) => i.s.replace(/\s/g, '') === '합계');
+      if (end) {
+        const line = body.filter((i) => Math.abs(i.y - end.y) < 6 && i.x > RCOLS.name[1]).sort((a, b) => a.x - b.x).map((i) => milli(i.s)).filter((v) => v !== null);
+        totals[cat] = { qty: line[0], amount: line[line.length - 1] };
+      }
+    });
+    for (const c in sums) if (!totals[c] || totals[c].qty !== sums[c].qty || totals[c].amount !== sums[c].amount) fail(`${c}의 합계가 읽은 줄과 맞지 않아요. 쪽이 빠졌는지 확인해 주세요`);
+    if (!list.length) fail('상품이 없는 결과표예요');
+    if (new Set(list.map((r) => r.bar)).size !== list.length) fail('같은 매입코드가 두 번 들어 있어요');
+    return { date, list };
+  }
+  // 앱에 적은 값(매장 + 후방)과 결과표의 실사수량을 비교한다. 금액 차이가 큰 순서.
+  // wrong 다름, miss 앱에 기록 없음, zero 0으로 입력했는데 전산에는 있음, near 0.1kg보다 작은 차이, ok 같음
+  function compare(rows, cells, list) {
+    const left = new Map(list.map((x) => [x.bar, x])), out = [], twice = new Set(rows.map((r) => r.bar).filter((b, i, a) => a.indexOf(b) !== i));
+    for (const row of rows) {
+      const { shop, back } = cells.get(row.id), app = shop === null && back === null ? null : (shop || 0) + (back || 0), x = left.get(row.bar), stock = stockOf(row);
+      const d = { row, name: row.name, unit: row.unit, shop, back, app, stock, result: x ? x.qty : null, cost: x ? x.cost : 0, why: '' };
+      if (!x) { d.state = app ? 'wrong' : ''; d.why = '결과표에 없는 상품이에요'; }
+      else if (x.unit !== row.unit || twice.has(row.bar)) { d.state = 'wrong'; d.why = x.unit !== row.unit ? '조사표와 결과표의 단위가 달라요' : '조사표에 같은 매입바코드가 두 줄 있어요'; }
+      else if (app === null) d.state = x.qty ? 'miss' : stock > 0 ? 'zero' : '';
+      else if (app === x.qty) d.state = 'ok';
+      else d.state = row.unit === 'KG' && x.qty && app && Math.abs(app - x.qty) < 100 ? 'near' : 'wrong';
+      out.push(d);
+    }
+    const known = new Set(rows.map((r) => r.bar));
+    for (const x of list) if (!known.has(x.bar) && x.qty) out.push({ row: null, name: x.name, unit: x.unit, shop: null, back: null, app: null, stock: null, result: x.qty, cost: x.cost, state: 'wrong', why: '조사표에 없는 상품이에요' });
+    const size = (d) => Math.abs((d.state === 'zero' ? d.stock : (d.result || 0) - (d.app || 0))) / (d.unit === 'KG' ? 1000 : 1) * (d.cost || 1);
+    return out.sort((a, b) => size(b) - size(a));
+  }
+
   // 화면에서 보는 분류. PDF와 엑셀의 순서와 분류명은 회사 양식 그대로 둔다.
   const SUBS = ['미국산', '호주산', '와규', '자유방목', '양고기', '기타'];
   function group(r) {
@@ -280,7 +352,7 @@
 
   /* ---------- PDF (브라우저에서만. 필요할 때 도구를 불러온다) ---------- */
   let pdfjs = null;
-  async function readPdf(bytes) {
+  async function readPages(bytes) {
     pdfjs = pdfjs || await import(new URL('vendor/pdf.min.mjs', document.baseURI).href);
     pdfjs.GlobalWorkerOptions.workerSrc = new URL('vendor/pdf.worker.min.mjs', document.baseURI).href;
     const task = pdfjs.getDocument({ data: bytes.slice(), cMapUrl: new URL('vendor/cmaps/', document.baseURI).href, cMapPacked: true, isEvalSupported: false, verbosity: 0 });
@@ -290,8 +362,14 @@
         const t = await (await doc.getPage(n)).getTextContent();
         pages.push(t.items.map((i) => ({ s: i.str, x: i.transform[4], y: i.transform[5] })));
       }
-      return parse(pages);
+      return pages;
     } finally { task.destroy(); }
+  }
+  const readPdf = async (bytes) => parse(await readPages(bytes));
+  // 조사표인지 입력 결과표인지 스스로 알아본다.
+  async function readAny(bytes) {
+    const pages = await readPages(bytes);
+    return isResult(pages) ? { kind: 'result', ...parseResult(pages) } : { kind: 'form', ...parse(pages) };
   }
   function loadPdfLib() {
     if (root.PDFLib) return Promise.resolve();
@@ -320,7 +398,7 @@
     return out;
   }
 
-  const api = { LOCS, gtin, countable, goodsRow, kgRow, barText, packOf, countWords, group, tabs, subs, parse, usable, place, choose, productFor, rowOf, fill, carry, tidy, lostText, stockOf, diff, kg, cellText, toXlsx, readPdf, toPdf };
+  const api = { LOCS, gtin, countable, goodsRow, kgRow, barText, packOf, countWords, group, tabs, subs, parse, usable, place, choose, productFor, rowOf, fill, carry, tidy, lostText, stockOf, diff, kg, cellText, parseResult, compare, toXlsx, readPdf, readAny, toPdf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Sheet = api;
 })(typeof self !== 'undefined' ? self : this);

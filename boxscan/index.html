@@ -41,7 +41,7 @@
   </div>
   <div id="hasSheet">
     <div class="row left"><p id="sheetInfo"></p><button id="blankShop" class="glass" aria-pressed="false"></button><button id="blankBack" class="glass" aria-pressed="false"></button></div>
-    <div class="row chips"><button id="openDiff" class="glass">재고 차이</button><button id="openList" class="glass">품목별 합계</button><button class="glass" data-import>새 조사표</button></div>
+    <div class="row chips"><button id="openDiff" class="glass">재고 차이</button><button id="openCheck" class="glass">입력 검사</button><button id="openList" class="glass">품목 합계</button><button class="glass" data-import>새 조사표</button></div>
     <div id="cats" class="chips"></div>
     <div id="subs" class="chips subs"></div>
     <div id="rows"></div>
@@ -62,7 +62,7 @@
 
 <section id="old" class="page" hidden>
   <header><h2 id="oldTitle"></h2><button id="oldDel" class="link del">지우기</button><button class="link" data-close>닫기</button></header>
-  <div class="row side"><p id="oldInfo" class="hint"></p><button id="oldDiff" class="link">재고 차이</button></div>
+  <div class="row side"><p id="oldInfo" class="hint"></p><button id="oldDiff" class="link">재고 차이</button><button id="oldCheck" class="link">입력 검사</button></div>
   <div id="oldCats" class="chips"></div>
   <div id="oldSubs" class="chips subs"></div>
   <div id="oldRows"></div>
@@ -74,6 +74,15 @@
   <div id="diffTabs" class="chips"></div>
   <p id="diffNote" class="hint"></p>
   <div id="diffs"></div>
+</section>
+
+<section id="check" class="page" hidden>
+  <header><h2 id="checkTitle"></h2><button class="link" data-close>닫기</button></header>
+  <div id="checkTabs" class="chips"></div>
+  <p id="checkNote" class="hint"></p>
+  <div id="checks"></div>
+  <button id="checkAgain" class="btn glass solo">다른 결과표 넣기</button>
+  <input id="resultFile" type="file" accept="application/pdf,.pdf" hidden>
 </section>
 
 <section id="list" class="page" hidden>

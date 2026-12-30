@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '새버전 13 화면 정리 (2026-12-30)';
+const VERSION = '새버전 14 입력 검사 (2026-12-30)';
 const { format, plain, calc, inRange, toSpeech, Tracker } = BoxWeight;
 const $ = (id) => document.getElementById(id);
 
@@ -1059,7 +1059,9 @@ $('file').onchange = async () => {
   let made;
   try {
     const bytes = new Uint8Array(await f.arrayBuffer());
-    made = { ...await Sheet.readPdf(bytes), pdf: toText(bytes) };
+    made = await Sheet.readAny(bytes);
+    if (made.kind === 'result') return gotResult(made, liveCheck());
+    delete made.kind; made.pdf = toText(bytes);
   } catch (e) {
     stat.err = String(e);
     return popup('조사표를 읽지 못했어요', e.name === 'SheetError' ? e.message + '. 지금 조사표와 기록은 그대로 있어요.' : '파일이 PDF가 맞는지, 인터넷이 연결됐는지 확인하고 다시 넣어주세요.', [['알겠어요']]);
@@ -1298,6 +1300,88 @@ function renderDiff() {
     box.append(card);
   }
   if (!box.firstChild) box.append(el('p', '', diffTab === 'none' ? '모두 셌어요.' : '아직 여기에 해당하는 상품이 없어요.'));
+}
+
+/* ---------- 입력 검사 (앱 기록과 회사 프로그램 입력 결과표 비교). 보기만 하고 기록은 바꾸지 않는다 ---------- */
+const RESULT = 'boxscan.result.v1'; // 마지막 결과표 한 장. 이 폰에만 둔다. { id: 어느 재고조사, date, list }
+let checkOf = null, checkTab = 'wrong', result = null;
+try { result = JSON.parse(localStorage.getItem(RESULT)); } catch (e) { stat.err = String(e); }
+const liveCheck = () => ({ id: run.id, date: sheet ? sheet.date : '', live: true, get: () => ({ rows: rows(), ...Sheet.fill(rows(), book) }) });
+function openCheck(of) {
+  checkOf = of;
+  if (result && result.id === of.id) showCheck(); else pickResult();
+}
+function pickResult() {
+  popup('입력 결과표 PDF를 골라주세요', '회사 프로그램에 입력한 뒤 나오는 ‘신선재고조사 입력 결과표’예요. 앱에서 센 숫자와 비교해요. 파일은 이 폰에서만 읽어요.', [
+    ['결과표 고르기', () => { $('resultFile').value = ''; $('resultFile').click(); }], ['그만두기'],
+  ]);
+}
+$('openCheck').onclick = () => openCheck(liveCheck());
+$('oldCheck').onclick = () => { const o = old; openCheck({ id: o.rec.id, date: o.date, live: false, get: () => ({ rows: o.sheet.rows, cells: o.cells, loose: o.loose, lost: o.lost }) }); };
+$('checkAgain').onclick = pickResult;
+$('resultFile').onchange = async () => {
+  const f = $('resultFile').files[0], of = checkOf;
+  if (!f) return;
+  popup('결과표를 읽는 중이에요', '잠시만 기다려주세요.', []);
+  try {
+    const made = await Sheet.readAny(new Uint8Array(await f.arrayBuffer()));
+    if (made.kind !== 'result') return popup('이 파일은 조사표예요', '세기 전에 받는 조사표예요. 입력을 마친 뒤 나오는 ‘입력 결과표’를 골라주세요.', [['다시 고르기', pickResult], ['그만두기']]);
+    gotResult(made, of);
+  } catch (e) {
+    stat.err = String(e);
+    popup('결과표를 읽지 못했어요', e.name === 'SheetError' ? e.message + '.' : '파일이 PDF가 맞는지, 인터넷이 연결됐는지 확인하고 다시 넣어주세요.', [['알겠어요']]);
+  }
+};
+function gotResult(made, of) {
+  if (!of.date) return popup('조사표를 먼저 넣어주세요', '이 파일은 입력 결과표예요. 조사표와 앱 기록이 있어야 비교할 수 있어요.', [['알겠어요']]);
+  const go = () => {
+    result = { id: of.id, date: made.date, list: made.list };
+    try { localStorage.setItem(RESULT, JSON.stringify(result)); } catch (e) { stat.err = String(e); } // 못 남겨도 지금 비교는 할 수 있다
+    checkOf = of; checkTab = 'wrong'; showCheck(); $('checks').scrollTop = 0;
+  };
+  if (made.date === of.date) { hidePop(); return go(); }
+  popup('날짜가 달라요. 확인해 주세요', `결과표: ${made.date}\n조사표: ${of.date}\n다른 날 결과표면 비교가 맞지 않아요.`, [['그만두기'], ['그래도 비교하기', go]]);
+}
+function showCheck() {
+  $('checkTitle').textContent = '입력 검사';
+  renderCheck();
+  $('check').hidden = false;
+}
+function renderCheck() {
+  const { rows: list, cells, loose, lost } = checkOf.get(), all = Sheet.compare(list, cells, result.list);
+  const NAME = { wrong: '다름', miss: '앱에 없음', zero: '0 확인', near: '소수 차이', ok: '맞음' };
+  const NOTE = {
+    wrong: '앱에서 센 숫자와 입력한 숫자가 달라요. 금액이 큰 순서예요.', miss: '앱에는 기록이 없어서 비교하지 못했어요. 다른 방법으로 센 상품이면 괜찮아요.',
+    zero: '0으로 입력했는데 전산재고는 남아 있어요. 다 팔렸는지, 빠뜨렸는지 확인해 주세요.', near: '0.1 kg보다 작은 차이예요. 소수점을 줄여 적은 것으로 보여요.', ok: '앱에서 센 숫자와 입력한 숫자가 같아요.',
+  };
+  $('checkTabs').textContent = '';
+  for (const k in NAME) {
+    const n = all.filter((d) => d.state === k).length, b = el('button', k === checkTab ? 'on' : k === 'wrong' && n ? 'need' : '', `${NAME[k]} ${n}`);
+    b.onclick = () => { checkTab = k; renderCheck(); $('checks').scrollTop = 0; };
+    $('checkTabs').append(b);
+  }
+  showTab($('checkTabs'));
+  const n = loose.length + lost.length;
+  $('checkNote').textContent = `결과표 ${result.date} · 상품 ${result.list.length}개\n${NOTE[checkTab]}` + (n ? `\n조사표에 연결 안 된 품목 ${n}개는 비교에서 빠져 있어요.` : '');
+  const box = $('checks');
+  box.textContent = '';
+  for (const d of all.filter((x) => x.state === checkTab)) {
+    const r = d.row, num = (v) => (v === null ? '없음' : (v < 0 ? '−' : '') + show(d, Math.abs(v)) + (d.unit === 'KG' ? ' kg' : '')), diff = (d.result || 0) - (d.app || 0);
+    const card = el('button', 'glass gap');
+    card.append(el('b', '', r ? `${r.cat} ${r.no}. ${r.name}` : d.name));
+    if (d.state === 'zero') card.append(el('strong', 'warn', `전산 ${num(d.stock)}`), el('span', '', '결과표 0 · 앱 빈칸'));
+    else if (d.state === 'miss') card.append(el('strong', 'more', `결과표 ${num(d.result)}`), el('span', '', `앱 기록 없음${d.stock === null ? '' : ` · 전산 ${num(d.stock)}`}`));
+    else {
+      card.append(el('strong', d.state === 'wrong' ? 'warn' : '', !diff ? (d.why ? '확인 필요' : '같음') : d.result === 0 && d.app ? '0으로 입력됨' : `${num(Math.abs(diff))} ${diff < 0 ? '적게' : '많게'} 입력됨`));
+      card.append(el('span', '', `앱 ${num(d.app)} · 결과표 ${num(d.result)}`));
+      if (d.app !== null) card.append(el('span', '', `매장 ${d.shop === null ? '빈칸' : show(d, d.shop)} · 후방 ${d.back === null ? '빈칸' : show(d, d.back)}`));
+    }
+    if (d.why) card.append(el('span', 'warn', d.why));
+    card.disabled = !checkOf.live || !r;
+    card.onclick = () => { goGroup(r); closePage($('check')); renderSheet(); $('sheet').hidden = false; toLine(r); };
+    box.append(card);
+  }
+  if (!box.firstChild) box.append(el('p', '', checkTab === 'wrong' ? '앱과 다르게 입력한 상품이 없어요.' : '여기에 해당하는 상품이 없어요.'));
 }
 
 /* ---------- 백업 ---------- */

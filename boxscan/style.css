@@ -39,11 +39,11 @@ h1,h2{font-size:20px;font-weight:700}
 .sub{display:flex;justify-content:space-between;align-items:baseline;min-height:32px;font-size:19px;font-weight:600;color:#cfe3f7}
 #plus{font-size:26px;font-weight:800;color:var(--ok)}
 
-#items,#picks,#groups,#rows,#pasts,#oldRows,#diffs{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+#items,#picks,#groups,#rows,#pasts,#oldRows,#diffs,#checks{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
 #items button,#picks button{width:100%;min-height:68px;padding:0 18px;display:flex;justify-content:space-between;align-items:center;font-size:17px;color:#cfe3f7}
 #items button+button,#picks button+button{border-top:1px solid rgba(214,235,255,.18)}
 #items b{font-size:27px;color:#fff}
-#items p,#groups>p,#pasts>p,#diffs>p{padding:40px 20px;text-align:center;font-size:18px;color:#cfe3f7}
+#items p,#groups>p,#pasts>p,#diffs>p,#checks>p{padding:40px 20px;text-align:center;font-size:18px;color:#cfe3f7}
 
 .pad{padding:12px 22px;text-align:right;font-size:62px;font-weight:800;line-height:1.15}
 #padSplit button{flex:1;min-height:60px;padding:0 18px;display:flex;justify-content:space-between;align-items:center;font-size:18px;font-weight:600;color:#cfe3f7}#padSplit b{font-size:28px;color:#fff}#padSplit .on{border:3px solid var(--ok);color:var(--ok)}
@@ -89,14 +89,14 @@ input:focus{outline:3px solid var(--ok)}input::placeholder{color:#5d7088;font-we
 #sheetInfo{flex:1;white-space:nowrap;font-size:17px;font-weight:600;color:#cfe3f7;padding:0 4px}
 .chips{display:flex;gap:8px;overflow-x:auto;flex:none;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
 .chips button{flex:1 0 auto;min-height:48px;padding:0 14px;border-radius:16px;font-size:17px;font-weight:700;white-space:nowrap}
-#cats button,#oldCats button,#diffTabs button,.subs button{background:rgba(214,235,255,.12);color:#cfe3f7}.chips .on{background:var(--main)!important;color:#0a1d33!important}
+#cats button,#oldCats button,#diffTabs button,#checkTabs button,.subs button{background:rgba(214,235,255,.12);color:#cfe3f7}.chips .on{background:var(--main)!important;color:#0a1d33!important}
 .subs{gap:6px}.subs button{min-height:44px;padding:0 9px;font-size:16px}.subs .on{background:var(--ok)!important}
 #cats .need{color:var(--warn)}
-#rows,#pasts,#oldRows,#diffs{display:flex;flex-direction:column;gap:10px}
+#rows,#pasts,#oldRows,#diffs,#checks{display:flex;flex-direction:column;gap:10px}
 .old{flex:none;padding:14px 18px;text-align:left;display:grid;gap:4px;font-size:16px;font-weight:500;color:#cfe3f7}.old b{font-size:21px;color:#fff}.old.live{border-color:var(--ok)}.old.live b{color:var(--ok)}
 .gap{flex:none;padding:12px 16px;text-align:left;display:grid;gap:3px;font-size:16px;font-weight:500;color:#cfe3f7}.gap b{font-size:18px;color:#fff;word-break:break-all}.gap strong{font-size:25px;font-weight:800;color:var(--ok)}.gap .less{color:var(--del)}.gap .more{color:var(--warn)}.gap .warn{color:var(--warn)}
 .side{justify-content:space-between;align-items:center;padding:0 4px}
-#diffNote{white-space:pre-line;line-height:1.45}
+#diffNote,#checkNote{white-space:pre-line;line-height:1.45}
 #hasSheet>.row{gap:5px}#hasSheet>.row button{padding:0 6px;font-size:16px}
 .line.now{border:2px solid var(--ok)}.line .name .tag{color:var(--ok);font-weight:700}
 .line .name .before{color:#a9d8ff}
@@ -137,6 +137,7 @@ input:focus{outline:3px solid var(--ok)}input::placeholder{color:#5d7088;font-we
 #hasSheet>.left button{flex:none;white-space:nowrap;font-size:15px;padding:0 9px}
 @media(max-width:350px){#hasSheet>.left button{font-size:13px;padding:0 7px}#hasSheet>.left{gap:5px}}
 
+#oldDiff{margin-left:auto}#hasSheet>.chips button{letter-spacing:-.02em}
 /* ---------- 색과 글씨 규칙 ----------
    파랑=후방, 노랑=매장, 초록=됨·지금 상품, 주황=확인, 빨강=지움, 보라=한우 등급. 한 색에 뜻은 하나.
    굵은 글씨는 상품명·숫자·주요 버튼에만 쓰고 나머지는 얇게 둔다. */
@@ -168,3 +169,5 @@ mark.g2{background:var(--grade);color:#1c0f3d;box-shadow:none}mark.g3{background
 @media(max-height:720px){#now b{font-size:20px}}@media(max-height:620px){#now b,#padItem b{font-size:18px}#count{font-size:19px}}
 #hasSheet>.left button{flex:1 0 auto}#sheetInfo{flex:none}#picks b{font-size:20px;line-height:1.35}
 @media(max-width:350px){#padItem b{font-size:16px;line-height:1.2}#padItem{padding-left:12px;padding-right:12px;gap:8px}#padItem span{font-size:14px}}
+#old .side .link{white-space:nowrap}
+@media(max-width:350px){#hasSheet>.chips{gap:4px}#hasSheet>.chips:not(#cats):not(#subs) button{font-size:14px;padding:0 4px}#old .side .link{font-size:15px;padding:0 3px}}
