@@ -12,7 +12,7 @@
 </head>
 <body>
 <main id="home">
-  <header><h1 id="title">BoxScan</h1><button id="openList" class="link">목록 보기</button></header>
+  <header><h1 id="title">BoxScan</h1><button id="openList" class="link">품목별 합계</button></header>
   <section id="cam">
     <video id="video" playsinline muted autoplay></video>
     <div id="frame"></div>
@@ -21,6 +21,7 @@
     <div id="start"><p id="startMsg">카메라로 라벨의 바코드를 비추면 중량이 자동으로 더해져요.</p><button id="startBtn" class="btn primary">스캔 시작</button></div>
     <pre id="diag" hidden></pre>
   </section>
+  <button id="now" class="glass" hidden><b id="nowName"></b><span id="nowSum"></span></button>
   <section id="total" class="glass" aria-live="polite">
     <div class="sum"><span id="sum">0.0</span><small>kg</small></div>
     <div class="sub"><span id="plus"></span><span id="count">0박스</span></div>
@@ -29,23 +30,40 @@
 </main>
 
 <section id="list" class="page" hidden>
-  <header><h2>스캔 목록</h2><button class="link" data-close>닫기</button></header>
-  <div class="glass head"><div class="sum"><span id="sum2">0.0</span><small>kg</small></div>
-    <div class="sub"><span id="count2"></span><span>눌러서 수정·삭제</span></div></div>
-  <div id="items" class="glass"></div>
+  <header><h2>품목별 합계</h2><button class="link" data-close>닫기</button></header>
+  <div class="glass head"><div class="sum"><span id="sum2">0.0</span><small>kg</small></div><span id="count2"></span></div>
+  <div id="groups"></div>
   <div class="row"><button id="reset" class="btn glass">전체 초기화</button><button id="share" class="btn primary">공유하기</button></div>
+</section>
+
+<section id="item" class="page" hidden>
+  <header><h2>품목 정보</h2><button class="link" data-close>닫기</button></header>
+  <label>품목 이름<input id="itemName" maxlength="40" autocomplete="off" enterkeyhint="done" placeholder="이름을 적어주세요"></label>
+  <label>메모<input id="itemMemo" maxlength="200" autocomplete="off" enterkeyhint="done" placeholder="예: 1박스 포장 찢어짐"></label>
+  <div class="glass head"><div class="sum"><span id="itemSum"></span><small>kg</small></div><span id="itemCount"></span></div>
+  <p class="hint">박스를 누르면 수정하거나 지울 수 있어요</p>
+  <div id="items" class="glass"></div>
 </section>
 
 <section id="keypad" class="page" hidden>
   <header><h2 id="padTitle">직접 입력</h2><button class="link" data-close>닫기</button></header>
+  <button id="padItem" class="glass"><b id="padItemName"></b><span>품목 바꾸기</span></button>
   <div class="glass pad"><span id="padVal">0</span><small>kg</small></div>
   <p id="padMsg"></p>
   <div id="keys"></div>
   <div class="row"><button id="padDel" class="btn glass" hidden>삭제</button><button id="padOk" class="btn primary"></button></div>
 </section>
 
-<div id="shade" hidden><div id="pop" role="dialog" aria-modal="true"><h3 id="popT"></h3><p id="popP"></p><div id="popB"></div></div></div>
+<section id="pick" class="page" hidden>
+  <header><h2>품목 고르기</h2><button class="link" data-close>닫기</button></header>
+  <div id="picks" class="glass"></div>
+  <button id="pickNew" class="btn primary solo">새 품목 적기</button>
+</section>
+
+<div id="toast" class="glass" role="status" hidden></div>
+<div id="shade" hidden><div id="pop" role="dialog" aria-modal="true"><h3 id="popT"></h3><p id="popP"></p><input id="popI" maxlength="40" autocomplete="off" enterkeyhint="done" aria-label="품목 이름" placeholder="예: 미국산 살치살" hidden><div id="popB"></div></div></div>
 <script src="weight.js"></script>
+<script src="book.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

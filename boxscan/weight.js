@@ -13,9 +13,10 @@
   function parseBarcode(text) {
     if (!SHAPES.some((re) => re.test(text))) return null; // 중량 바코드가 아님
     const tenths = Number(text.slice(6, 12));
-    // 한 라벨에 상품 번호만 다른 바코드가 여러 개 붙는다. 상품 번호를 뺀 나머지가 같으면 같은 박스로 본다.
-    const key = text.slice(6, 18) + text.slice(18).replace('L', '0');
-    return { tenths, key, ok: tenths >= MIN && tenths <= MAX };
+    // 37자리 라벨에는 상품 번호만 다른 바코드가 여러 개 붙는다. 상품 번호를 뺀 나머지가 같으면 같은 박스로 본다.
+    // 30자리는 라벨에 하나뿐이므로 전체가 같아야 같은 박스다.
+    const key = text.length === 37 ? text.slice(6).replace('L', '0') : text;
+    return { tenths, key, code: text.slice(0, 6), ok: tenths >= MIN && tenths <= MAX };
   }
 
   // 직접 입력한 글자를 중량으로 바꾼다. 애매하면 null.
@@ -52,7 +53,10 @@
       const boxes = new Map();
       for (const t of texts) {
         const p = parseBarcode(t);
-        if (p) boxes.set(p.key, p);
+        if (!p) continue;
+        const same = boxes.get(p.key);
+        if (!same) boxes.set(p.key, { ...p, codes: [p.code] });
+        else if (!same.codes.includes(p.code)) same.codes.push(p.code);
       }
       if (boxes.size === 0) return { type: 'none' };
       if (boxes.size > 1) { this.pending = null; return { type: 'multi' }; }

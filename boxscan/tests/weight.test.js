@@ -70,6 +70,15 @@ test('한 라벨의 여러 중량 바코드는 한 박스다', () => {
   assert.equal(t.feed(label, 100, none).type, 'add');
   assert.equal(t.feed([label[2]], 200, none).type, 'held');
 });
+test('함께 읽힌 상품 번호를 모아서 알려준다', () => {
+  const t = new Tracker();
+  t.feed([b37(173, '111111')], 0, none);
+  assert.deepEqual(t.feed([b37(173, '111111'), b37(173, '333333')], 100, none).box.codes, ['111111', '333333']);
+});
+test('중량이 같아도 상품 번호가 다른 30자리는 다른 박스다', () => {
+  const t = new Tracker();
+  assert.equal(t.feed([b30(138, '111111', '000000000000'), b30(138, '222222', '000000000000')], 0, none).type, 'multi');
+});
 test('두 박스가 함께 보이면 더하지 않는다', () => {
   const t = new Tracker();
   for (let i = 0; i < 5; i++) assert.equal(t.feed([b30(233), b30(189)], i * 100, none).type, 'multi');
