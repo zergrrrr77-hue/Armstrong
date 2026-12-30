@@ -127,4 +127,4 @@ input:focus{outline:3px solid #7fe3c4}input::placeholder{color:#5d7088;font-weig
 #picks button{flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;text-align:left}#picks button span{margin-left:0;text-align:left}
 #keys .word{padding:0 8px;line-height:1.2}
 #pop{max-height:100%;overflow-y:auto}
-@media(max-height:720px){#start{gap:10px}#start p{font-size:16px;line-height:1.35;margin:0}#start .btn{min-height:52px}#start .btn{min-height:46px;font-size:19px}#nowCode{font-size:12px;letter-spacing:-.4px;white-space:nowrap}}
+@media(max-height:720px){#start{gap:10px}#start p{font-size:16px;line-height:1.35;margin:0}#start .btn{min-height:52px}#start .btn{min-height:46px;font-size:19px}#nowCode{font-size:12px;line-height:1.25}}
