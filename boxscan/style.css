@@ -85,7 +85,7 @@ input:focus{outline:3px solid #7fe3c4}input::placeholder{color:#5d7088;font-weig
 .pick span{color:#cfe3f7;white-space:nowrap}
 #noSheet{flex:1;display:flex;flex-direction:column;justify-content:center;gap:22px;text-align:center;font-size:19px;line-height:1.5}
 #hasSheet{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
-#sheetInfo{font-size:17px;font-weight:600;color:#cfe3f7;padding:0 4px}
+#sheetInfo{flex:1;white-space:nowrap;font-size:17px;font-weight:600;color:#cfe3f7;padding:0 4px}
 .chips{display:flex;gap:8px;overflow-x:auto;flex:none;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
 .chips button{flex:1 0 auto;min-height:48px;padding:0 14px;border-radius:16px;font-size:17px;font-weight:700;white-space:nowrap}
 #cats button,#oldCats button,#diffTabs button,.subs button{background:rgba(214,235,255,.12);color:#cfe3f7}.chips .on{background:#d5ecff!important;color:#0a1d33!important}
@@ -128,3 +128,10 @@ input:focus{outline:3px solid #7fe3c4}input::placeholder{color:#5d7088;font-weig
 #keys .word{padding:0 8px;line-height:1.2}
 #pop{max-height:100%;overflow-y:auto}
 @media(max-height:720px){#start{gap:10px}#start p{font-size:16px;line-height:1.35;margin:0}#start .btn{min-height:52px}#start .btn{min-height:46px;font-size:19px}#nowCode{font-size:12px;line-height:1.25}}
+/* 빈칸 버튼과 첫 화면 안내 */
+#hasSheet>.left{align-items:center;gap:8px}#hasSheet>.left button{min-height:48px;padding:0 12px;font-weight:600}#hasSheet>.left .on{background:#d5ecff;color:#0a1d33}
+#startSheet[hidden]{display:none}
+@media(max-width:350px){#sheetInfo{font-size:14px}#hasSheet>.left button{padding:0 8px;font-size:14px}}
+@media(max-height:620px){#startSheet:not([hidden])~#startBtn{min-height:42px}#start:has(#startSheet:not([hidden])) p{display:none}}
+#hasSheet>.left button{flex:none;white-space:nowrap;font-size:15px;padding:0 9px}
+@media(max-width:350px){#hasSheet>.left button{font-size:13px;padding:0 7px}#hasSheet>.left{gap:5px}}

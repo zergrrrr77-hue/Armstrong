@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '새버전 11 계산기·배터리 (2026-12-30)';
+const VERSION = '새버전 12 안전장치 (2026-12-30)';
 const { format, plain, calc, inRange, toSpeech, Tracker } = BoxWeight;
 const $ = (id) => document.getElementById(id);
 
@@ -20,8 +20,27 @@ function load() {
   } catch (e) { return new Book(); } // 저장된 내용이 깨졌으면 빈 목록으로 시작
 }
 const book = load();
+// 앱을 두 창에서 열면 서로 덮어쓰므로, 마지막에 연 창에서만 적을 수 있다.
+const OWNER = 'boxscan.owner', me = Date.now().toString(36) + Math.random().toString(36).slice(2);
+let stale = false;
+try { localStorage.setItem(OWNER, me); } catch (e) { /* save()가 알려준다 */ }
+function owned() {
+  if (stale) return false;
+  let who = me;
+  try { who = localStorage.getItem(OWNER) || me; } catch (e) { /* 확인할 수 없으면 그대로 쓴다 */ }
+  if (who === me) return true;
+  popup('다른 창에서 BoxScan을 열었어요', '두 창에서 같이 적으면 기록이 사라질 수 있어서 이 창은 멈췄어요. 방금 이 창에서 누른 것이 있으면 저장되지 않았으니 다시 확인해 주세요.', [['이 창에서 이어서 하기', () => location.reload()]]);
+  stale = true;
+  if (stream) stopCamera('다른 창에서 쓰고 있어요.');
+  return false;
+}
+window.addEventListener('storage', (e) => { if (e.key === OWNER) owned(); });
+window.addEventListener('pageshow', () => owned());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) owned(); });
 let saveWarned = false;
 function save() {
+  if (!owned()) return;
+  Sheet.tidy(rows(), book);
   keepSoon();
   try { localStorage.setItem(STORE, JSON.stringify(book)); }
   catch (e) {
@@ -51,6 +70,7 @@ function keepSoon() { clearTimeout(keepTimer); keepTimer = setTimeout(() => keep
 // 지금 기록을 날짜별 기록에 저장한다. 실패하면 오류를 던져서, 저장되지 않은 채 비워지는 일이 없게 한다.
 async function keep() {
   clearTimeout(keepTimer);
+  if (!owned()) throw new Error('다른 창에서 쓰는 중');
   if (book.empty() && !sheet) return;
   if (sheet && !sheet.id) sheet.id = Archive.sheetId(sheet);
   const rec = { id: run.id, start: run.start, saved: Date.now(), date: sheet ? sheet.date : Archive.day(run.start), sheetId: sheet ? sheet.id : null, book: JSON.parse(JSON.stringify(book)) }, s = sheet;
@@ -62,6 +82,7 @@ async function keep() {
 }
 const keptText = () => (keptAt ? `자동 저장됨 ${Archive.time(keptAt)}` : '적는 대로 자동 저장돼요');
 function keepFailed(e) {
+  if (stale) return;
   stat.err = String(e);
   if (keepWarned) return;
   keepWarned = true;
@@ -103,6 +124,9 @@ function render(plus = '') {
     $('sum').textContent = String(v || 0);
     $('count').textContent = `${Sheet.LOCS[book.loc]} ${Number.isInteger(v) ? Sheet.countWords(row, v).replace(/^\d+개 \((.*)\)$/, '$1') : '빈칸'}`;
   }
+  $('startSheet').hidden = !!sheet;
+  $('startBtn').className = 'btn ' + (sheet ? 'primary' : 'glass');
+  if (!stream && $('startMsg').dataset.first !== undefined) $('startMsg').textContent = sheet ? '라벨의 바코드를 비추면 중량이 조사표에 자동으로 들어가요.' : '먼저 회사 조사표 PDF를 넣어주세요. 스캔한 중량이 알맞은 칸에 들어가요.';
   $('undo').disabled = !book.items.length && !book.countUndo;
   $('share').disabled = !book.items.length;
   $('reset').disabled = book.empty();
@@ -181,7 +205,7 @@ $('itemMemo').oninput = () => { book.setMemo(shown, $('itemMemo').value); save()
 document.querySelectorAll('input').forEach((i) => (i.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) i.blur(); }));
 $('now').onclick = () => (countNow() ? $('openSheet').onclick() : openItem(book.current));
 $('next').onclick = () => {
-  book.startNext(); save(); render();
+  book.startNext(); justAdded = false; save(); render();
   tip('앞 상품은 저장됐어요. 다음 상품을 찍어주세요'); say('다음 상품');
   tipHold = performance.now() + 2000;
 };
@@ -205,6 +229,7 @@ async function copy(text, done) {
 }
 function add(w, by, pid = null, key = null, more = '', loc = book.loc) {
   const it = book.add(w, by, pid, key, Date.now(), loc);
+  justAdded = true;
   save(); render('+' + format(w)); beep(true); say(toSpeech(w) + more);
   if (navigator.vibrate) navigator.vibrate(60);
   return it;
@@ -217,9 +242,24 @@ function tip(text, kind = '', action = null) {
   $('frame').className = kind;
 }
 
+/* ---------- 두 번 누름 막기 ---------- */
+// 창이 열리거나 닫힌 직후 같은 자리를 또 누르면, 밑에 있던 다른 버튼이 눌리지 않게 버린다.
+// 스캔 때문에 저절로 뜬 팝업도 뜨자마자 눌린 것은 버린다.
+let tapAt = -1e4, tapX = 0, tapY = 0, layerAt = -1e4, popAt = -1e4;
+const layer = () => { layerAt = performance.now(); };
+document.addEventListener('click', (e) => {
+  if (!e.isTrusted || !e.detail) return; // 코드나 자판으로 누른 것
+  const now = performance.now(), again = now - tapAt < 500 && Math.hypot(e.clientX - tapX, e.clientY - tapY) < 40 && layerAt >= tapAt;
+  if (again || now - popAt < 350) { e.preventDefault(); e.stopPropagation(); return; }
+  tapAt = now; tapX = e.clientX; tapY = e.clientY;
+}, true);
+
 /* ---------- 자체 팝업 ---------- */
 let popOpen = false;
 function popup(title, text, buttons, withInput = false, value = '') {
+  if (stale) return; // 멈춘 창에서는 안내를 바꾸지 않는다
+  if (!popOpen && performance.now() - tapAt > 1000) popAt = performance.now();
+  layer();
   popOpen = true;
   $('popI').hidden = !withInput;
   $('popI').value = value;
@@ -230,14 +270,15 @@ function popup(title, text, buttons, withInput = false, value = '') {
     const b = document.createElement('button');
     b.className = 'btn ' + (i === 0 ? 'primary' : 'glass');
     b.textContent = label;
-    b.onclick = () => { popOpen = false; $('shade').hidden = true; resumeScan(); if (fn) fn(); if (!busy()) fromScan = false; };
+    b.onclick = () => { layer(); popOpen = false; $('shade').hidden = true; resumeScan(); if (fn) fn(); if (!busy()) fromScan = false; };
     $('popB').append(b);
   });
   $('shade').hidden = false;
 }
-const hidePop = () => { popOpen = false; $('shade').hidden = true; };
+const hidePop = () => { if (stale) return; popOpen = false; $('shade').hidden = true; };
 document.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => closePage(b.closest('.page'))));
 function closePage(page) {
+  layer();
   if (page === $('item')) commitName();
   page.hidden = true;
   refresh();
@@ -256,7 +297,7 @@ const nowRow = () => (book.next ? null : countNow() || Sheet.rowOf(rows(), book.
 function goGroup(r) { // 그 상품이 보이는 분류로 바꾼다
   const g = Sheet.group(r);
   if (sub !== ALL) sub = g.sub || ALL;
-  cat = g.tab; onlyBlank = false;
+  cat = g.tab; onlyBlank = '';
 }
 const toLine = (r) => { const line = document.getElementById('line-' + r.id); if (line) line.scrollIntoView({ block: 'center' }); };
 $('openSheet').onclick = async () => {
@@ -271,7 +312,24 @@ $('openSheet').onclick = async () => {
   if (cat === c && Math.abs($('rows').scrollTop - at) < 2) toLine(r);
 };
 $('openList').onclick = $('openList2').onclick = () => { renderGroups(); $('list').hidden = false; };
+// 방금 넣은 것은 바로 취소하고, 그보다 앞의 기록은 무엇이 지워지는지 보여주고 묻는다.
+let justAdded = false;
 $('undo').onclick = () => {
+  if (justAdded) return undoLast();
+  const u = book.countUndo, last = book.items[book.items.length - 1];
+  if (!u && !last) return;
+  let what;
+  if (u) {
+    const row = rows().find((r) => r.id === u.row), v = (book.counts[u.row] || {})[u.loc];
+    what = `${row ? row.name : '낱개 상품'}\n${Sheet.LOCS[u.loc]} ${Number.isInteger(v) ? v + '개' : '빈칸'} → ${u.before === null ? '빈칸' : u.before + '개'}`;
+  } else {
+    const all = last.batch ? book.items.filter((i) => i.batch === last.batch) : [last];
+    what = `${book.label(last.pid)}\n${Sheet.LOCS[last.loc]} ${all.length > 1 ? all.length + COUNT[last.loc] + ' ' : ''}${format(sumOf(all))} kg`;
+  }
+  popup('앞의 기록을 취소할까요?', what, [['그대로 두기'], ['취소하기', undoLast]]);
+};
+function undoLast() {
+  justAdded = false;
   const u = book.undoCount();
   if (u) {
     const row = rows().find((r) => r.id === u.row), was = u.before === null ? '빈칸' : u.before + '개';
@@ -283,12 +341,12 @@ $('undo').onclick = () => {
   if (!last) return;
   save(); render('−' + format(last.w)); say(toSpeech(last.w) + ' 취소'); tip(`${Sheet.LOCS[last.loc]} ${last.n ? last.n + COUNT[last.loc] + ' ' : ''}${format(last.w)} kg을 취소했어요`);
   tipHold = performance.now() + 2000;
-};
+}
 $('reset').onclick = () => popup('새 재고조사를 시작할까요?', `지금 기록(${countText(book.items)}, ${format(book.total())} kg)은 '지난 기록'에 저장되고, 화면은 0부터 시작해요. 품목 이름과 조사표는 남아요.`, [
   ['계속하기'],
   ['저장하고 새로 시작', () => afterKeep(() => { freshRun(); render(); renderGroups(); toast('새 재고조사를 시작했어요'); })],
 ]);
-function freshRun() { setRun(Archive.newId(Date.now()), Date.now()); book.clear(); save(); loadPrev(); }
+function freshRun() { setRun(Archive.newId(Date.now()), Date.now()); book.clear(); justAdded = false; save(); loadPrev(); }
 $('share').onclick = async () => {
   const d = new Date();
   const text = `재고조사 ${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}\n\n` +
@@ -314,6 +372,7 @@ function openPad(item = null, pid = book.current, loc = book.loc) {
   $('padTitle').textContent = item ? '중량 수정' : '직접 입력';
   $('padDel').hidden = !item;
   drawPad();
+  layer();
   $('keypad').hidden = false;
 }
 // 개수 입력: 박스 수 × 입수 + 낱개. base는 앞서 적은 개수에 더할 때만 쓴다.
@@ -327,10 +386,11 @@ function cntTotal() {
 function openCount(row, loc, from = 0) {
   editing = null; counting = row; padLoc = loc; base = from; replacing = [];
   cnt = { box: '', one: '' };
-  field = Sheet.packOf(row) > 1 ? 'box' : 'one';
+  field = Sheet.packOf(row) > 1 && loc !== 'shop' ? 'box' : 'one'; // 매장은 낱개로, 후방은 박스로 세는 일이 많다
   $('padTitle').textContent = from ? '개수 더하기' : '개수 입력';
   $('padDel').hidden = !!from || !Number.isInteger((book.counts[row.id] || {})[loc]);
   drawPad();
+  layer();
   $('keypad').hidden = false;
 }
 // 이미 적은 상품이면 더할지 고칠지 먼저 묻는다.
@@ -340,7 +400,7 @@ function beginCount(row, loc = book.loc) {
   popup('이미 적은 상품이에요', `${row.name}\n${Sheet.LOCS[loc]} ${Sheet.countWords(row, v)}`, [
     ['여기에 더하기', () => openCount(row, loc, v)],
     ['처음부터 새로 적기', () => openCount(row, loc)],
-    ['개수 지우기 (빈칸으로)', () => { book.count(row.id, loc, null); save(); render(); refresh(); toast('개수를 지웠어요'); }],
+    ['개수 지우기 (빈칸으로)', () => { book.count(row.id, loc, null); justAdded = true; save(); render(); refresh(); toast('개수를 지웠어요'); }],
     ['그만두기'],
   ]);
 }
@@ -434,7 +494,7 @@ $('padOk').onclick = () => {
   if (counting) {
     const n = cntTotal();
     if ((cnt.box === '' && cnt.one === '') || n === null || n > 9999) return;
-    book.count(counting.id, padLoc, n); save(); render(); beep(true); say(`${n}개 저장했어요`);
+    book.count(counting.id, padLoc, n); justAdded = true; save(); render(); beep(true); say(`${n}개 저장했어요`);
     tip(`${Sheet.LOCS[padLoc]} ${n}개로 적었어요`, 'ok'); tipHold = performance.now() + 1500;
     return closePage($('keypad'));
   }
@@ -444,22 +504,23 @@ $('padOk').onclick = () => {
     if (editing.w !== w) { editing.w = w; editing.by = '직접 수정'; }
     if (editing.pid !== padPid) { editing.pid = padPid; editing.set = true; }
     editing.loc = padLoc;
-    save(); render();
+    justAdded = false; save(); render();
   } else {
     const batch = list.length > 1 ? Date.now() : 0, n = list.length + COUNT[padLoc];
     for (const it of replacing) book.remove(it);
     for (const x of list) { const it = book.add(x, '직접 입력', padPid, null, Date.now(), padLoc); if (batch) it.batch = batch; }
+    justAdded = true;
     save(); render('+' + format(sum)); beep(true); say(toSpeech(sum) + (batch ? `, ${n}` : ''));
     tip(`${Sheet.LOCS[padLoc]}에 ${batch ? n + ' ' : ''}${format(sum)} kg을 적었어요`, 'ok'); tipHold = performance.now() + 1500;
   }
   closePage($('keypad'));
 };
 $('padDel').onclick = () => {
-  if (counting) { book.count(counting.id, padLoc, null); save(); render(); return closePage($('keypad')); }
+  if (counting) { book.count(counting.id, padLoc, null); justAdded = true; save(); render(); return closePage($('keypad')); }
   const it = editing;
   popup(`${format(it.w)} kg을 지울까요?`, '합계에서도 빠져요.', [
     ['그대로 두기'],
-    ['지우기', () => { book.remove(it); save(); render(); closePage($('keypad')); }],
+    ['지우기', () => { book.remove(it); justAdded = false; save(); render(); closePage($('keypad')); }],
   ]);
 };
 
@@ -637,13 +698,27 @@ function onGoods(texts, now) {
   maybe = maybe && maybe.code === code ? { code, n: maybe.n + 1, seen: now } : { code, n: 1, seen: now };
   if (maybe.n < (row ? 2 : 4)) return true; // 조사표에 없는 번호는 잘못 읽은 것일 수 있어 더 확인한다
   goods = { code, seen: now }; maybe = null;
-  if (row) { beep(true); used = now; say(row.unit === 'KG' ? '중량을 적어주세요' : Sheet.packOf(row) > 1 ? '박스 수를 적어주세요' : '개수를 적어주세요'); ask(); } else { beep(false); show(); }
+  if (row) { beep(true); used = now; say(row.unit === 'KG' ? '중량을 적어주세요' : Sheet.packOf(row) > 1 && book.loc !== 'shop' ? '박스 수를 적어주세요' : '개수를 적어주세요'); ask(); } else { beep(false); show(); }
+  return true;
+}
+// 바코드는 읽히는데 쓸 수 없는 번호일 때. 같은 번호가 1.2초 넘게 이어지면 이유와 할 일을 알려준다.
+let odd = null; // { text, n, from, seen }
+function unknown(texts, now) {
+  const text = [...texts].sort().find((t) => t.length >= 6);
+  if (!text) return false;
+  odd = odd && odd.text === text && now - odd.seen < 3000 ? { ...odd, n: odd.n + 1, seen: now } : { text, n: 1, from: now, seen: now };
+  if (odd.n < 4 || now - odd.from < 1200) return false;
+  if (!sheet && Sheet.gtin(text)) tip('낱개 상품은 조사표가 있어야 찍을 수 있어요. 여기를 눌러 넣어주세요', 'warn', () => $('openSheet').onclick());
+  else tip('바코드는 읽었는데 중량을 알 수 없는 번호예요. 다른 바코드를 비추거나 여기를 눌러 직접 입력해 주세요', 'warn', () => $('manual').onclick());
+  if (now - lastBad > 6000) beep(false);
+  lastBad = now; tipHold = now + 1500;
   return true;
 }
 function onTexts(texts) {
   const now = performance.now();
   if (busy()) return;
   const r = tracker.feed(texts, now, book.keys());
+  if (r.type !== 'none') odd = null;
   if (r.type === 'none' && onGoods(texts, now)) return;
   if (r.type === 'add' || r.type === 'duplicate') used = now;
   if (r.type === 'add') {
@@ -660,7 +735,7 @@ function onTexts(texts) {
     tip(r.type === 'multi' ? '라벨이 두 개 보여요. 하나만 비춰주세요' : '중량이 이상해요. 직접 입력해 주세요', 'warn');
     if (now - lastBad > 2500) { beep(false); say(r.type === 'multi' ? '라벨이 두 개 보여요' : '중량을 직접 입력해 주세요'); }
     lastBad = now; tipHold = now + 700;
-  } else if (r.type === 'none' && !tracker.held) tip('바코드 양끝이 다 보이게 비춰주세요');
+  } else if (r.type === 'none' && !tracker.held && !unknown(texts, now)) tip('바코드 양끝이 다 보이게 비춰주세요');
 }
 function addBox(box) {
   // 매장 팩을 후방에, 박스를 매장에 넣을 때는 칸을 소리로 알려준다.
@@ -769,6 +844,7 @@ function stopCamera(msg) {
   if (lock) lock.release().catch(() => {}); // 화면이 다시 저절로 꺼질 수 있게 한다
   lock = null; torchOn = back = false;
   $('torch').hidden = $('camOff').hidden = true;
+  delete $('startMsg').dataset.first;
   $('startMsg').textContent = msg;
   $('startBtn').textContent = '스캔 시작';
   $('start').hidden = false;
@@ -830,7 +906,7 @@ setInterval(() => {
 /* ---------- 조사표 화면 ---------- */
 const LOOSE = '연결 필요';
 const ALL = '전체';
-let cat = '', sub = ALL, onlyBlank = false;
+let cat = '', sub = ALL, onlyBlank = ''; // onlyBlank: 'shop'이나 'back'이면 그 칸이 빈 상품만 본다
 // 분류 버튼 한 줄을 그린다. names: [이름, 보여줄 글자, 색]
 function drawTabs(box, names, now, pick) {
   box.hidden = !names.length;
@@ -856,18 +932,31 @@ const lineName = (r) => `${Sheet.group(r).tab === r.cat ? '' : r.cat + ' '}${r.n
 function renderSheet() {
   $('noSheet').hidden = !!sheet; $('hasSheet').hidden = !sheet; $('openList2').hidden = !!sheet;
   if (!sheet) return;
-  const { cells, loose } = Sheet.fill(sheet.rows, book), names = Sheet.tabs(sheet.rows);
-  const open = sheet.rows.filter((r) => !r.auto), blank = (r) => cells.get(r.id).shop === null && cells.get(r.id).back === null;
+  const { cells, loose, lost } = Sheet.fill(sheet.rows, book), names = Sheet.tabs(sheet.rows), need = loose.length + lost.length;
+  const open = sheet.rows.filter((r) => !r.auto), blank = (r) => cells.get(r.id)[onlyBlank] === null;
   const live = nowRow();
-  if (cat === LOOSE ? !loose.length : !names.includes(cat)) cat = names[0];
-  $('sheetInfo').textContent = `${sheet.date} · 적은 상품 ${open.filter((r) => !blank(r)).length} / ${open.length}`;
-  $('blanks').className = 'glass' + (onlyBlank ? ' on' : '');
-  $('blanks').setAttribute('aria-pressed', onlyBlank);
+  if (cat === LOOSE ? !need : !names.includes(cat)) cat = names[0];
+  $('sheetInfo').textContent = sheet.date;
+  for (const [id, loc] of [['blankShop', 'shop'], ['blankBack', 'back']]) {
+    const n = open.filter((r) => cells.get(r.id)[loc] === null).length, b = $(id);
+    b.textContent = n ? `${Sheet.LOCS[loc]} 빈칸 ${n}` : `${Sheet.LOCS[loc]} 완료`;
+    b.className = 'glass' + (onlyBlank === loc ? ' on' : '');
+    b.setAttribute('aria-pressed', onlyBlank === loc);
+  }
   const pick = (n, m = ALL) => { cat = n; sub = m; renderSheet(); $('rows').scrollTop = 0; };
-  drawTabs($('cats'), [...(loose.length ? [[LOOSE, `${LOOSE} ${loose.length}`, 'need']] : []), ...names.map((n) => [n])], cat, (n) => pick(n));
+  drawTabs($('cats'), [...(need ? [[LOOSE, `${LOOSE} ${need}`, 'need']] : []), ...names.map((n) => [n])], cat, (n) => pick(n));
   sub = drawSubs($('subs'), sheet.rows, cat, sub, (m) => pick(cat, m));
   const box = $('rows'), top = box.scrollTop;
   box.textContent = '';
+  if (cat === LOOSE) for (const x of lost) { // 새 조사표에 없는 상품에 적어둔 개수
+    const card = el('div', 'glass line'), name = el('button', 'name', x.name), row = el('div', 'row'), move = el('button', 'cell'), del = el('button', 'cell');
+    name.append(el('span', '', `${Sheet.lostText(x)}${x.memo ? ' · ' + x.memo : ''}`), el('span', 'memo', '지금 조사표에 없는 상품이에요'));
+    name.disabled = true;
+    move.append(el('span', '', '다른 상품으로 옮기기')); del.append(el('span', '', '지우기'));
+    move.onclick = () => pickGoods((r) => moveLost(x, r));
+    del.onclick = () => popup('이 기록을 지울까요?', `${x.name}\n${Sheet.lostText(x)}`, [['그대로 두기'], ['지우기', () => { dropLost(x); refresh(); }]]);
+    row.append(move, del); card.append(name, row); box.append(card);
+  }
   if (cat === LOOSE) for (const g of loose) {
     const card = el('div', 'glass line'), name = el('button', 'name', g.name), row = el('div', 'row'), b = el('button', 'cell');
     name.append(el('span', '', `${countText(g.items)} · ${format(g.sum)} kg${g.memo ? ' · ' + g.memo : ''}`));
@@ -904,10 +993,18 @@ function clearCell(r, loc) {
   const its = cellItems(r, loc);
   popup('이 칸을 비울까요?', `${r.name} · ${Sheet.LOCS[loc]}\n${its.length}${COUNT[loc]}, ${format(sumOf(its))} kg이 합계에서 빠지고 빈칸이 돼요.`, [
     ['그대로 두기'],
-    ['비우기', () => { for (const it of its) book.remove(it); book.setCount(r.id, loc, null); save(); render(); refresh(); toast('칸을 비웠어요'); }],
+    ['비우기', () => { for (const it of its) book.remove(it); justAdded = false; book.setCount(r.id, loc, null); save(); render(); refresh(); toast('칸을 비웠어요'); }],
   ]);
 }
 const cellItems = (r, loc) => book.inCell(loc, (p) => Sheet.rowOf(rows(), p) === r);
+function dropLost(x) { delete book.counts[x.id]; delete book.notes[x.id]; delete book.names[x.id]; justAdded = false; book.countUndo = null; save(); render(); }
+function moveLost(x, r) {
+  const c = book.counts[r.id] || {}, full = Object.keys(Sheet.LOCS).filter((l) => x[l] !== null && Number.isInteger(c[l]));
+  if (full.length) return popup('이미 적은 칸이 있어요', `${r.name} ${full.map((l) => `${Sheet.LOCS[l]} ${c[l]}개`).join(' · ')}\n덮어쓰지 않았어요. 그 칸에서 직접 고쳐주세요.`, [['알겠어요']]);
+  for (const l in Sheet.LOCS) if (x[l] !== null) book.setCount(r.id, l, x[l]);
+  if (x.memo) book.setNote(r.id, [book.notes[r.id], x.memo].filter(Boolean).join(' / '));
+  dropLost(x); refresh(); toast('옮겼어요');
+}
 function openCell(r, loc, c) {
   const again = () => { save(); render(); renderSheet(); }, n = c.boxes[loc];
   const text = n ? `${n}${COUNT[loc]}, ${format(c[loc])} kg` : c[loc] === 0 ? '0으로 적었어요.' : '아직 비어 있어요. 0도 적어야 센 것으로 표시돼요.';
@@ -925,7 +1022,14 @@ function openCell(r, loc, c) {
     ['닫기'],
   ]);
 }
-$('blanks').onclick = () => { onlyBlank = !onlyBlank; renderSheet(); };
+// 지금 분류에 빈칸이 없으면 빈칸이 있는 첫 분류로 간다.
+function showBlank(loc) {
+  onlyBlank = loc; sub = ALL;
+  const cells = Sheet.fill(rows(), book).cells, left = rows().filter((r) => !r.auto && cells.get(r.id)[loc] === null);
+  if (left.length && !left.some((r) => Sheet.group(r).tab === cat)) cat = Sheet.group(left[0]).tab;
+  renderSheet(); $('rows').scrollTop = 0;
+}
+for (const [id, loc] of [['blankShop', 'shop'], ['blankBack', 'back']]) $(id).onclick = () => { if (onlyBlank === loc) { onlyBlank = ''; renderSheet(); } else showBlank(loc); };
 
 /* ---------- 조사표 넣기 ---------- */
 const toText = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192)); return btoa(s); };
@@ -946,10 +1050,12 @@ $('file').onchange = async () => {
   const use = () => {
     try { localStorage.setItem(SHEET, JSON.stringify(made)); }
     catch (e) { return popup('저장 공간이 부족해요', '조사표를 폰에 저장하지 못했어요. 지금 기록은 그대로 있어요.', [['알겠어요']]); }
-    sheet = made; cat = '';
+    const lost = Sheet.carry(book, rows(), made.rows);
+    sheet = made; cat = ''; onlyBlank = '';
     if (book.countRow && !countNow()) book.startNext(); // 새 조사표에 없는 상품이면 다음 상품부터
     save(); render(); renderSheet(); loadPrev();
     toast(`상품 ${made.rows.length}개를 넣었어요`);
+    if (lost) popup('새 조사표에 없는 상품이 있어요', `개수나 메모를 적어둔 상품 ${lost}개가 새 조사표에 없어요. 지우지 않고 조사표의 ‘${LOOSE}’에 모아뒀어요.`, [['알겠어요']]);
   };
   if (book.empty()) { hidePop(); return use(); }
   popup('지금까지 적은 기록은 어떻게 할까요?', `새 조사표: ${made.date}, 상품 ${made.rows.length}개\n지금 기록: ${countText(book.items)}, ${format(book.total())} kg`, [
@@ -961,14 +1067,19 @@ $('file').onchange = async () => {
 
 /* ---------- 파일 만들기와 보내기 ---------- */
 $('export').onclick = () => {
-  const { cells, loose } = Sheet.fill(sheet.rows, book);
-  const blank = sheet.rows.filter((r) => !r.auto && cells.get(r.id).shop === null && cells.get(r.id).back === null).length;
+  const { cells, loose, lost } = Sheet.fill(sheet.rows, book), open = sheet.rows.filter((r) => !r.auto).map((r) => cells.get(r.id));
+  const count = (shop, back) => open.filter((c) => (c.shop === null) === shop && (c.back === null) === back).length;
+  const blank = count(true, true), noShop = count(true, false), noBack = count(false, true);
   const warn = [];
   if (loose.length) warn.push(`조사표에 연결 안 된 기록이 ${loose.reduce((a, g) => a + g.count, 0)}개(${format(loose.reduce((a, g) => a + g.sum, 0))} kg) 있어요. PDF에는 안 들어가고 엑셀의 둘째 장에만 들어가요.`);
-  if (blank) warn.push(`매장과 후방이 모두 빈 상품이 ${blank}개 있어요. 빈칸으로 나가요.`);
+  if (lost.length) warn.push(`새 조사표에 없는 상품이 ${lost.length}개 있어요. PDF에는 안 들어가고 엑셀의 둘째 장에만 들어가요.`);
+  if (noShop) warn.push(`후방만 적고 매장이 빈 상품: ${noShop}개`);
+  if (noBack) warn.push(`매장만 적고 후방이 빈 상품: ${noBack}개`);
+  if (blank) warn.push(`매장과 후방이 모두 빈 상품: ${blank}개`);
+  if (noShop || noBack || blank) warn.push('빈칸은 빈 채로 나가요. 세어보니 없는 상품은 0을 적어주세요.');
   if (!warn.length) return build(sheet, book);
   popup('보내기 전에 확인해 주세요', warn.join('\n\n'), [
-    ['돌아가서 채우기', () => { onlyBlank = !loose.length; if (loose.length) cat = LOOSE; renderSheet(); }],
+    ['돌아가서 채우기', () => { if (loose.length || lost.length) { onlyBlank = ''; cat = LOOSE; renderSheet(); } else showBlank(noBack ? 'back' : noShop ? 'shop' : book.loc); }],
     ['이대로 파일 만들기', () => build(sheet, book)],
   ]);
 };
@@ -1066,7 +1177,7 @@ async function openOld(rec) {
 }
 function renderOld() {
   const list = old.sheet ? old.sheet.rows : [], LOOSE = old.sheet ? '연결 안 됨' : '품목별', b = old.book;
-  const names = [...Sheet.tabs(list), ...(old.loose.length ? [LOOSE] : [])];
+  const names = [...Sheet.tabs(list), ...(old.loose.length + old.lost.length ? [LOOSE] : [])];
   if (!names.includes(oldCat)) oldCat = names[0];
   $('oldTitle').textContent = old.date + ' 기록';
   $('oldInfo').textContent = `${countText(b.items)} · ${format(b.total())} kg`;
@@ -1082,6 +1193,7 @@ function renderOld() {
     for (const [where, v] of vals) { const x = el('div', 'cell' + (v && v !== '자동' ? ' full' : '')); x.append(el('span', '', where), el('b', '', v)); row.append(x); }
     c.append(name, row); box.append(c);
   };
+  if (oldCat === LOOSE) for (const x of old.lost) card(x.name, [['memo', x.memo && '메모: ' + x.memo]], ['shop', 'back'].map((l) => [Sheet.LOCS[l], x[l] === null ? '' : x[l] + '개']));
   if (oldCat === LOOSE) for (const g of old.loose) card(g.name, [['', countText(g.items)], ['memo', g.memo && '메모: ' + g.memo]],
     ['shop', 'back'].map((l) => { const i = g.items.filter((x) => x.loc === l); return [Sheet.LOCS[l], i.length ? format(sumOf(i)) : '']; }));
   else for (const r of list) {
@@ -1093,7 +1205,7 @@ function renderOld() {
   if (!box.firstChild) box.append(el('p', 'hint', '적은 것이 없어요.'));
 }
 $('oldSend').onclick = () => {
-  const n = old.loose.reduce((a, g) => a + g.count, 0), go = () => build(old.sheet, old.book);
+  const n = old.loose.reduce((a, g) => a + g.count, 0) + old.lost.length, go = () => build(old.sheet, old.book);
   if (!n) return go();
   popup('보내기 전에 확인해 주세요', `조사표에 연결 안 된 기록이 ${n}개 있어요. PDF에는 안 들어가고 엑셀의 둘째 장에만 들어가요.`, [['이대로 파일 만들기', go], ['그만두기']]);
 };
@@ -1108,6 +1220,7 @@ function resume() {
   catch (e) { return popup('저장 공간이 부족해요', '기록을 열지 못했어요. 지금 기록은 그대로 있어요.', [['알겠어요']]); }
   sheet = old.sheet; cat = ''; later = [];
   Object.assign(book, b);
+  justAdded = false;
   setRun(old.rec.id, old.rec.start);
   save(); render();
   $('old').hidden = $('past').hidden = true;
@@ -1125,8 +1238,8 @@ $('oldDel').onclick = () => popup(`${old.date} 기록을 지울까요?`, `${coun
 
 /* ---------- 재고 차이 (실물 - 전산). 보기만 하고 기록은 바꾸지 않는다 ---------- */
 let diffTab = 'KG', diffOf = null; // diffOf: { rows, cells, loose, live }
-function openDiff(title, rows, { cells, loose }, live) {
-  diffOf = { rows, cells, loose, live }; diffTab = 'KG';
+function openDiff(title, rows, { cells, loose, lost }, live) {
+  diffOf = { rows, cells, loose, lost, live }; diffTab = 'KG';
   $('diffTitle').textContent = title;
   renderDiff();
   $('diff').hidden = false;
@@ -1149,7 +1262,7 @@ function renderDiff() {
   }
   showTab($('diffTabs'));
   const n = diffOf.loose.reduce((a, g) => a + g.count, 0);
-  $('diffNote').textContent = NOTE[diffTab] + (n ? `\n조사표에 연결 안 된 기록 ${n}개(${format(diffOf.loose.reduce((a, g) => a + g.sum, 0))} kg)는 빠져 있어요.` : '');
+  $('diffNote').textContent = NOTE[diffTab] + (n ? `\n조사표에 연결 안 된 기록 ${n}개(${format(diffOf.loose.reduce((a, g) => a + g.sum, 0))} kg)는 빠져 있어요.` : '') + (diffOf.lost.length ? `\n조사표에 없는 상품 ${diffOf.lost.length}개도 빠져 있어요.` : '');
   const box = $('diffs');
   box.textContent = '';
   for (const d of of[diffTab]) {

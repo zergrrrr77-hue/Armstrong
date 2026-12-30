@@ -21,7 +21,7 @@
     <button id="torch" class="glass" hidden>조명 켜기</button>
     <button id="camOff" class="glass" hidden>카메라 끄기</button>
     <button id="tip" disabled>바코드 양끝이 다 보이게 비춰주세요</button>
-    <div id="start"><p id="startMsg">카메라로 라벨의 바코드를 비추면 중량이 자동으로 더해져요.</p><button id="startBtn" class="btn primary">스캔 시작</button></div>
+    <div id="start"><p id="startMsg" data-first></p><button id="startSheet" class="btn primary" data-import>조사표 PDF 넣기</button><button id="startBtn" class="btn primary">스캔 시작</button></div>
     <pre id="diag" hidden></pre>
   </section>
   <div class="row"><button id="now" class="glass"><b id="nowName"></b><span id="nowCode"></span></button><button id="next" class="glass">다음 상품</button></div>
@@ -40,8 +40,8 @@
     <button class="btn primary solo" data-import>조사표 PDF 넣기</button>
   </div>
   <div id="hasSheet">
-    <p id="sheetInfo"></p>
-    <div class="row chips"><button id="openDiff" class="glass">재고 차이</button><button id="openList" class="glass">품목별 합계</button><button id="blanks" class="glass" aria-pressed="false">빈칸만</button><button class="glass" data-import>새 조사표</button></div>
+    <div class="row left"><p id="sheetInfo"></p><button id="blankShop" class="glass" aria-pressed="false"></button><button id="blankBack" class="glass" aria-pressed="false"></button></div>
+    <div class="row chips"><button id="openDiff" class="glass">재고 차이</button><button id="openList" class="glass">품목별 합계</button><button class="glass" data-import>새 조사표</button></div>
     <div id="cats" class="chips"></div>
     <div id="subs" class="chips subs"></div>
     <div id="rows"></div>

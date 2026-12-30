@@ -102,3 +102,16 @@ test('매입바코드로 중량 상품 찾기는 한 줄에만 맞을 때만', (
   assert.deepEqual(['1111110000000', '1111119999999', '2222220000001', '2222225555555', '3333330000000', '9999990000000'].map(f), ['a', 'a', 'c', undefined, undefined, undefined]);
   assert.deepEqual([S.barText(list[0]), S.barText(list[3])], ['매입바코드 111111', '매입바코드 3333330000000']);
 });
+test('새 조사표로 바꿔도 적은 개수가 사라지지 않고, 박스를 지우면 옛 0이 남지 않는다', () => {
+  const row = (id, code, unit) => ({ id, code, unit, name: '상품' + code, bar: id.split('-')[1], pack: '3', auto: false });
+  const a = row('1-1111110000000', '1', 'EA'), a2 = row('1-1111120000000', '1', 'EA'), b1 = row('2-2222220000000', '2', 'EA'), k = row('3-3333330000000', '3', 'KG');
+  const b = new Book(); b.count(a.id, 'back', 17); b.setCount(b1.id, 'shop', 4); b.setNote(b1.id, '확인'); b.alias['ean:9'] = a.id;
+  assert.equal(S.carry(b, [a, b1, k], [a2, k]), 1);
+  const c = new Book(JSON.parse(JSON.stringify(b))), f = S.fill([a2, k], c);
+  assert.equal(f.cells.get(a2.id).back, 17); assert.deepEqual([c.alias['ean:9'], c.countRow], [a2.id, a2.id]);
+  assert.deepEqual(f.lost, [{ id: b1.id, name: '상품2', shop: 4, back: null, memo: '확인' }]);
+  assert.match(S.lostText(f.lost[0]), /^매장 4개$/);
+  c.setCount(k.id, 'back', 0); c.setCount(k.id, 'shop', 0);
+  const it = c.add(5000, 'x', S.productFor([a2, k], c, k), null, 1, 'back'); S.tidy([a2, k], c); c.remove(it);
+  assert.deepEqual([S.fill([a2, k], c).cells.get(k.id).back, S.fill([a2, k], c).cells.get(k.id).shop], [null, 0]);
+});

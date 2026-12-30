@@ -119,6 +119,36 @@
     return hit.length === 1 ? hit[0] : null;
   }
 
+  // 적어둔 개수나 메모가 있는데 지금 조사표에는 없는 상품. 조용히 사라지지 않게 따로 보여준다.
+  function lostOf(rows, book) {
+    const have = new Set(rows.map((r) => r.id)), num = (v) => (Number.isInteger(v) ? v : null);
+    return [...new Set([...Object.keys(book.counts), ...Object.keys(book.notes)])].filter((id) => !have.has(id))
+      .map((id) => ({ id, name: book.names[id] || `상품코드 ${id.split('-')[0]}`, shop: num((book.counts[id] || {}).shop), back: num((book.counts[id] || {}).back), memo: book.notes[id] || '' }));
+  }
+  const lostText = (x) => Object.keys(LOCS).filter((l) => x[l] !== null).map((l) => `${LOCS[l]} ${x[l]}개`).join(' · ') || '메모만 있음';
+  // 새 조사표로 바꿀 때: 상품코드와 단위가 같은 줄이 하나면 적은 것을 옮기고, 없으면 이름을 남겨둔다.
+  function carry(book, before, after) {
+    const have = new Set(after.map((r) => r.id));
+    for (const r of before) {
+      if (have.has(r.id)) continue;
+      const same = after.filter((x) => x.code === r.code && x.unit === r.unit && !x.auto), to = same.length === 1 ? same[0].id : null;
+      if (!to) { if (book.counts[r.id] || book.notes[r.id]) book.names[r.id] = r.name; continue; }
+      for (const k of ['counts', 'notes']) if (book[k][r.id] !== undefined && book[k][to] === undefined) { book[k][to] = book[k][r.id]; delete book[k][r.id]; }
+      for (const p of book.products) if (p.row === r.id) p.row = to;
+      for (const k in book.alias) if (book.alias[k] === r.id) book.alias[k] = to;
+      if (book.countRow === r.id) book.countRow = to;
+      if (book.countUndo && book.countUndo.row === r.id) book.countUndo.row = to;
+    }
+    return lostOf(after, book).length;
+  }
+  // 박스를 넣은 칸에 남아 있는 '없음(0)' 표시를 지운다. 나중에 그 박스를 지웠을 때 센 것처럼 0이 남지 않게 한다.
+  function tidy(rows, book) {
+    const zero = rows.filter((r) => usable(r) && book.counts[r.id]);
+    if (!zero.length) return;
+    const ids = new Set(zero.map((r) => r.id)), home = new Map(book.products.map((p) => [p.id, (rowOf(rows, p) || {}).id]));
+    for (const i of book.items) { const id = home.get(i.pid); if (ids.has(id) && book.counts[id]) book.setCount(id, i.loc, null); }
+  }
+
   // 조사표에 들어갈 값. KG는 중량 합계(g 정수), EA는 개수. 안 센 칸은 null.
   // 연결 안 된 박스는 loose로 따로 돌려줘서 조용히 빠지지 않게 한다.
   function fill(rows, book) {
@@ -145,7 +175,7 @@
       c[i.loc] += i.w;
     }
     for (const c of cells.values()) c.memo = c.memo.join(' / ');
-    return { cells, loose };
+    return { cells, loose, lost: lostOf(rows, book) };
   }
   // g 정수를 소수 계산 없이 양식과 같은 '0.000' 글자로 바꾼다.
   const kg = (g) => `${Math.floor(g / 1000)}.${String(g % 1000).padStart(3, '0')}`;
@@ -214,7 +244,7 @@
       `</cols><sheetData>${rows.map(line).join('')}</sheetData><autoFilter ref="A1:${col(widths.length - 1)}${rows.length}"/></worksheet>`;
   }
   // 칸 모양 번호: 0 글자, 1 제목, 2 정수, 3 중량(0.000), 4 채운 정수, 5 채운 중량
-  function toXlsx(rows, { cells, loose }) {
+  function toXlsx(rows, { cells, loose, lost = [] }) {
     const head = (names) => names.map((n) => [n, 1]);
     const plain = (s) => s.replace(/,/g, '');
     const main = [head(['순번', '대분류명', '소분류명', '상품코드', '매입바코드', '상품/매입바코드명', '기본단위', '입수', '매가', '실시간재고', '매장', '후방', '메모'])];
@@ -225,12 +255,13 @@
       main.push([[r.no, 2, true], [r.cat, 0], [r.sub, 0], [r.code, 2, true], [r.bar, 2, true], [r.name, 0], [r.unit, 0], num(r.pack, 2), num(r.price, 2), num(r.stock, isKg ? 3 : 2), val('shop'), val('back'), [c.memo, 0]]);
     }
     const names = ['재고조사표'], sheets = [tab(main, [6, 11, 18, 10, 16, 40, 9, 6, 10, 12, 11, 11, 30])];
-    if (loose.length) {
+    if (loose.length || lost.length) {
       const extra = [head(['품목', '매장 kg', '매장 팩', '후방 kg', '후방 박스', '메모'])];
       for (const g of loose) {
         const sum = (loc) => { const i = g.items.filter((x) => x.loc === loc); return [[kg(i.reduce((a, x) => a + x.w, 0)), 3, true], [i.length, 2, true]]; };
         extra.push([[g.name, 0], ...sum('shop'), ...sum('back'), [g.memo, 0]]);
       }
+      for (const x of lost) extra.push([[x.name, 0], ['', 0], ['', 0], ['', 0], ['', 0], [[lostText(x), x.memo].filter(Boolean).join(' / '), 0]]);
       names.push('조사표에 없는 품목');
       sheets.push(tab(extra, [40, 11, 11, 11, 11, 30]));
     }
@@ -289,7 +320,7 @@
     return out;
   }
 
-  const api = { LOCS, gtin, countable, goodsRow, kgRow, barText, packOf, countWords, group, tabs, subs, parse, usable, place, choose, productFor, rowOf, fill, stockOf, diff, kg, cellText, toXlsx, readPdf, toPdf };
+  const api = { LOCS, gtin, countable, goodsRow, kgRow, barText, packOf, countWords, group, tabs, subs, parse, usable, place, choose, productFor, rowOf, fill, carry, tidy, lostText, stockOf, diff, kg, cellText, toXlsx, readPdf, toPdf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Sheet = api;
 })(typeof self !== 'undefined' ? self : this);
