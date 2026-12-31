@@ -463,6 +463,51 @@ class Hero:
             else: drop(q.boom.all)
             drop([o for o in q.all if o is not None])
         s.top = [obj('topW', bpy.data.meshes.new('x')) for _ in range(3)]
+        s.K = {rs: s.narrow(f, rs, i) for i, rs in enumerate(dict.fromkeys(q for q in f.rs if min(q) <= 26))}
+    def narrow(s, f, rs, sd):
+        """날개가 26m 이하로 줄어든 층의 작업층: 실제 기둥 자리의 철근망·거푸집, 복도 벽 갱폼, 자재, 작업자"""
+        r = random.Random(900+sd); g = Mesh(); q = S.outline(rs, -1.6); ref = [math.radians(120*w+90) for w in range(3)]; cols = []; per = 0.
+        wing = lambda x, y: min(range(3), key=lambda w: -math.cos(math.atan2(y, x)-ref[w]))
+        for i in range(len(q)):                                  # scene.py의 외곽 기둥과 같은 간격
+            a, b = q[i], q[(i+1) % len(q)]; l = math.dist(a, b); k = -per % 6.5
+            while k < l: cols.append((lerp(a[0],b[0],k/l), lerp(a[1],b[1],k/l))); k += 6.5
+            per += l
+        for x, y in cols:
+            if rs[wing(x, y)] > 26: continue
+            frm = r.random() < .35; hh = 4.6 if frm else r.choice((2.4,3.,3.6))
+            for a, b in [(e,f_) for e in np.linspace(-.38,.38,4) for f_ in (-.38,.38)]+[(f_,e) for e in (-.13,.13) for f_ in (-.38,.38)]: g.tube([(x+a,y+b,-.1),(x+a+r.gauss(0,.015),y+b+r.gauss(0,.015),hh+r.choice((0,.5)))], .018, 6, IX['rebar'])
+            for z in np.arange(.2, hh-.4, .2): g.tube([(x+a,y+b,z) for a, b in ((-.40,-.40),(.40,-.40),(.40,.40),(-.40,.40),(-.40,-.40))], .008, 5, IX['rebar'])
+            if frm:
+                for a in range(4): c = Mesh(); c.box(-.55,.50,.0,.55,.56,3.5,IX['form']); [c.box(-.64,.56,z,.64,.65,z+.09,IX['gry']) for z in (.3,1.1,1.9,2.9)]; g.add(c, x, y, 0, a*math.pi/2)
+        for w, R in enumerate(rs):                               # 복도 벽
+            if R != 26: continue
+            c = Mesh()
+            for sg in (1,-1):
+                c.box(9.6,sg*1.9-.3,-.1,17.4,sg*1.9+.3,3.7,IX['conc']); formwall(c, 9.8, 17.4, sg*2.2, sg)
+                for x in np.arange(9.8,17.4,.2): [c.tube([(x+r.gauss(0,.01), sg*1.9+e, 3.5),(x+r.gauss(0,.02), sg*1.9+e, 5.2+r.choice((0,.5)))], .011, 6, IX['rebar']) for e in (-.2,.2)]
+            g.add(c, 0, 0, 0, ref[w])
+        pol = Polygon(S.outline(rs)).buffer(-1.2); used = [(x, y, 1.) for x, y in cols]
+        def spot(w, d):
+            for _ in range(400):
+                e = max(rs[w], 16.); u, v = r.uniform(9.5, e-1.5), r.uniform(-9.5, 9.5); c, k = math.cos(ref[w]), math.sin(ref[w]); x, y = u*c-v*k, u*k+v*c
+                if math.hypot(x, y) < 10.6+d or not pol.contains(Point(x, y)) or abs(math.atan2(v, u)) > .82 or rs[w] == 26 and u < 18.6+d and abs(v) < 3.7+d: continue
+                if all(math.hypot(x-a, y-b) > d+o for a, b, o in used): used.append((x, y, d)); return x, y
+        for w in range(3):
+            if rs[w] > 26: continue
+            for k in range(4):
+                p = spot(w, 1.5 if k != 3 else .6)
+                if not p: continue
+                c = Mesh()
+                if k == 0: [c.tube([(-2.2+r.uniform(-.1,.1), -.3+.05*(j%12), .15+.04*(j//12)),(2.2+r.uniform(-.1,.1), -.3+.05*(j%12), .15+.04*(j//12))], .016, 6, IX['rebar']) for j in range(48)]
+                elif k == 1: [c.box(-1.25+r.uniform(-.03,.03),-.62,.12+.03*j,1.25,.62,.145+.03*j,IX['ply']) for j in range(18)]
+                elif k == 2: c.box(-.8,-.45,.1,.8,.45,.95,IX[r.choice(('blu','red','wht'))])
+                else: c.rod((0,0,.05),(0,0,4.6),.04,8,IX['yel']); [c.rod((0,0,1.2),(.8*math.cos(a),.8*math.sin(a),.05),.03,8,IX['yel']) for a in (0,2.1,4.2)]; [c.box(-.3,-.06,e,.3,.06,e+.32,IX['flood'],at=(0,0,4.2)) for e in (0,.4)]
+                g.add(c, *p, 0, r.random()*3)
+        me = g.fine('topN', mats(f.hi), 0); keep = len(used); M = []
+        for _ in range(3):                                       # 자리가 다른 작업자 세 벌
+            del used[keep:]; P = [(*p, .1, r.random()*TAU) for w in range(3) if rs[w] <= 26 for p in [spot(w, .45) for _ in range(11)] if p]
+            P += [(7.0*math.cos(a), 7.0*math.sin(a), 7.2, r.random()*TAU) for a in [r.random()*TAU for _ in range(4)]]; M.append(s.crowd(P, 'topm')[0])
+        o = obj('topN', me); m = [obj('topNm', k) for k in M]; [s.f.show(k, False) for k in (o, *m)]; return o, m
     def spread(s):
         """굴착기·천공기가 서로, 또 트럭과 겹치지 않게 밀어낸다"""
         f = s.f; vis = lambda o: not o.hide_render
@@ -480,14 +525,16 @@ class Hero:
             for o in O: o.location.x += d[0]; o.location.y += d[1]
         s.gap = float((L-R[:n,None]-R[None]).min())
     def __call__(s, t):
-        f = s.f; F = S.floors(t); s.spread(); n = int(F); on = t > S.T_UP and t < S.T_TOP; V = f.show; z = n*S.FH+.45; v = int(t*8) % 3; g = lambda d: max(.02, S.smooth(S.T_UP+d, S.T_UP+d+.36, t)); [V(o, False) for q in s.W.values() for o in q[1]]
+        f = s.f; F = S.floors(t); s.spread(); n = int(F); on = t > S.T_UP and t < S.T_TOP; V = f.show; z = n*S.FH+.45; v = int(t*8) % 3; g = lambda d: max(.02, S.smooth(S.T_UP+d, S.T_UP+d+.36, t)); [V(o, False) for q in s.W.values() for o in q[1]]; [V(o, False) for q, m in s.K.values() for o in (q, *m)]
         for w, o in enumerate(s.top):
             R = S.wing_r(w, min(n, S.NF-1)); k = [x for x in s.W if x <= R+.01]; vis = on and bool(k) and R >= 26; V(o, vis)
             if vis: K = max(k); o.data = s.W[K][0]; M = Matrix.Translation((0,0,z))@Matrix.Rotation(math.radians(120*w+90),4,'Z'); k = g(.08*(w+1)); o.matrix_world = M@Matrix.Scale(k, 4, V3(0,0,1)); q = s.W[K][1][(v+w) % 3]; V(q, k > .99); q.matrix_world = M      # 첫 층은 코어부터 날개까지 차례로 자란다
         V(s.C, on); s.C.matrix_world = Matrix.Translation((0,0,z))@Matrix.Rotation(math.pi/2,4,'Z')@Matrix.Scale(g(0.), 4, V3(0,0,1)); s.up = clamp((t-S.T_UP-.12)/.6); s.bm.show(on and s.up > 0)
         if on:
-            small = min(f.rs[min(n,S.NF-1)]) < 26
-            for i in range(n, S.NF): V(f.co[i], small and i <= n+2)
+            for i in range(n, S.NF): V(f.co[i], False)           # 코어는 거푸집을 두른 topC가 대신한다
+            q = s.K.get(f.rs[min(n,S.NF-1)])
+            if q:
+                for o in (q[0], q[1][v]): V(o, True); o.location = (0, 0, z)
             for i, o in enumerate(f.scr): o.location.z = (n-3+i)*S.FH+.5
             a = 1.2+.55*math.sin(t*1.3); s.place(a, z)
     def place(s, a, z): k = S.smooth(.45, 1, s.up); A = tuple(lerp(p, q, k) for p, q in zip((1.53,-1.53,1.53,-1.53), (.95,.12,-.38,-1.02))); z -= 24*(1-S.smooth(0, .5, s.up)); s.bm.set(1.5, 0, z+20.5, a, A, V3(1.5,0,z+20.5)+sum((V3(l*math.cos(e)*math.cos(a), l*math.cos(e)*math.sin(a), l*math.sin(e)) for l, e in zip(s.bm.L, A)), V3(0,0,-6.)))
@@ -517,6 +564,6 @@ class Movie:
         if name == 'wide': S.DAY[:] = DAY0; f.set(t); f.cam.data.dof.use_dof = False; f.cam.data.clip_start = 1
         else:
             q = s.sets[name]; hero, f.hero = f.hero, None; S.DAY[:] = [(-9,q.tod),(99,q.tod)]; f.set(q.t+u*.02); f.hero = hero
-            if hero: [f.show(o, False) for o in hero.top]; [f.show(o, False) for w in hero.W.values() for o in w[1]]; hero.bm.show(False); f.show(hero.C, False)
+            if hero: [f.show(o, False) for o in hero.top]; [f.show(o, False) for w in hero.W.values() for o in w[1]]; [f.show(o, False) for q, m in hero.K.values() for o in (q, *m)]; hero.bm.show(False); f.show(hero.C, False)
             q.set(u)
         S.DAY[:] = DAY0; el = f.sky.el; return name, S.lerp(1.5, .12, smooth(-.12, .25, el))
