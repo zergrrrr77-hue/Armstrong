@@ -368,10 +368,10 @@ class Weld(Set):
             for x, y in s.T:                                     # 까치발: 기둥 벽에서 발판 바깥 테두리까지
                 for da in (-.44,-.22,0,.22,.44):
                     a = math.atan2(y, x)+da; q = 4.3*math.cos(da)+math.sqrt(2.05**2-(4.3*math.sin(da))**2)-.04; c, e = math.cos(a), math.sin(a)
-                    g.beam((q*c,q*e,z-2.3),(r1*c,r1*e,z-.07),.06,IX['red']); g.beam((q*c,q*e,z-.07),(r1*c,r1*e,z-.07),.055,IX['red']); g.box(-.03,-.16,-2.55,.05,.16,-2.05,IX['gry'],at=(q*c,q*e,z),rot=a)
+                    g.beam((q*c,q*e,z-2.3),(r1*c,r1*e,z-.07),.06,IX['red']); g.beam((q*c,q*e,z-.07),(r1*c,r1*e,z-.07),.055,IX['red']); g.box(-.03,-.16,-2.55,.05,.16,-2.05,IX['gry'],at=(q*c,q*e,z),rot=a); g.box(-.13,-.095,-.175,.085,.095,-.012,IX['gry'],at=(r1*c,r1*e,z),rot=a)     # 끝은 강판으로 막는다
             for a in s.G:                                        # 기둥 사이: 가로보와 장선
                 g.box(2.86,-2.0,-.34,3.10,2.0,-.10,IX['red'],at=(0,0,z),rot=a)
-                for y in (-1.1,-.37,.37,1.1): g.beam(rot2(3.0,y,a,z-.07), rot2(math.sqrt(r1*r1-y*y),y,a,z-.07), .055, IX['red'])
+                for y in (-1.1,-.37,.37,1.1): g.beam(rot2(3.0,y,a,z-.07), rot2(math.sqrt(r1*r1-y*y),y,a,z-.07), .055, IX['red']); g.box(-.04,-.075,-.145,.02,.075,-.012,IX['gry'],at=rot2(math.sqrt(r1*r1-y*y),y,a,z),rot=a)
         ring(0,6.55,8.7); ring(-9,6.55,8.4); ring(-18,6.55,8.4); [g.rod((8.35*math.cos(a+e),8.35*math.sin(a+e),-18),(8.35*math.cos(a+e),8.35*math.sin(a+e),1.1),.03,8,IX['yel']) for a in (1.1,3.6) for e in (-.03,.03)]; [g.rod((8.35*math.cos(a-.03),8.35*math.sin(a-.03),z),(8.35*math.cos(a+.03),8.35*math.sin(a+.03),z),.014,6,IX['yel']) for a in (1.1,3.6) for z in np.arange(-17.8,1,.3)]
         for a in (.44,2.53,4.63):                                # 유압 잭
             x, y = 3.0*math.cos(a), 3.0*math.sin(a); g.tube([(x,y,2.2),(x,y,4.9)],.34,24,IX['red']); g.tube([(x,y,4.9),(x,y,7.6)],.19,24,IX['chrome']); g.box(-.6,-.6,7.6,.6,.6,7.9,IX['yel'],at=(x,y,0),rot=a); g.tube([(x+.34,y,2.6),(x+.9,y+.2,2.3),(x*1.6,y*1.6,.6),(x*2.3,y*2.3,.15)],.03,8,IX['hose'])
