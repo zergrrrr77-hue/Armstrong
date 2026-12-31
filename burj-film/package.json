@@ -1,0 +1,6 @@
+{
+  "name": "burj-film",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@fontsource/ibm-plex-sans-kr": "*" }
+}

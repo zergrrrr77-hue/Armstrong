@@ -1,0 +1,10 @@
+{
+  "name": "evolution-film",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "python3 audio.py && node render.mjs" },
+  "dependencies": {
+    "@fontsource/hahmlet": "*",
+    "@fontsource/noto-sans-kr": "*"
+  }
+}

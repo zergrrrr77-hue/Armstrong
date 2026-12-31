@@ -1,0 +1,19 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>700만 년의 걸음</title>
+<style>
+@font-face{font-family:Hahmlet;font-weight:700;src:url(node_modules/@fontsource/hahmlet/files/hahmlet-korean-700-normal.woff2)}
+@font-face{font-family:Hahmlet;font-weight:800;src:url(node_modules/@fontsource/hahmlet/files/hahmlet-korean-800-normal.woff2)}
+@font-face{font-family:Hahmlet;font-weight:800;src:url(node_modules/@fontsource/hahmlet/files/hahmlet-latin-800-normal.woff2);unicode-range:U+0-FF}
+@font-face{font-family:"Noto Sans KR";font-weight:500;src:url(node_modules/@fontsource/noto-sans-kr/files/noto-sans-kr-korean-500-normal.woff2)}
+@font-face{font-family:"Noto Sans KR";font-weight:500;src:url(node_modules/@fontsource/noto-sans-kr/files/noto-sans-kr-latin-500-normal.woff2);unicode-range:U+0-FF}
+@font-face{font-family:"Noto Sans KR";font-weight:700;src:url(node_modules/@fontsource/noto-sans-kr/files/noto-sans-kr-korean-700-normal.woff2)}
+@font-face{font-family:"Noto Sans KR";font-weight:700;src:url(node_modules/@fontsource/noto-sans-kr/files/noto-sans-kr-latin-700-normal.woff2);unicode-range:U+0-FF}
+html,body{margin:0;height:100%;background:#0b0810;display:grid;place-items:center}canvas{height:100vh;max-width:100vw;object-fit:contain}
+</style><canvas id="cv" width="1080" height="1920"></canvas>
+<script src="figure.js"></script><script src="art.js"></script><script src="film.js"></script>
+<script>
+const cv=document.getElementById('cv');
+const ready=Promise.all(['700 9px Hahmlet','800 9px Hahmlet','500 9px "Noto Sans KR"','700 9px "Noto Sans KR"'].flatMap(f=>[document.fonts.load(f,'가'),document.fonts.load(f,'0')])).then(r=>{if(r.some(x=>!x.length))throw new Error('폰트 로드 실패: npm install을 먼저 실행하세요')});
+window.frameJpeg=async(i,q=.95)=>{await ready;renderFrame(cv,i/FPS);return cv.toDataURL('image/jpeg',q).slice(23)};
+// ?t=12.5 로 열면 해당 시각의 정지 화면
+if(!navigator.webdriver)ready.then(()=>{const q=new URLSearchParams(location.search).get('t');if(q!==null)return renderFrame(cv,+q);const t0=performance.now();(function f(){renderFrame(cv,((performance.now()-t0)/1000)%DUR);requestAnimationFrame(f)})()});
+</script></html>
