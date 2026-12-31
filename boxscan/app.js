@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '새버전 18 매입바코드 확인 (2026-12-30)';
+const VERSION = '새버전 19 TR 먼저 (2026-12-30)';
 const { format, plain, calc, inRange, toSpeech, Tracker } = BoxWeight;
 const $ = (id) => document.getElementById(id);
 
@@ -752,8 +752,10 @@ function onTexts(texts) {
   if (r.type === 'add' || r.type === 'duplicate') used = now;
   if (r.type === 'add') {
     addBox(r.box);
-    tip(`${format(r.box.w)} kg, ${Sheet.LOCS[book.loc]}에 더했어요`, 'ok');
-    tipHold = now + 1200;
+    const twin = trTwin(book.items[book.items.length - 1]);
+    if (twin) tip('PC로 넣었어요. TR 바코드가 있으면 비춰주세요', 'warn');
+    else tip(`${format(r.box.w)} kg, ${Sheet.LOCS[book.loc]}에 더했어요`, 'ok');
+    tipHold = now + (twin ? 3000 : 1200);
     return;
   }
   if (r.type === 'held') linkMore(r.box);
@@ -765,6 +767,11 @@ function onTexts(texts) {
     if (now - lastBad > 2500) { beep(false); say(r.type === 'multi' ? '라벨이 두 개 보여요' : '중량을 직접 입력해 주세요'); }
     lastBad = now; tipHold = now + 700;
   } else if (r.type === 'none' && !tracker.held && !unknown(texts, now)) tip('바코드 양끝이 다 보이게 비춰주세요');
+}
+// PC 바코드('(원)' 상품)로 들어간 박스인데 조사표에 같은 이름의 TR 상품도 있으면 그 상품
+function trTwin(it) {
+  const row = it && Sheet.rowOf(rows(), book.product(it.pid));
+  return row && Sheet.pcOnly(row) ? rows().find((r) => Sheet.usable(r) && r.name === row.name.slice(3)) || null : null;
 }
 function addBox(box) {
   // 매장 팩을 후방에, 박스를 매장에 넣을 때는 칸을 소리로 알려준다.
@@ -792,7 +799,11 @@ function linkMore(box) {
   if (hit.length > 1) {
     it.pid = null;
     if (!later.some((q) => q.it === it && q.hit.length > 1)) later = [...later.filter((q) => q.it !== it), { it, box, hit, clash, at: 0 }];
-  } else it.pid = pid;
+  } else {
+    const was = trTwin(it);
+    it.pid = pid;
+    if (was && was === Sheet.rowOf(rows(), book.product(pid))) { tip('TR 상품으로 바꿔 넣었어요', 'ok'); tipHold = performance.now() + 2000; }
+  }
   if (last) book.current = it.pid;
   save(); render($('plus').textContent);
 }

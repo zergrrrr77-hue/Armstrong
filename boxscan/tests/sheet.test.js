@@ -178,3 +178,14 @@ test('낱개 상품은 조사표의 매입바코드가 예전 선택보다 먼�
   assert.equal(S.goodsRow([ea], b, '8800000000019'), ea);
   assert.equal(S.goodsRow([ea, two], b, '8800000000019'), two);
 });
+
+test('TR과 PC 바코드가 함께 있으면 TR 상품에 넣는다', () => {
+  const pc = { ...rows[0], id: 'pc', code: 'pc', bar: '3333330000000', name: '(원)가 등심' }, list = [pc, ...rows], row = (b, codes) => { const r = S.place(list, b, box(codes)); return r.pid && S.rowOf(list, b.product(r.pid)); };
+  const b = new Book();
+  assert.equal(row(b, ['333333']), pc); // PC만 읽히면 (원) 상품
+  assert.equal(row(b, ['555555', '333333']), pc);
+  assert.equal(row(b, ['333333', '555555', '111111']), rows[0]); // TR이 뒤이어 읽히면 TR 상품
+  assert.equal(row(b, ['333333']), pc); // 서로 섞이지 않는다
+  assert.equal(row(b, ['555555']), null); // TC처럼 조사표에 없는 번호만으로는 정하지 않는다
+  assert.equal(S.place(list, b, box(['111111', '222222', '333333'])).hit.length, 3); // TR이 아닌 이유로 둘이면 묻는다
+});

@@ -134,15 +134,20 @@
 
   const usable = (r) => r.unit === 'KG' && !r.auto;
   const prefix = (r) => r.bar.slice(0, 6);
+  // 라벨의 PC 바코드에 해당하는 상품. 조사표 이름이 '(원)'으로 시작한다.
+  const pcOnly = (r) => /^\(원\)/.test(r.name);
   // 읽은 박스가 어느 품목인지 정한다. 한 라벨에 조사표 상품이 둘 이상 걸리면 정하지 않고 hit로 돌려줘 물어보게 한다.
   function place(rows, book, box) {
     const there = (c) => c && rows.some((r) => usable(r) && prefix(r) === c); // 이번 조사표에 있는 상품일 때만 예전 선택을 따른다
     let codes = [...new Set(box.codes.map((c) => { const a = book.alias[box.vendor + ':' + c]; return there(a) || !there(c) ? a || c : c; }))];
-    const hit = rows.filter((r) => usable(r) && codes.includes(prefix(r)));
+    let hit = rows.filter((r) => usable(r) && codes.includes(prefix(r)));
+    const tr = hit.filter((r) => !pcOnly(r));
+    if (hit.length > 1 && tr.length === 1) hit = tr; // 한 라벨에 TR과 PC 바코드가 다 있으면 TR 상품이다
     if (hit.length > 1) return { pid: null, hit };
-    if (hit.length) codes = [prefix(hit[0]), ...codes.filter((c) => c !== prefix(hit[0]))];
     const other = hit.length ? clash(rows, book, hit[0], codes) : null;
     if (other) return { pid: null, hit: [hit[0], other], clash: true };
+    // 조사표에서 찾았으면 그 번호만 기억한다. TC처럼 함께 적힌 번호까지 묶으면 TR과 PC 상품이 섞일 수 있다.
+    if (hit.length) codes = [prefix(hit[0])];
     const p = book.link(codes);
     if (hit.length && !p.name) p.name = hit[0].name;
     return { pid: p.id, hit };
@@ -422,7 +427,7 @@
     return out;
   }
 
-  const api = { LOCS, gtin, countable, goodsRow, kgRow, barText, packOf, countWords, group, tabs, subs, parse, usable, place, choose, settle, keep, productFor, rowOf, fill, carry, tidy, lostText, stockOf, diff, kg, cellText, parseResult, compare, toXlsx, readPdf, readAny, toPdf };
+  const api = { LOCS, gtin, countable, goodsRow, kgRow, barText, packOf, countWords, group, tabs, subs, parse, usable, place, choose, settle, keep, pcOnly, productFor, rowOf, fill, carry, tidy, lostText, stockOf, diff, kg, cellText, parseResult, compare, toXlsx, readPdf, readAny, toPdf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Sheet = api;
 })(typeof self !== 'undefined' ? self : this);
