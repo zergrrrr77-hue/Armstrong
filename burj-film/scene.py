@@ -401,9 +401,9 @@ class Film:
         for i, (z0, z1, r) in enumerate([(585, 628, 11.5), (612, 662, 8.8), (650, 704, 6.4), (694, 748, 4.4), (738, 790, 2.7), (780, 828, 1.25)]):
             a = Mesh(); h = z1 - z0
             if i < 3:
-                for k in range(3): an = TAU*k/3 + math.pi/2; a.cyl(r*.42*math.cos(an), r*.42*math.sin(an), r*.62, 0, h - k*7, n=14)
+                for k in range(3): an = TAU*k/3 + math.pi/2; a.cyl(r*.42*math.cos(an), r*.42*math.sin(an), r*.62, 0, h - .9 - k*7, n=14)      # 가운데 통과 뚜껑 높이가 겹치면 검게 나온다
             a.cyl(0, 0, r*(.72 if i < 3 else 1), 0, h, n=16, r1=r*(.62 if i < 5 else .25)); s.sp.append((obj('spire', a.build('spire', [s.m['spire']])), z0, z1))
-        a = Mesh(); a.cyl(0, 0, 1.5, 0, 2.4, n=8); s.tip = obj('tip', a.build('tip', [m['beacon']]))
+        a = Mesh(); a.cyl(0, 0, .8, 0, 1.8, n=8); s.tip = obj('tip', a.build('tip', [m['beacon']]))
         # 외부 승강기 마스트
         s.hoist = []
         for k in (0, 1):
@@ -656,7 +656,7 @@ class Film:
         tip = NF*FH
         for i, (o, z0, z1) in enumerate(s.sp):
             a = lerp(T_TOP-.1, T_SPIRE, i/6.4); k = smooth(a, a+.95, t); V(o, k > .01); o.location = (0, 0, lerp(570, z0, k)); o.scale = (1, 1, max(.05, k)); tip = max(tip, o.location.z + (z1-z0)*k) if k > .01 else tip
-        s.tip.location = (0, 0, tip); V(s.tip, t > T_TOP+.3); s.H = max(0., Z)
+        s.tip.location = (0, 0, tip); s.ztip = tip; s.itip = max([i for i, (o, z0, z1) in enumerate(s.sp) if not o.hide_render and abs(o.location.z+(z1-z0)*o.scale[2]-tip) < .01], default=-1); V(s.tip, s.itip == 5); s.H = max(0., Z)
         for j, (ms, an) in enumerate(s.hoist):
             for i, o in enumerate(ms): V(o, i < F-1 and t < lerp(24.2, 21.2, i/NF))
         for i, o in enumerate(s.cab):

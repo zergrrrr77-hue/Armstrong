@@ -463,6 +463,13 @@ class Hero:
             else: drop(q.boom.all)
             drop([o for o in q.all if o is not None])
         s.top = [obj('topW', bpy.data.meshes.new('x')) for _ in range(3)]
+        s.J = []                                                 # 밀어 올리는 첨탑 단의 꼭대기: 난간과 작업자
+        for i, R in enumerate((7.13, 5.45, 3.97, 2.73, 1.67)):
+            g = Mesh(); P = [((R-.18)*math.cos(TAU*k/20), (R-.18)*math.sin(TAU*k/20), .02) for k in range(21)]; rail(g, P); q = R*.45
+            for a in range(3):
+                x, y = q*math.cos(a*2.1), q*math.sin(a*2.1)
+                if i < 3: g.box(-.5,-.35,.02,.5,.35,.75,IX[('blu','red','form')[a]],at=(x,y,0),rot=a*1.3)
+            m = [obj('topJ', s.crowd([((R-.9)*q_*math.cos(e), (R-.9)*q_*math.sin(e), .03, r.random()*TAU) for e, q_ in [(TAU*(j+r.uniform(-.2,.2))/N, r.uniform(.7,1.)) for j in range(N)]], 'topJ')[0]) for N in [(9,7,5,3,2)[i]] for _ in range(3)]; s.J.append((obj('topJr', g.fine('topJr', mats(f.hi), 0)), m))
         s.K = {rs: s.narrow(f, rs, i) for i, rs in enumerate(dict.fromkeys(q for q in f.rs if min(q) <= 26))}
     def narrow(s, f, rs, sd):
         """날개가 26m 이하로 줄어든 층의 작업층: 실제 기둥 자리의 철근망·거푸집, 복도 벽 갱폼, 자재, 작업자"""
@@ -525,17 +532,20 @@ class Hero:
             for o in O: o.location.x += d[0]; o.location.y += d[1]
         s.gap = float((L-R[:n,None]-R[None]).min())
     def __call__(s, t):
-        f = s.f; F = S.floors(t); s.spread(); n = int(F); on = t > S.T_UP and t < S.T_TOP; V = f.show; z = n*S.FH+.45; v = int(t*8) % 3; g = lambda d: max(.02, S.smooth(S.T_UP+d, S.T_UP+d+.36, t)); [V(o, False) for q in s.W.values() for o in q[1]]; [V(o, False) for q, m in s.K.values() for o in (q, *m)]
+        f = s.f; F = S.floors(t); s.spread(); n = min(int(F), S.NF-1); T1 = S.T_TOP+.42; on = t > S.T_UP and t < T1; e = S.smooth(S.T_TOP, T1, t); dn = lambda a, b: max(.02, 1-S.smooth(a, b, e))   # e: 골조가 끝난 뒤 작업층을 걷어 내는 정도
+        V = f.show; z = n*S.FH+.45; v = int(t*8) % 3; g = lambda d: max(.02, S.smooth(S.T_UP+d, S.T_UP+d+.36, t)); [V(o, False) for q in s.W.values() for o in q[1]]; [V(o, False) for q, m in s.K.values() for o in (q, *m)]
+        for i, (o, m) in enumerate(s.J):
+            for k, p in enumerate((o, *m)): V(p, i == f.itip and t > S.T_TOP and k in (0, v+1)); p.location = (0, 0, f.ztip)
         for w, o in enumerate(s.top):
             R = S.wing_r(w, min(n, S.NF-1)); k = [x for x in s.W if x <= R+.01]; vis = on and bool(k) and R >= 26; V(o, vis)
-            if vis: K = max(k); o.data = s.W[K][0]; M = Matrix.Translation((0,0,z))@Matrix.Rotation(math.radians(120*w+90),4,'Z'); k = g(.08*(w+1)); o.matrix_world = M@Matrix.Scale(k, 4, V3(0,0,1)); q = s.W[K][1][(v+w) % 3]; V(q, k > .99); q.matrix_world = M      # 첫 층은 코어부터 날개까지 차례로 자란다
-        V(s.C, on); s.C.matrix_world = Matrix.Translation((0,0,z))@Matrix.Rotation(math.pi/2,4,'Z')@Matrix.Scale(g(0.), 4, V3(0,0,1)); s.up = clamp((t-S.T_UP-.12)/.6); s.bm.show(on and s.up > 0)
+            if vis: K = max(k); o.data = s.W[K][0]; M = Matrix.Translation((0,0,z))@Matrix.Rotation(math.radians(120*w+90),4,'Z'); k = g(.08*(w+1))*dn(.1, .7); o.matrix_world = M@Matrix.Scale(k, 4, V3(0,0,1)); q = s.W[K][1][(v+w) % 3]; V(q, k > .99); q.matrix_world = M      # 첫 층은 코어부터 날개까지 차례로 자란다
+        V(s.C, on); s.C.matrix_world = Matrix.Translation((0,0,z))@Matrix.Rotation(math.pi/2,4,'Z')@Matrix.Scale(g(0.)*dn(.1, .9), 4, V3(0,0,1)); s.up = clamp((t-S.T_UP-.12)/.6)*(1-clamp(e/.8)); s.bm.show(on and s.up > 0)
         if on:
-            for i in range(n, S.NF): V(f.co[i], False)           # 코어는 거푸집을 두른 topC가 대신한다
+            for i in range(n, S.NF): V(f.co[i], e > 0)           # 코어는 거푸집을 두른 topC가 대신한다
             q = s.K.get(f.rs[min(n,S.NF-1)])
             if q:
-                for o in (q[0], q[1][v]): V(o, True); o.location = (0, 0, z)
-            for i, o in enumerate(f.scr): o.location.z = (n-3+i)*S.FH+.5
+                for o in (q[0], q[1][v]): V(o, e < .85 if o is q[0] else e < .35); o.location = (0, 0, z); o.scale = (1, 1, dn(.2, .85) if o is q[0] else 1)
+            for i, o in enumerate(f.scr): k = dn(0, 1); o.location.z = (n-3+i*k)*S.FH+.5; e > 0 and (V(o, k > .03), setattr(o, 'scale', (1, 1, k)))   # 막은 한 장으로 이어진 채 내려간다
             a = 1.2+.55*math.sin(t*1.3); s.place(a, z)
     def place(s, a, z): k = S.smooth(.45, 1, s.up); A = tuple(lerp(p, q, k) for p, q in zip((1.53,-1.53,1.53,-1.53), (.95,.12,-.38,-1.02))); z -= 24*(1-S.smooth(0, .5, s.up)); s.bm.set(1.5, 0, z+20.5, a, A, V3(1.5,0,z+20.5)+sum((V3(l*math.cos(e)*math.cos(a), l*math.cos(e)*math.sin(a), l*math.sin(e)) for l, e in zip(s.bm.L, A)), V3(0,0,-6.)))
 NF_ = 110
@@ -564,6 +574,6 @@ class Movie:
         if name == 'wide': S.DAY[:] = DAY0; f.set(t); f.cam.data.dof.use_dof = False; f.cam.data.clip_start = 1
         else:
             q = s.sets[name]; hero, f.hero = f.hero, None; S.DAY[:] = [(-9,q.tod),(99,q.tod)]; f.set(q.t+u*.02); f.hero = hero
-            if hero: [f.show(o, False) for o in hero.top]; [f.show(o, False) for w in hero.W.values() for o in w[1]]; [f.show(o, False) for q, m in hero.K.values() for o in (q, *m)]; hero.bm.show(False); f.show(hero.C, False)
+            if hero: [f.show(o, False) for o in hero.top]; [f.show(o, False) for w in hero.W.values() for o in w[1]]; [f.show(o, False) for q, m in (*hero.K.values(), *hero.J) for o in (q, *m)]; hero.bm.show(False); f.show(hero.C, False)
             q.set(u)
         S.DAY[:] = DAY0; el = f.sky.el; return name, S.lerp(1.5, .12, smooth(-.12, .25, el))
