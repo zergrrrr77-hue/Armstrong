@@ -44,8 +44,8 @@ test('합계 표시와 소수 오차', () => {
   assert.equal(format(Array(30).fill(23300).reduce((a, b) => a + b)), '699.0');
 });
 test('음성으로 읽을 말', () => {
-  const want = { 10: '일', 100: '십', 103: '십점삼', 140: '십사', 173: '십칠점삼', 200: '이십', 222: '이십이점이', 233: '이십삼점삼', 500: '오십' };
-  for (const [w, s] of Object.entries(want)) assert.equal(toSpeech(Number(w) * 100), s + ' 킬로');
+  const want = { 10: '일점영', 100: '십점영', 103: '십점삼', 140: '십사점영', 173: '십칠점삼', 200: '이십점영', 222: '이십이점이', 233: '이십삼점삼', 500: '오십점영' };
+  for (const [w, s] of Object.entries(want)) assert.equal(toSpeech(Number(w) * 100), s);
 });
 // 매장 팩: 상품6 + 가격6 + 숫자1 + 중량(g)5,  한우: 상품6 + 중량6 + 업체6 + 002이력 + 끝4
 const pack = (g, item = '111111', price = '012340', mark = '2') => item + price + mark + String(g).padStart(5, '0');
@@ -61,7 +61,7 @@ test('한우 34자리와 매장 팩 18자리', () => {
 test('g 단위 표시와 입력', () => {
   assert.equal(format(1336), '1.336'); assert.equal(format(2370), '2.370'); assert.equal(format(1005), '1.005'); assert.equal(format(1234050), '1,234.050');
   assert.equal(parseManual('1.336', true), 1336); assert.equal(parseManual('0.3', true), 300); assert.equal(parseManual('0.3'), null);
-  assert.equal(toSpeech(1336), '일점삼삼육 킬로'); assert.equal(toSpeech(2370), '이점삼칠 킬로'); assert.equal(toSpeech(1005), '일점영영오 킬로');
+  assert.equal(toSpeech(1336), '일점삼삼육'); assert.equal(toSpeech(2370), '이점삼칠'); assert.equal(toSpeech(1005), '일점영영오');
 });
 test('상품 번호가 겹치지 않는 라벨끼리는 번호를 모으지 않는다', () => {
   const t = new Tracker();
@@ -129,5 +129,5 @@ test('계산식: 곱하기 먼저, 정확한 g, 박스로 나누기', () => {
   assert.deepEqual(calc('3×12.5').parts, [12500, 12500, 12500]);
   assert.deepEqual(['20−0.7', '12.5', '1.5×1.5', '12.5×0', '12.5×101', '2×3×4'].map((s) => calc(s).parts), Array(6).fill(null));
   for (let i = 0; i < 300; i++) { const a = 1 + i * 37 % 49999, b = 1 + i * 91 % 49999, f = (g) => (g / 1000).toFixed(3); assert.equal(v(`${f(a)}+${f(b)}`), a + b); }
-  assert.deepEqual([120000, 105300, 20000, 1010000, 300].map(W.toSpeech), ['백이십 킬로', '백오점삼 킬로', '이십 킬로', '천십 킬로', '영점삼 킬로']);
+  assert.deepEqual([120000, 105300, 20000, 1010000, 300].map(W.toSpeech), ['백이십점영', '백오점삼', '이십점영', '천십점영', '영점삼']);
 });

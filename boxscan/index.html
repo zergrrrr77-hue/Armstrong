@@ -34,7 +34,7 @@
 </main>
 
 <section id="sheet" class="page" hidden>
-  <header><h2>재고조사표</h2><button id="openPast" class="link">지난 기록</button><button class="link" data-close>닫기</button></header>
+  <header><h2>재고조사표</h2><button id="settings" class="link">설정</button><button id="openPast" class="link">지난 기록</button><button class="link" data-close>닫기</button></header>
   <div id="noSheet">
     <p>회사 조사표 PDF를 넣으면 스캔한 중량이 알맞은 줄에 들어가요. 파일은 이 폰에만 저장돼요.</p>
     <button class="btn primary solo" data-import>조사표 PDF 넣기</button>
@@ -132,6 +132,7 @@
 <div id="toast" class="glass" role="status" hidden></div>
 <div id="shade" hidden><div id="pop" role="dialog" aria-modal="true"><h3 id="popT"></h3><p id="popP"></p><input id="popI" maxlength="40" autocomplete="off" enterkeyhint="done" aria-label="품목 이름" placeholder="예: 미국산 살치살" hidden><div id="popB"></div></div></div>
 <script src="weight.js"></script>
+<script src="voice.js"></script>
 <script src="book.js"></script>
 <script src="sheet.js"></script>
 <script src="goods.js"></script>

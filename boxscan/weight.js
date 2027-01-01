@@ -61,12 +61,12 @@
   const plain = (g) => Math.floor(g / 1000) + '.' + decimals(g); // 쉼표 없는 숫자(복사·엑셀용)
   const format = (g) => Math.floor(g / 1000).toLocaleString('ko-KR') + '.' + decimals(g);
 
-  // 음성용 한글 읽기. 23300 -> "이십삼점삼 킬로" (폰마다 숫자를 다르게 읽지 않도록 직접 바꾼다)
+  // 음성용 한글 읽기. 23300 -> "이십삼점삼". 단위는 말하지 않는다 (폰마다 숫자를 다르게 읽지 않도록 직접 바꾼다)
   const DIGIT = ['영', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구'];
+  const whole = (n) => (n ? [...String(n)].reverse().map((c, i) => (c === '0' ? '' : (c === '1' && i ? '' : DIGIT[c]) + ['', '십', '백', '천'][i])).reverse().join('') : DIGIT[0]);
   function toSpeech(g) {
-    const n = Math.floor(g / 1000), d = String(g % 1000).padStart(3, '0').replace(/0+$/, '');
-    const whole = n ? [...String(n)].reverse().map((c, i) => (c === '0' ? '' : (c === '1' && i ? '' : DIGIT[c]) + ['', '십', '백', '천'][i])).reverse().join('') : DIGIT[0];
-    return whole + (d ? '점' + [...d].map((x) => DIGIT[x]).join('') : '') + ' 킬로';
+    const d = String(g % 1000).padStart(3, '0').replace(/0+$/, '') || '0'; // 딱 떨어져도 "이십점영". "이", "십"만으로는 잘못 듣기 쉽다
+    return whole(Math.floor(g / 1000)) + '점' + [...d].map((x) => DIGIT[x]).join('');
   }
 
   // 연속 스캔 판단. 카메라가 읽은 결과를 계속 받아서 "더할지 말지"를 정한다.
@@ -112,7 +112,7 @@
     resume(now) { this.pending = null; if (this.held) this.held.seen = now; }
   }
 
-  const api = { parseBarcode, parseManual, calc, inRange, format, plain, toSpeech, Tracker, MIN, MAX };
+  const api = { parseBarcode, parseManual, calc, inRange, format, plain, whole, toSpeech, Tracker, MIN, MAX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BoxWeight = api;
 })(typeof self !== 'undefined' ? self : this);

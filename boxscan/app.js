@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '새버전 21 상품 목록 (2027-01-01)';
+const VERSION = '새버전 22 목소리 (2027-01-01)';
 const { format, plain, calc, inRange, toSpeech, Tracker } = BoxWeight;
 const $ = (id) => document.getElementById(id);
 
@@ -679,8 +679,9 @@ if (window.visualViewport) {
 }
 
 /* ---------- 소리 (버튼을 누른 순간 준비해야 아이폰에서 막히지 않음) ---------- */
-let audio = null;
+let audio = null, beepEnd = 0;
 function initAudio() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* 없는 폰은 그대로 */ } // 아이폰이 무음이어도 들리게
   try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) { audio = null; }
 }
 function beep(good) {
@@ -692,12 +693,13 @@ function beep(good) {
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
     o.connect(g).connect(audio.destination);
     o.start(t); o.stop(t + 0.15);
+    beepEnd = t + 0.12;
   }
 }
 
 /* ---------- 음성 안내 ---------- */
 let utter = null; // 아이폰에서 말하는 도중 사라지지 않게 붙잡아 둔다
-function say(text) {
+function phoneSay(text) {
   try {
     const synth = window.speechSynthesis;
     if (!synth) return;
@@ -710,6 +712,33 @@ function say(text) {
     synth.speak(utter);
   } catch (e) { /* 음성이 안 되어도 스캔은 계속된다 */ }
 }
+// 목소리 고르기. 여자·남자는 미리 만들어 둔 음성이고, 준비되지 않았거나 못 읽는 말은 폰 음성으로 말한다.
+const VOICE = 'boxscan.voice', VOICES = { f: '여자 목소리', m: '남자 목소리', phone: '폰 기본 목소리' };
+let voice = 'f', sayId = 0;
+try { const v = localStorage.getItem(VOICE); if (Object.hasOwn(VOICES, v)) voice = v; } catch (e) { /* 처음 값으로 쓴다 */ }
+const loadVoice = () => (voice === 'phone' ? Promise.resolve() : Voice.load(voice).catch((e) => { stat.err = String(e); }));
+function say(text) {
+  const id = ++sayId;
+  Voice.stop();
+  if (voice === 'phone' || !Voice.ready(voice)) { loadVoice(); return phoneSay(text); }
+  try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) { /* 폰 음성이 없어도 된다 */ }
+  if (!audio || audio.state !== 'running') initAudio();
+  Voice.play(audio, voice, text, beepEnd).catch((e) => { stat.err = String(e); return false; }).then((ok) => { if (!ok && id === sayId) phoneSay(text); });
+}
+function openSettings() {
+  popup('설정', '중량을 말해주는 목소리를 골라주세요. 누르면 바로 들려드려요. 여자·남자 목소리는 컴퓨터로 만든 음성이에요.', [
+    ...Object.entries(VOICES).map(([k, label]) => [(k === voice ? '✓ ' : '') + label, async () => {
+      voice = k;
+      try { localStorage.setItem(VOICE, k); } catch (e) { stat.err = String(e); }
+      initAudio(); openSettings();
+      await loadVoice();
+      if (voice === k) say(toSpeech(23300));
+    }]),
+    ['닫기', () => { Voice.stop(); }],
+  ]);
+  Object.keys(VOICES).forEach((k, i) => { const b = $('popB').children[i]; b.className = 'btn ' + (k === voice ? 'primary' : 'glass'); b.setAttribute('aria-pressed', k === voice); });
+}
+$('settings').onclick = openSettings;
 
 /* ---------- 바코드 결과 처리 ---------- */
 const tracker = new Tracker();
@@ -1657,6 +1686,7 @@ function howHome() {
   popup('아이콘으로 여는 방법', '아이콘이 있으면\n이 창을 닫고 홈 화면의 BoxScan을 누르세요.\n\n아이콘이 없으면\n1. 사파리에서 이 주소를 열어요\n2. 공유 버튼(네모에 위쪽 화살표)을 눌러요\n3. ‘홈 화면에 추가’를 눌러요\n\n기록 옮기기\n아이콘으로 연 앱에서 조사표 → 지난 기록 → 백업 불러오기를 눌러요', [['알겠어요', () => guideHome(true)]]);
 }
 $('homeTip').onclick = () => guideHome(true);
+loadVoice();
 guideHome(false);
 
 let taps = [];

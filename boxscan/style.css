@@ -182,3 +182,5 @@ mark.g2{background:var(--grade);color:#1c0f3d;box-shadow:none}mark.g3{background
 #closes .eye .row{margin:0;align-items:center}#closes .eye b{flex:1;min-width:0}#closes .eye input{flex:none;width:104px;min-height:54px;padding:0 8px;text-align:center;font-size:22px;font-weight:700}#closes .eye input::placeholder{font-size:16px;font-weight:500}
 .result{display:grid;gap:3px}.result button{margin-top:8px}
 #closeTabs{gap:6px}#closeTabs button{padding:0 8px;font-size:16px}@media(max-width:350px){#closeTabs{gap:4px}#closeTabs button{padding:0 5px;font-size:14px}#closeMake{font-size:18px}}
+#sheet header>*{white-space:nowrap}
+@media(max-width:350px){#sheet header .link{font-size:16px;padding:0 4px}#sheet header .link+.link{margin-left:6px}}
