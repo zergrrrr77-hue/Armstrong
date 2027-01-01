@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '새버전 19 TR 먼저 (2026-12-30)';
+const VERSION = '새버전 20 마감 점검 (2027-01-01)';
 const { format, plain, calc, inRange, toSpeech, Tracker } = BoxWeight;
 const $ = (id) => document.getElementById(id);
 
@@ -304,6 +304,7 @@ function refresh() { // 열려 있는 화면을 최신 기록으로 다시 그�
   if (!$('list').hidden) renderGroups();
   if (!$('sheet').hidden) renderSheet();
   if (!$('past').hidden) renderPast();
+  if (!$('closing').hidden) renderClosing();
 }
 const busy = () => popOpen || [...document.querySelectorAll('.page')].some((p) => !p.hidden);
 
@@ -1108,20 +1109,140 @@ $('file').onchange = async () => {
 };
 
 /* ---------- 파일 만들기와 보내기 ---------- */
-$('export').onclick = () => {
-  const { cells, loose, lost } = Sheet.fill(sheet.rows, book), open = sheet.rows.filter((r) => !r.auto).map((r) => cells.get(r.id));
-  const count = (shop, back) => open.filter((c) => (c.shop === null) === shop && (c.back === null) === back).length;
-  const blank = count(true, true), noShop = count(true, false), noBack = count(false, true);
-  const warn = [];
-  if (loose.length) warn.push(`조사표에 연결 안 된 기록이 ${loose.reduce((a, g) => a + g.count, 0)}개(${format(loose.reduce((a, g) => a + g.sum, 0))} kg) 있어요. PDF에는 안 들어가고 엑셀의 둘째 장에만 들어가요.`);
-  if (lost.length) warn.push(`새 조사표에 없는 상품이 ${lost.length}개 있어요. PDF에는 안 들어가고 엑셀의 둘째 장에만 들어가요.`);
-  if (noShop) warn.push(`후방만 적고 매장이 빈 상품: ${noShop}개`);
-  if (noBack) warn.push(`매장만 적고 후방이 빈 상품: ${noBack}개`);
-  if (blank) warn.push(`매장과 후방이 모두 빈 상품: ${blank}개`);
-  if (noShop || noBack || blank) warn.push('빈칸은 빈 채로 나가요. 세어보니 없는 상품은 0을 적어주세요.');
+/* 마감 점검: 파일을 만들기 전에 다시 볼 것을 모아 보여준다. '0으로 적기'와 눈으로 센 박스 수 말고는 기록을 바꾸지 않는다 */
+const CLOSE = { loose: '연결 필요', blank: '빈칸', gap: '큰 차이', look: '재확인', box: '박스 수' };
+const CLOSE_NOTE = {
+  loose: '조사표에 연결 안 된 기록이에요. PDF에는 안 들어가요.',
+  blank: '아직 안 센 칸이에요. 세어보니 없으면 0을 적어주세요.',
+  gap: '전산재고와 많이 다른 상품이에요. 다시 세어보고 맞으면 확인을 눌러주세요.',
+  look: '손으로 적었거나, 두 번 더했거나, 칸이 바뀐 것 같은 기록이에요.',
+  box: '눈으로 센 후방 박스 수를 적으면 앱이 찍은 수와 비교해요.',
+};
+let closeTab = '';
+$('export').onclick = () => { closeTab = ''; renderClosing(); $('closes').scrollTop = 0; $('closing').hidden = false; };
+function toSheet(go) { go(); closePage($('closing')); renderSheet(); }
+function renderClosing() {
+  const v = Sheet.review(rows(), book), box = $('closes'), top = box.scrollTop;
+  const has = Object.keys(CLOSE).filter((k) => k !== 'loose' || v.left.loose);
+  if (!has.includes(closeTab)) closeTab = has.find((k) => v.left[k]) || 'box';
+  drawCloseHead(v, has);
+  box.textContent = '';
+  if (closeTab === 'loose') {
+    for (const g of v.loose) closeCard(box, g.name, '', [`${g.count}개 · ${format(g.sum)} kg`]);
+    for (const x of v.lost) closeCard(box, x.name, '', [Sheet.lostText(x)]);
+    const b = el('button', 'btn glass solo', '조사표에서 연결하기');
+    b.onclick = () => toSheet(() => { onlyBlank = ''; cat = LOOSE; });
+    box.append(b);
+  }
+  if (closeTab === 'blank') for (const d of v.blank) {
+    const r = d.row, both = d.shop === null && d.back === null, name = both ? '매장·후방' : d.shop === null ? '매장' : '후방';
+    const card = closeCard(box, lineName(r), `${name} 빈칸`, [`전산 ${d.stock === null ? r.stock : amount(r, d.stock)}`, ...(both ? [] : [d.shop === null ? `후방 ${amount(r, d.back)}` : `매장 ${amount(r, d.shop)}`])], 'warn');
+    closeButtons(card, r, `${both ? '둘 다 ' : ''}0으로 적기`, () => zeroBlank(d, name));
+  }
+  const sorted = (l) => [...l.filter((x) => !Sheet.checked(book, x)), ...l.filter((x) => Sheet.checked(book, x))]; // 확인한 것은 아래로
+  if (closeTab === 'gap') for (const d of sorted(v.gap)) {
+    const r = d.row, lines = [`전산 ${amount(r, d.stock)} · 실물 ${amount(r, d.real)}`, `매장 ${amount(r, d.shop)} · 후방 ${amount(r, d.back)}`];
+    if (d.boxes) lines.push(`후방 박스로 약 ${d.boxes}개 크기`);
+    if (d.stock < 0) lines.push('전산재고가 이미 마이너스예요');
+    const card = closeCard(box, lineName(r), d.zero ? '0으로 적었는데 전산에 있음' : `${amount(r, Math.abs(d.diff))} ${d.diff < 0 ? '모자람' : '많음'}`, lines, d.diff < 0 ? 'less' : 'more');
+    checkButtons(card, d);
+  }
+  if (closeTab === 'look') for (const x of sorted(v.look)) {
+    const unit = COUNT[x.loc], lines = [];
+    const few = (l) => l.slice(0, 6).map((i) => format(i.w)).join(', ') + (l.length > 6 ? ` 외 ${l.length - 6}개` : '');
+    if (x.hand.length) lines.push(`손으로 적음 ${x.hand.length}${unit}: ${few(x.hand)} kg`);
+    if (x.twice.length) lines.push(x.twice.length > 1 ? `바코드가 같은 기록 ${x.twice.length}개: ${few(x.twice)} kg` : `같은 바코드가 다른 칸이나 상품에도 있음: ${few(x.twice)} kg`);
+    if (x.odd.length) lines.push(x.loc === 'back' ? `매장 팩 라벨인데 후방에 넣음: ${few(x.odd)} kg` : `박스 라벨인데 매장에 넣음: ${few(x.odd)} kg`);
+    checkButtons(closeCard(box, lineName(x.row), Sheet.LOCS[x.loc], lines, x.loc), x);
+  }
+  if (closeTab === 'box') for (const b of v.box) eyeCard(box, b);
+  if (!box.firstChild) box.append(el('p', '', closeTab === 'box' ? '후방에 찍은 박스가 아직 없어요.' : '여기는 확인할 것이 없어요.'));
+  box.scrollTop = top;
+}
+function drawCloseHead(v, has) {
+  $('closeTabs').textContent = '';
+  for (const k of has) {
+    const b = el('button', k === closeTab ? 'on' : v.left[k] ? 'need' : '', v.left[k] ? `${CLOSE[k]} ${v.left[k]}` : CLOSE[k] + (k === 'box' && !v.box.some((x) => x.eye !== null) ? '' : ' ✓'));
+    b.onclick = () => { closeTab = k; renderClosing(); $('closes').scrollTop = 0; };
+    $('closeTabs').append(b);
+  }
+  showTab($('closeTabs'));
+  const seen = v.box.filter((x) => x.eye !== null).length;
+  $('closeNote').textContent = CLOSE_NOTE[closeTab] + (closeTab === 'box' && v.box.length ? `\n상품 ${v.box.length}개 중 ${seen}개 비교함` : '');
+  $('closeMake').textContent = v.total ? `파일 만들기 (확인할 것 ${v.total}개)` : '파일 만들기';
+  $('closeMake').className = 'btn solo ' + (v.total ? 'glass' : 'primary');
+}
+const amount = (r, v) => (v < 0 ? '−' : '') + show(r, Math.abs(v)) + (r.unit === 'KG' ? ' kg' : '');
+function closeCard(box, name, head, lines, kind = '') {
+  const card = el('div', 'glass gap');
+  card.append(el('b', '', name));
+  if (head) card.append(el('strong', kind, head));
+  for (const t of lines) card.append(el('span', '', t));
+  box.append(card);
+  return card;
+}
+function closeButtons(card, r, text, fn, on = false) {
+  const row = el('div', 'row'), go = el('button', '', '조사표 보기'), ok = el('button', on ? 'on' : '', text);
+  go.onclick = () => { toSheet(() => goGroup(r)); toLine(r); };
+  ok.onclick = fn;
+  row.append(go, ok); card.append(row);
+}
+function checkButtons(card, x) {
+  const on = Sheet.checked(book, x);
+  if (on) card.classList.add('done');
+  closeButtons(card, x.row, on ? '✓ 확인함' : '확인했어요', () => { if (on) delete book.checks[x.key]; else book.checks[x.key] = x.sig; save(); renderClosing(); }, on);
+}
+// 안 센 칸에 0을 적는다. 전산에 남아 있는 상품은 한 번 더 묻는다.
+function zeroBlank(d, name) {
+  const r = d.row, put = () => {
+    const now = Sheet.fill(rows(), book).cells.get(r.id);
+    for (const l in Sheet.LOCS) if (now[l] === null) book.setCount(r.id, l, 0);
+    book.countUndo = null; justAdded = false; save(); render(); renderClosing(); toast(`${name} 칸에 0을 적었어요`);
+  };
+  if (d.stock === 0 || d.real > 0) return put();
+  popup('정말 하나도 없나요?', `${r.name}\n전산에는 ${d.stock === null ? r.stock : amount(r, d.stock)} 있어요. 직접 보고 없을 때만 0을 적어주세요.`, [['다시 세어볼게요'], ['없어요, 0으로 적기', put]]);
+}
+// 눈으로 센 수를 적기 전에는 앱의 숫자를 보여주지 않는다. 먼저 보면 그 숫자에 맞춰 세게 된다.
+function eyeCard(box, { row }) {
+  const card = el('div', 'glass gap eye'), name = el('b', '', lineName(row)), i = el('input'), out = el('div', 'result');
+  i.type = 'text'; i.inputMode = 'numeric'; i.maxLength = 3; i.autocomplete = 'off'; i.enterKeyHint = 'done'; i.placeholder = '박스 수'; i.setAttribute('aria-label', `${row.name} 눈으로 센 박스 수`);
+  const draw = () => { // 다른 칸을 누르는 중에 목록을 새로 그리면 그 누름이 사라지므로 이 상품만 고쳐 그린다
+    const v = Sheet.review(rows(), book), b = v.box.find((x) => x.row === row) || { app: 0, eye: null, back: 0 };
+    i.value = b.eye === null ? '' : String(b.eye);
+    out.textContent = '';
+    if (b.eye !== null) {
+      const d = b.app - b.eye;
+      out.append(el('strong', d ? 'warn' : '', !d ? `맞음 · ${b.app}박스` : d < 0 ? `앱이 ${-d}박스 적어요` : `앱이 ${d}박스 많아요`));
+      if (d) {
+        out.append(el('span', '', `앱 ${b.app}박스 (${format(b.back || 0)} kg) · 눈으로 ${b.eye}박스`), el('span', '', d < 0 ? '안 찍은 박스가 있거나, 여러 박스를 하나로 적었을 수 있어요.' : '두 번 찍었거나 다른 상품의 박스가 섞였을 수 있어요.'));
+        const go = el('button', '', '조사표 보기');
+        go.onclick = () => { toSheet(() => goGroup(row)); toLine(row); };
+        out.append(go);
+      }
+    }
+    return v;
+  };
+  i.oninput = () => {
+    i.value = i.value.replace(/\D/g, '');
+    if (i.value) book.eyes[row.id] = Number(i.value); else delete book.eyes[row.id];
+    save();
+  };
+  i.onchange = () => { const v = draw(); drawCloseHead(v, Object.keys(CLOSE).filter((k) => k !== 'loose' || v.left.loose)); };
+  i.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) i.blur(); };
+  const line = el('div', 'row'); line.append(name, i);
+  card.append(line, out); box.append(card); draw();
+}
+$('closeMake').onclick = () => {
+  const v = Sheet.review(rows(), book), n = v.left, warn = [];
+  if (v.loose.length) warn.push(`조사표에 연결 안 된 기록이 ${v.loose.reduce((a, g) => a + g.count, 0)}개(${format(v.loose.reduce((a, g) => a + g.sum, 0))} kg) 있어요. PDF에는 안 들어가고 엑셀의 둘째 장에만 들어가요.`);
+  if (v.lost.length) warn.push(`새 조사표에 없는 상품이 ${v.lost.length}개 있어요. PDF에는 안 들어가고 엑셀의 둘째 장에만 들어가요.`);
+  if (n.blank) warn.push(`빈칸이 있는 상품: ${n.blank}개. 빈칸은 빈 채로 나가요.`);
+  if (n.box) warn.push(`박스 수가 안 맞는 상품: ${n.box}개`);
+  if (n.gap) warn.push(`전산과 차이가 커서 다시 볼 상품: ${n.gap}개`);
+  if (n.look) warn.push(`손으로 적은 것 등 다시 볼 기록: ${n.look}개`);
   if (!warn.length) return build(sheet, book, run.id);
-  popup('보내기 전에 확인해 주세요', warn.join('\n\n'), [
-    ['돌아가서 채우기', () => { if (loose.length || lost.length) { onlyBlank = ''; cat = LOOSE; renderSheet(); } else showBlank(noBack ? 'back' : noShop ? 'shop' : book.loc); }],
+  popup('아직 확인할 것이 있어요', warn.join('\n'), [
+    ['돌아가서 확인하기', () => { closeTab = Object.keys(CLOSE).find((k) => n[k]); renderClosing(); }],
     ['이대로 파일 만들기', () => build(sheet, book, run.id)],
   ]);
 };

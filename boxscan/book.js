@@ -19,13 +19,15 @@
       this.notes = d.notes && typeof d.notes === 'object' ? { ...d.notes } : {};
       this.alias = d.alias && typeof d.alias === 'object' ? { ...d.alias } : {}; // { '업체:상품번호': 대신 쓸 상품번호 }
       this.names = d.names && typeof d.names === 'object' ? { ...d.names } : {}; // 새 조사표에 없는 줄의 상품 이름 { 줄: 이름 }
+      this.checks = d.checks && typeof d.checks === 'object' ? { ...d.checks } : {}; // 마감 점검에서 '확인했어요'를 누른 것 { '종류:줄': 그때의 숫자 }
+      this.eyes = d.eyes && typeof d.eyes === 'object' ? { ...d.eyes } : {}; // 눈으로 센 후방 박스 수 { 조사표 줄: 박스 수 }
       this.loc = d.loc === 'shop' ? 'shop' : 'back';
       this.current = ids.has(d.current) ? d.current : null;
       this.countRow = typeof d.countRow === 'string' ? d.countRow : null; // 지금 개수를 세는 조사표 줄(낱개 상품)
       this.countUndo = d.countUndo && d.countUndo.row ? d.countUndo : null; // 마지막으로 적은 개수를 되돌릴 값 { row, loc, before }
       this.next = d.next === true || (!this.items.length && !this.countRow); // 다음 상품을 기다리는 중 (화면만 0, 기록은 그대로)
     }
-    toJSON() { return { products: this.products, items: this.items, memos: this.memos, counts: this.counts, notes: this.notes, names: this.names, alias: this.alias, loc: this.loc, current: this.current, next: this.next, countRow: this.countRow, countUndo: this.countUndo }; }
+    toJSON() { return { products: this.products, items: this.items, memos: this.memos, counts: this.counts, notes: this.notes, names: this.names, alias: this.alias, checks: this.checks, eyes: this.eyes, loc: this.loc, current: this.current, next: this.next, countRow: this.countRow, countUndo: this.countUndo }; }
 
     product(pid) { return this.products.find((p) => p.id === pid) || null; }
     label(pid) {
@@ -154,7 +156,7 @@
     }
     empty() { return !this.items.length && !Object.keys(this.counts).length && !Object.keys(this.memos).length && !Object.keys(this.notes).length; }
     keys() { return new Set(this.items.map((i) => i.key).filter(Boolean)); }
-    clear() { this.items = []; this.memos = {}; this.counts = {}; this.notes = {}; this.names = {}; this.countUndo = null; this.startNext(); }
+    clear() { this.items = []; this.memos = {}; this.counts = {}; this.notes = {}; this.names = {}; this.checks = {}; this.eyes = {}; this.countUndo = null; this.startNext(); }
   }
 
   if (typeof module !== 'undefined' && module.exports) module.exports = { Book };

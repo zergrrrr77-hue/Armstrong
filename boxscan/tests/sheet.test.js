@@ -189,3 +189,42 @@ test('TR과 PC 바코드가 함께 있으면 TR 상품에 넣는다', () => {
   assert.equal(row(b, ['555555']), null); // TC처럼 조사표에 없는 번호만으로는 정하지 않는다
   assert.equal(S.place(list, b, box(['111111', '222222', '333333'])).hit.length, 3); // TR이 아닌 이유로 둘이면 묻는다
 });
+
+test('마감 점검은 다시 볼 것만 고르고, 숫자가 바뀌면 다시 확인하게 한다', () => {
+  const two = [{ ...rows[0], stock: '100' }, { ...rows[1], stock: '20' }, { ...rows[2], stock: '5' }, rows[3]], b = new Book();
+  const pa = S.productFor(two, b, two[0]), pb = S.productFor(two, b, two[1]), key = (n) => String(n).padStart(24, '0'), v = () => S.review(two, b);
+  assert.deepEqual(v().left, { loose: 0, blank: 3, gap: 0, look: 0, box: 0 }); // 자동적용 줄은 빼고 센다
+  b.add(20000, '바코드', pa, key(1), 0, 'back'); b.add(20000, '바코드', pa, key(2), 0, 'back'); b.setCount(two[0].id, 'shop', 0);
+  b.setCount(two[1].id, 'shop', 0); b.setCount(two[1].id, 'back', 0); b.setCount(two[2].id, 'shop', 0); b.setCount(two[2].id, 'back', 4);
+  let r = v();
+  assert.equal(r.left.blank, 0);
+  assert.deepEqual(r.gap.map((d) => [d.row.id, d.diff, d.zero, d.boxes]), [[two[0].id, -60000, false, 3], [two[1].id, -20000, true, 0]]); // 낱개 1개 차이는 안 나온다
+  b.checks[r.gap[0].key] = r.gap[0].sig;
+  assert.equal(v().left.gap, 1);
+  b.add(20000, '바코드', pa, key(3), 0, 'back');
+  assert.equal(v().left.gap, 2); // 확인한 뒤에 한 박스가 늘었다
+  // 손으로 적은 것, 같은 바코드 두 번, 칸이 바뀐 것
+  assert.equal(v().left.look, 0);
+  b.add(5000, '직접 입력', pb, null, 0, 'back'); b.add(20000, '바코드', pa, key(3), 0, 'back'); b.add(1500, '바코드', pb, '2'.repeat(18), 0, 'back'); b.add(1500, '바코드', pb, '3'.repeat(18), 0, 'shop');
+  r = v();
+  assert.deepEqual(r.look.map((x) => [x.row.id, x.loc, x.hand.length, x.twice.length, x.odd.length]), [[two[0].id, 'back', 0, 2, 0], [two[1].id, 'back', 1, 0, 1]]);
+  b.checks[r.look[1].key] = r.look[1].sig;
+  assert.equal(v().left.look, 1);
+  // 눈으로 센 박스 수. 안 적은 상품은 틀린 것으로 세지 않는다
+  assert.equal(v().left.box, 0);
+  b.eyes[two[0].id] = 5; assert.equal(v().left.box, 1);
+  b.eyes[two[0].id] = 4; assert.equal(v().left.box, 0);
+  b.add(3000, '직접 입력', null, null, 0, 'back'); assert.equal(v().left.loose, 1);
+  const again = new Book(JSON.parse(JSON.stringify(b)));
+  assert.deepEqual([again.checks, again.eyes], [b.checks, b.eyes]);
+  const minus = [{ ...rows[0], stock: '-74' }], z = new Book(); z.setCount(rows[0].id, 'shop', 0); z.setCount(rows[0].id, 'back', 0);
+  assert.equal(S.review(minus, z).left.gap, 0); // 전산이 마이너스인 상품을 0으로 적은 것은 맞다
+  const before = JSON.stringify(b); v(); assert.equal(JSON.stringify(b), before); // 보기만 해서는 기록이 안 바뀐다
+  b.clear(); assert.deepEqual([b.checks, b.eyes], [{}, {}]);
+});
+test('새 조사표에서 줄이 바뀌어도 눈으로 센 수가 따라간다', () => {
+  const b = new Book(), moved = [{ ...rows[0], id: 'new' }];
+  b.eyes[rows[0].id] = 7;
+  S.carry(b, [rows[0]], moved);
+  assert.deepEqual(b.eyes, { new: 7 });
+});

@@ -45,7 +45,7 @@
     <div id="cats" class="chips"></div>
     <div id="subs" class="chips subs"></div>
     <div id="rows"></div>
-    <button id="export" class="btn primary solo">파일 만들어 보내기</button>
+    <button id="export" class="btn primary solo">마감 점검하고 보내기</button>
   </div>
   <button id="openList2" class="btn glass solo">품목별 합계 보기</button>
   <input id="file" type="file" accept="application/pdf,.pdf" hidden>
@@ -83,6 +83,14 @@
   <div id="checks"></div>
   <button id="checkAgain" class="btn glass solo">다른 결과표 넣기</button>
   <input id="resultFile" type="file" accept="application/pdf,.pdf" hidden>
+</section>
+
+<section id="closing" class="page" hidden>
+  <header><h2>마감 점검</h2><button class="link" data-close>닫기</button></header>
+  <div id="closeTabs" class="chips"></div>
+  <p id="closeNote" class="hint"></p>
+  <div id="closes"></div>
+  <button id="closeMake" class="btn primary solo"></button>
 </section>
 
 <section id="list" class="page" hidden>

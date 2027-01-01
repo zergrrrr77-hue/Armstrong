@@ -235,6 +235,7 @@
       const same = after.filter((x) => x.code === r.code && x.unit === r.unit && !x.auto), to = same.length === 1 ? same[0].id : null;
       if (!to) { if (book.counts[r.id] || book.notes[r.id]) book.names[r.id] = r.name; continue; }
       for (const k of ['counts', 'notes']) if (book[k][r.id] !== undefined && book[k][to] === undefined) { book[k][to] = book[k][r.id]; delete book[k][r.id]; }
+      if (book.eyes[r.id] !== undefined && book.eyes[to] === undefined) { book.eyes[to] = book.eyes[r.id]; delete book.eyes[r.id]; }
       for (const p of book.products) if (p.row === r.id) p.row = to;
       for (const k in book.alias) if (book.alias[k] === r.id) book.alias[k] = to;
       if (book.countRow === r.id) book.countRow = to;
@@ -298,6 +299,45 @@
       const state = stock === null ? 'bad' : ['full', 'half', 'none'][blank];
       return { row, shop, back, stock, real, state, diff: real === null || stock === null ? null : real - stock };
     }).sort((a, b) => Math.abs(b.diff || 0) - Math.abs(a.diff || 0));
+  }
+
+  /* ---------- 마감 점검: 파일을 만들기 전에 사람이 다시 볼 것을 고른다. 기록은 바꾸지 않는다 ---------- */
+  // 전산과 이만큼 다르면 다시 보게 한다 (KG는 g, EA는 개). ZERO는 0으로 적었는데 전산에 남아 있을 때의 기준.
+  // 전산재고는 원래 실물과 많이 달라서, 실제 조사표에서 넷 중 하나쯤만 걸리는 크기로 정했다.
+  const BIG = { KG: 30000, EA: 6 }, ZERO = { KG: 10000, EA: 2 };
+  // 확인한 뒤에 숫자가 바뀌면 sig도 바뀌어서 다시 확인하게 된다.
+  const checked = (book, x) => book.checks[x.key] === x.sig;
+  function review(rows, book) {
+    const { cells, loose, lost } = fill(rows, book), blank = [], gap = [], look = [], box = [];
+    for (const d of diff(rows, cells)) {
+      const c = cells.get(d.row.id);
+      if (d.shop === null || d.back === null) { blank.push({ ...d, size: Math.abs(d.stock || 0) / BIG[d.row.unit] }); continue; }
+      if (d.stock === null) continue;
+      const zero = d.real === 0 && d.stock >= ZERO[d.row.unit];
+      if (!zero && Math.abs(d.real - Math.max(0, d.stock)) < BIG[d.row.unit]) continue; // 전산이 마이너스인 것은 센 사람의 실수가 아니므로 0으로 보고 비교한다
+      const one = d.row.unit === 'KG' ? (c.boxes.back ? c.back / c.boxes.back : 0) : packOf(d.row) > 1 ? packOf(d.row) : 0; // 한 박스의 크기
+      gap.push({ ...d, zero, boxes: one ? Math.round(Math.abs(d.diff) / one) : 0, size: Math.abs(d.diff) / BIG[d.row.unit], key: 'gap:' + d.row.id, sig: [d.shop, d.back, d.stock].join('/') });
+    }
+    const times = new Map(), at = new Map(), home = new Map(book.products.map((p) => [p.id, rowOf(rows, p)]));
+    for (const i of book.items) {
+      if (i.key) times.set(i.key, (times.get(i.key) || 0) + 1);
+      const row = home.get(i.pid);
+      if (row) { const k = i.loc + ':' + row.id; if (!at.has(k)) at.set(k, { row, loc: i.loc, items: [] }); at.get(k).items.push(i); }
+    }
+    for (const [k, { row, loc, items }] of at) {
+      const hand = items.filter((i) => i.by !== '바코드'), twice = items.filter((i) => i.key && times.get(i.key) > 1);
+      const odd = items.filter((i) => i.key && (i.key.length === 18) !== (loc === 'shop')); // 18자리는 매장 팩 라벨
+      if (hand.length || twice.length || odd.length) look.push({ row, loc, hand, twice, odd, key: 'look:' + k, sig: [hand, twice, odd].map((l) => l.map((i) => i.w).join(',')).join('/') });
+    }
+    for (const row of rows.filter(usable)) {
+      const app = cells.get(row.id).boxes.back, eye = Number.isInteger(book.eyes[row.id]) ? book.eyes[row.id] : null;
+      if (app || eye !== null) box.push({ row, app, eye, back: cells.get(row.id).back });
+    }
+    const big = (a, b) => b.size - a.size;
+    blank.sort(big); gap.sort(big);
+    const open = (l) => l.filter((x) => !checked(book, x)).length;
+    const left = { loose: loose.length + lost.length, blank: blank.length, gap: open(gap), look: open(look), box: box.filter((b) => b.eye !== null && b.eye !== b.app).length };
+    return { loose, lost, blank, gap, look, box, left, total: Object.values(left).reduce((a, n) => a + n, 0) };
   }
 
   /* ---------- 엑셀 (xlsx는 xml 파일 몇 개를 zip으로 묶은 것) ---------- */
@@ -427,7 +467,7 @@
     return out;
   }
 
-  const api = { LOCS, gtin, countable, goodsRow, kgRow, barText, packOf, countWords, group, tabs, subs, parse, usable, place, choose, settle, keep, pcOnly, productFor, rowOf, fill, carry, tidy, lostText, stockOf, diff, kg, cellText, parseResult, compare, toXlsx, readPdf, readAny, toPdf };
+  const api = { LOCS, review, checked, gtin, countable, goodsRow, kgRow, barText, packOf, countWords, group, tabs, subs, parse, usable, place, choose, settle, keep, pcOnly, productFor, rowOf, fill, carry, tidy, lostText, stockOf, diff, kg, cellText, parseResult, compare, toXlsx, readPdf, readAny, toPdf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Sheet = api;
 })(typeof self !== 'undefined' ? self : this);
