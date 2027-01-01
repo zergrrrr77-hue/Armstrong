@@ -44,7 +44,7 @@
       while (s < e && Math.abs(x[s]) < 0.01) s++;
       while (e > s && Math.abs(x[e]) < 0.01) e--;
       const from = Math.max(0, s / b.sampleRate - 0.01);
-      p.done.set(key, { b, from, len: Math.min(b.duration, e / b.sampleRate + 0.03) - from });
+      p.done.set(key, { b, from, len: Math.min(b.duration, e / b.sampleRate + 0.015) - from });
     }
     return p.done.get(key);
   }
