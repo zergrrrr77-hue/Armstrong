@@ -250,7 +250,7 @@ static bool rocks(float3 o,float3 d,uniform Params &P,float tmax,float &tout,flo
           float px=rad/max(ta,0.1f); float an=P.time*(0.10f+0.35f*c)*(e>0.5f?1.0f:-1.0f)*sq(1-sz01*0.8f)+b*40; float ca=cos(an); float sa=sin(an);
           float3 o2=v3(oc.x*ca-oc.y*sa,oc.x*sa+oc.y*ca,oc.z); float3 d2=v3(d.x*ca-d.y*sa,d.x*sa+d.y*ca,d.z);
           float3 seed=v3(b*57+a*300,c*91,e*73); bool hit=false; float tt=ta;
-          if(px<0.008f){ // 먼 조각은 구로 근사
+          if(px<0.0035f){ // 먼 조각은 구로 근사
             float q2=B*B-dot(oc,oc)+sq(rad*0.80f); if(q2>0){hit=true;tt=-B-sqrt(q2);N=norm(oc+d*tt);}
           } else {
             for(uniform int k=0;k<26;k++){float ds=rockSDF(o2+d2*tt,rad,seed,1);if(ds<0.0016f*rad+0.0003f*tt){hit=true;break;}tt+=ds*0.72f;if(tt>tb)break;}
@@ -310,7 +310,7 @@ static float<4> sceneRocks(float3 o,float3 d,uniform Params &P,float w,float rnd
     col=al*dif*v3(1.0f,0.955f,0.88f)*1.25f*P.sunI; if(P.misc[6]<0.5f)col=col+al*v3(0.95f,0.84f,0.68f)*(0.07f+0.06f*ao);
     col=col+al*v3(0.95f,0.70f,0.42f)*ps*P.misc[11]*ao;                       // 토성 반사광
     if(P.misc[6]<0.5f){ // 얼음: 역광 투과 + 반짝임
-      float tr=pow(sat(c),3.0f)*pow(1-abs(dot(N,d)),2.0f); col=col+v3(0.78f,0.88f,1.0f)*tr*0.30f*P.sunI*sh;
+      float tr=pow(sat(c),3.0f)*pow(1-abs(dot(N,d)),2.0f); col=col+v3(0.78f,0.88f,1.0f)*tr*0.05f*P.sunI*sh;
       float3 hv=norm(L-d); float sp=pow(sat(dot(N,hv)),60.0f); col=col+v3(1,0.97f,0.9f)*sp*0.7f*sh*P.sunI;
     } else col=col+al*v3(0.10f,0.13f,0.20f)*ao*P.misc[12];
     float fade=sstep(far,far*0.72f,t);
