@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '새버전 20 마감 점검 (2027-01-01)';
+const VERSION = '새버전 21 상품 목록 (2027-01-01)';
 const { format, plain, calc, inRange, toSpeech, Tracker } = BoxWeight;
 const $ = (id) => document.getElementById(id);
 
@@ -55,6 +55,11 @@ const SHEET = 'boxscan.sheet.v1';
 let sheet = null;
 try { sheet = JSON.parse(localStorage.getItem(SHEET)); if (!sheet || !Array.isArray(sheet.rows) || !sheet.pdf) sheet = null; } catch (e) { sheet = null; }
 const rows = () => (sheet ? sheet.rows : []);
+
+// 회사 상품 목록(바코드 → 상품). 조사표에 없는 바코드에만 쓰고, 이 폰에만 둔다.
+const GOODS = 'boxscan.goods.v1';
+let list = null;
+try { list = JSON.parse(localStorage.getItem(GOODS)); if (!list || !list.map || typeof list.map !== 'object') list = null; } catch (e) { list = null; }
 
 /* ---------- 날짜별 기록에 자동 저장 ---------- */
 const RUN = 'boxscan.run.v1';
@@ -631,10 +636,16 @@ function askLater(q) {
   }
   const p = book.product(it.pid);
   if (!p || p.off || Sheet.rowOf(rows(), p)) return;
+  const k = Sheet.known(rows(), list, p.codes), choose = (text) => [text, () => pickRow((row) => link(p.id, row))], wait = ['나중에 고르기'];
+  const off = () => { p.off = true; if (k && !p.name) p.name = k.name.slice(0, 40); save(); render($('plus').textContent); if (!p.name) askName(p.id, it.w); };
+  if (k && k.rows.length) { // 상품 목록에 있지만 이름이 다르거나 후보가 둘 이상
+    return popup('이 상품이 맞나요?', `${format(it.w)} kg은 더했어요. 조사표에 없는 바코드라 상품 목록에서 찾았어요.\n바코드 이름: ${k.label}`, [
+      ...k.rows.map((r) => [`${r.name}\n${codeText(r)}`, () => link(p.id, r)]), choose('다른 상품 고르기'), ['조사표에 없는 상품', off], wait,
+    ]);
+  }
+  if (k) return popup('조사표에 없는 상품이에요', `${k.name}\n${format(it.w)} kg은 더했어요. 이번 조사표에는 이 상품을 적을 줄이 없어요.`, [['따로 모아두기', off], choose('조사표에서 고르기'), wait]);
   popup('조사표에서 못 찾았어요', `${format(it.w)} kg은 더했어요. 어떤 상품인지 한 번만 골라주세요.${p.name ? '\n지금 이름: ' + p.name : ''}`, [
-    ['조사표에서 고르기', () => pickRow((row) => link(p.id, row))],
-    ['조사표에 없는 상품', () => { p.off = true; save(); if (!p.name) askName(p.id, it.w); }],
-    ['나중에 고르기'],
+    choose('조사표에서 고르기'), ['조사표에 없는 상품', off], wait,
   ]);
 }
 setInterval(() => { if (later.length && !busy() && performance.now() > later[0].at) askLater(later.shift()); }, 100);
@@ -777,7 +788,7 @@ function trTwin(it) {
 function addBox(box) {
   // 매장 팩을 후방에, 박스를 매장에 넣을 때는 칸을 소리로 알려준다.
   const odd = box.pack !== (book.loc === 'shop') ? `, ${Sheet.LOCS[book.loc]}에 넣었어요` : '';
-  const { pid, hit, clash } = Sheet.place(rows(), book, box), p = book.product(pid);
+  const { pid, hit, clash } = Sheet.place(rows(), book, box, list), p = book.product(pid);
   if (sheet) {
     const isNew = !Sheet.rowOf(rows(), p) && !(p && (p.off || asked.has(p.id)));
     const it = add(box.w, '바코드', pid, box.key, isNew ? ', 어떤 상품인지 골라주세요' : odd);
@@ -795,7 +806,7 @@ function linkMore(box) {
   const it = book.items.filter((i) => i.key === box.key).pop();
   if (!it || it.set || it.seen >= box.codes.length || box.codes.length < 2) return;
   it.seen = box.codes.length;
-  const { pid, hit, clash } = Sheet.place(rows(), book, box);
+  const { pid, hit, clash } = Sheet.place(rows(), book, box, list);
   const last = book.items[book.items.length - 1] === it;
   if (hit.length > 1) {
     it.pid = null;
@@ -1076,6 +1087,28 @@ for (const [id, loc] of [['blankShop', 'shop'], ['blankBack', 'back']]) $(id).on
 const toText = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192)); return btoa(s); };
 const toBytes = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
 document.querySelectorAll('[data-import]').forEach((b) => (b.onclick = () => { $('file').value = ''; $('file').click(); }));
+$('openFiles').onclick = () => popup('무엇을 넣을까요?', list ? `상품 목록: 바코드 ${list.bars}개 (${list.day}에 넣음)` : '상품 목록은 조사표에 없는 바코드를 찾을 때 써요. 한 번만 넣으면 돼요.', [
+  ['새 조사표 PDF', () => { $('file').value = ''; $('file').click(); }],
+  [list ? '상품 목록 엑셀 바꾸기' : '상품 목록 엑셀', () => { $('goodsFile').value = ''; $('goodsFile').click(); }],
+  ...(list ? [['상품 목록 지우기', () => popup('상품 목록을 지울까요?', '조사표와 적은 기록은 그대로 있어요.', [['그대로 두기'], ['지우기', () => { list = null; localStorage.removeItem(GOODS); toast('상품 목록을 지웠어요'); }]])]] : []),
+  ['닫기'],
+]);
+$('goodsFile').onchange = async () => {
+  const f = $('goodsFile').files[0];
+  if (!f) return;
+  popup('상품 목록을 읽는 중이에요', '잠시만 기다려주세요.', []);
+  try {
+    const made = await Goods.read(new Uint8Array(await f.arrayBuffer()));
+    made.day = Archive.day(Date.now());
+    localStorage.setItem(GOODS, JSON.stringify(made));
+    list = made;
+  } catch (e) {
+    stat.err = String(e);
+    return popup('상품 목록을 넣지 못했어요', e.name === 'SheetError' ? e.message + '.' : e.name === 'QuotaExceededError' ? '폰 저장 공간이 부족해요.' : '파일을 읽지 못했어요. 아이폰 iOS 16.4 이상인지 확인해 주세요.', [['알겠어요']]);
+  }
+  const have = new Set(rows().filter(Sheet.usable).map((r) => r.bar.slice(0, 6))), more = Object.keys(list.map).filter((c) => !have.has(c)).map((c) => Sheet.known(rows(), list, [c])).filter((k) => k.rows.length), sure = more.filter((k) => k.sure).length;
+  popup('상품 목록을 넣었어요', `상품 ${list.items}개, 바코드 ${list.bars}개예요.` + (sheet ? `\n지금 조사표에서 못 찾던 바코드 ${more.length}개를 더 찾을 수 있어요. ${sure}개는 바로 넣고, 이름이 조금 다른 ${more.length - sure}개는 처음에 한 번 물어봐요.` : '') + (list.twice ? `\n두 상품에 겹친 번호 ${list.twice}개는 뺐어요.` : ''), [['알겠어요']]);
+};
 $('file').onchange = async () => {
   const f = $('file').files[0];
   if (!f) return;

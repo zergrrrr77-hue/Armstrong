@@ -137,7 +137,7 @@
   // 라벨의 PC 바코드에 해당하는 상품. 조사표 이름이 '(원)'으로 시작한다.
   const pcOnly = (r) => /^\(원\)/.test(r.name);
   // 읽은 박스가 어느 품목인지 정한다. 한 라벨에 조사표 상품이 둘 이상 걸리면 정하지 않고 hit로 돌려줘 물어보게 한다.
-  function place(rows, book, box) {
+  function place(rows, book, box, list = null) {
     const there = (c) => c && rows.some((r) => usable(r) && prefix(r) === c); // 이번 조사표에 있는 상품일 때만 예전 선택을 따른다
     let codes = [...new Set(box.codes.map((c) => { const a = book.alias[box.vendor + ':' + c]; return there(a) || !there(c) ? a || c : c; }))];
     let hit = rows.filter((r) => usable(r) && codes.includes(prefix(r)));
@@ -146,11 +146,27 @@
     if (hit.length > 1) return { pid: null, hit };
     const other = hit.length ? clash(rows, book, hit[0], codes) : null;
     if (other) return { pid: null, hit: [hit[0], other], clash: true };
+    // 조사표에도 없고 직접 골라둔 적도 없는 번호는 상품 목록에서 찾는다. 바코드 이름까지 같을 때만 묻지 않고 넣는다.
+    if (!hit.length && !book.products.some((p) => p.codes.some((c) => codes.includes(c)) && rowOf(rows, p))) {
+      const k = known(rows, list, codes);
+      if (k && k.sure) return { pid: productFor(rows, book, k.rows[0]), hit };
+    }
     // 조사표에서 찾았으면 그 번호만 기억한다. TC처럼 함께 적힌 번호까지 묶으면 TR과 PC 상품이 섞일 수 있다.
     if (hit.length) codes = [prefix(hit[0])];
     const p = book.link(codes);
     if (hit.length && !p.name) p.name = hit[0].name;
     return { pid: p.id, hit };
+  }
+  // 회사 상품 목록에서 번호를 찾는다. rows: 조사표에 있는 후보, sure: 한 상품이고 이름도 같음, name: 목록에 적힌 이름
+  const bare = (s) => s.replace(/\((RP|원|G)\)|리테일팩|\s/g, '');
+  function known(rows, list, codes) {
+    const found = list ? codes.filter((c) => Object.hasOwn(list.map, c)).map((c) => list.map[c]) : [];
+    if (!found.length) return null;
+    let hit = rows.filter((r) => usable(r) && found.some((f) => f[0] === r.code));
+    const tr = hit.filter((r) => !pcOnly(r));
+    if (hit.length > 1 && tr.length === 1) hit = tr;
+    const mine = found.find((f) => hit.length && f[0] === hit[0].code) || found[0];
+    return { rows: hit, sure: hit.length === 1 && found.some((f) => f[0] === hit[0].code && bare(f[1]) === bare(f[2])), name: mine[1], label: mine[2] };
   }
   // 매입바코드가 가리키는 상품(row)과 예전에 직접 골라둔 상품이 다르면 그 예전 상품. 조사표가 바뀌면 생길 수 있다.
   function clash(rows, book, row, codes) {
@@ -467,7 +483,7 @@
     return out;
   }
 
-  const api = { LOCS, review, checked, gtin, countable, goodsRow, kgRow, barText, packOf, countWords, group, tabs, subs, parse, usable, place, choose, settle, keep, pcOnly, productFor, rowOf, fill, carry, tidy, lostText, stockOf, diff, kg, cellText, parseResult, compare, toXlsx, readPdf, readAny, toPdf };
+  const api = { LOCS, review, checked, gtin, countable, goodsRow, kgRow, barText, packOf, countWords, group, tabs, subs, parse, usable, place, known, choose, settle, keep, pcOnly, productFor, rowOf, fill, carry, tidy, lostText, stockOf, diff, kg, cellText, parseResult, compare, toXlsx, readPdf, readAny, toPdf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Sheet = api;
 })(typeof self !== 'undefined' ? self : this);
