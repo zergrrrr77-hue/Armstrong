@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>걸어서 보부상</title>
+<meta name="claude:search" content="매일 걸은 걸음 수를 적으면 조선의 보부상이 옛길을 따라 이동하는 걷기 놀이. 장터에 닿으면 특산물을 사고 다음 장터에 팔아 밑천을 불리고, 지게와 신발을 바꾸고, 스물두 고을의 도장을 모은다. 쪽빛 바다에 한지색 땅을 그린 옛 지도 화면. 만보기 게임, 걷기 동기부여, 무역 장사 게임.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Song+Myung&family=Noto+Sans+KR:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light;--sea:#1d4f86;--deep:#123660;--land:#f6efda;--ink:#1b1a22;--red:#d23b2b;--yel:#f7c948}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--sea);color:#fff;font:17px/1.6 "Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere;overflow-x:clip}
+main{max-width:1180px;margin:auto;padding:16px 16px 48px}
+h1,h2,h3{font-family:"Song Myung","Noto Sans KR",serif;font-weight:400;line-height:1.15;margin:0}
+h1{font-size:clamp(36px,9vw,52px)}h2{font-size:30px;margin-bottom:8px}h3{font-size:22px;margin:0 0 6px}
+p{margin:0 0 12px}
+.cols{display:grid;gap:18px;margin-top:12px}
+@media(min-width:900px){.cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.left{position:sticky;top:16px}}
+.map{position:relative;border-radius:20px;overflow:hidden;background:#2c68a8;border:4px solid var(--deep)}
+.map svg{display:block;width:100%}
+.map button{position:absolute;right:10px;bottom:10px;min-height:44px;font-size:15px}
+.stat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.stat div{background:var(--deep);border-radius:14px;padding:10px 12px;font-size:14px}.stat b{display:block;font-size:20px;line-height:1.3}
+.card{background:var(--land);color:var(--ink);border-radius:20px;padding:18px;margin-bottom:14px}
+.ev{background:var(--yel)}
+button{font:700 16px/1.25 "Noto Sans KR",sans-serif;min-height:48px;border:0;border-radius:13px;padding:10px 15px;background:var(--deep);color:#fff;cursor:pointer}
+button.red{background:var(--red)}button.pale{background:#e5dabb;color:var(--ink)}button:disabled{opacity:.4;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.row>label{flex:1 1 150px}.row>.red{flex:1 0 auto}
+input,select{display:block;font:16px "Noto Sans KR",sans-serif;width:100%;min-height:48px;border:2px solid var(--ink);border-radius:12px;padding:8px 12px;background:#fff;color:var(--ink);margin-top:3px}
+.item{border-top:2px solid #e0d3ae;padding:12px 0}.item:last-child{padding-bottom:0}.item .row{margin-top:6px;align-items:center}
+.go{display:block;width:100%;text-align:left;margin-top:8px;font-weight:400}.go b{font-size:18px}
+.up{color:#a92317;font-weight:700}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;height:130px;align-items:end;text-align:center;font-size:13px}
+.week i{display:block;background:#8fa9c6;border-radius:5px 5px 0 0;min-height:3px;margin-top:2px}.week .ok i{background:var(--red)}
+.seal{display:flex;flex-wrap:wrap;gap:7px}.seal span{border:2px solid #cbbd94;color:#756a4c;border-radius:8px;padding:4px 9px;font-size:15px}.seal .on{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+ul{margin:0;padding-left:1.2em}#msg{min-height:1.6em;font-weight:700;margin:10px 0}
+.small{font-size:14px}footer{margin-top:20px}footer button{min-height:44px;font-size:14px;margin:0 8px 8px 0}
+:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+</style></head><body><main>
+<h1>걸어서 보부상</h1>
+<div class="cols"><div class="left"><div class="map"><svg id="map" role="img" aria-label="조선 옛길 지도"></svg><button id="zoom">전체 지도</button></div><div class="stat" id="stat"></div><p id="msg" role="status"></p></div><div id="app"></div></div>
+<footer class="small"><p>옛길과 고을 특산물에서 따온 창작 놀이입니다. 거리와 물건값은 놀이에 맞게 정했고, 지도는 단순하게 그렸습니다. 일부 특산물은 조선 이후에 이름난 것입니다.</p><p id="sync"></p><div id="foot"></div></footer>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),E=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+// 고을: 위도, 경도, 특산물, 기본값, 이름 자리(1 오른쪽, -1 왼쪽)
+const T={한양:[37.57,126.98,"갓",14,1],개성:[37.97,126.55,"인삼",26,1],황주:[38.67,125.78,"봉산 배",7,1],평양:[39.03,125.75,"명주",20,1],의주:[40.2,124.6,"중국 비단",34,1],
+수원:[37.27,126.99,"쇠가죽",11,-1],천안:[36.81,127.11,"호두",6,-1],공주:[36.45,127.12,"밤",5,-1],강경:[36.13,126.95,"젓갈",9,-1],전주:[35.8,127.15,"한지",12,1],나주:[35.02,126.75,"소반",16,1],해남:[34.57,126.6,"김",8,1],
+이천:[37.27,127.44,"도자기",13,1],충주:[36.97,127.93,"무쇠솥",15,-1],문경:[36.7,128.12,"찻사발",12,1],상주:[36.38,128.16,"곶감",7,-1],안동:[36.57,128.73,"삼베",11,1],대구:[35.87,128.6,"약재",17,1],밀양:[35.5,128.75,"대추",6,-1],동래:[35.22,129.06,"담뱃대",14,-1],원주:[37.34,127.95,"옻칠함",18,1],강릉:[37.72,128.86,"마른오징어",8,-1]};
+const ED="한양-개성 개성-황주 황주-평양 평양-의주 한양-수원 수원-천안 천안-공주 공주-강경 강경-전주 전주-나주 나주-해남 한양-이천 이천-충주 충주-문경 문경-상주 상주-대구 대구-밀양 밀양-동래 문경-안동 안동-대구 이천-원주 원주-강릉 강릉-안동 원주-충주 천안-충주 전주-대구".split(" ").map(e=>e.split("-"));
+const K=Object.keys(T),ORIG=Object.fromEntries(K.map(k=>[T[k][2],k])),XY=(la,lo)=>[(lo-123.9)*80,(41.05-la)*100],P=k=>XY(T[k][0],T[k][1]);
+const D={};for(const a of K){D[a]={};for(const b of K)D[a][b]=a===b?0:1e9}
+for(const[a,b]of ED){const km=Math.hypot((T[a][0]-T[b][0])*111,(T[a][1]-T[b][1])*89);D[a][b]=D[b][a]=Math.round(km*1.2/4)*10}
+const NEAR={};for(const[a,b]of ED){(NEAR[a]??=[]).push(b);(NEAR[b]??=[]).push(a)}const LEG=(a,b)=>Math.round(Math.hypot((T[a][0]-T[b][0])*111,(T[a][1]-T[b][1])*89)*1.2/4)*10;
+for(const k of K)for(const a of K)for(const b of K)D[a][b]=Math.min(D[a][b],D[a][k]+D[k][b]);
+const CAP=[["헌 지게",6,0],["새 지게",10,120],["쌍지게",16,450],["나귀",26,1000]],SHOE=[["짚신",1,0],["미투리",1.1,90],["가죽신",1.2,600]];
+const RANK=[[0,"새내기 등짐장수"],[100,"장돌뱅이"],[500,"이름난 보부상"],[1500,"접장"],[4000,"도접장"]];
+const EV=[["길가에서 도깨비가 씨름을 하자고 합니다. 벌써 샅바를 잡았습니다.",["한판 붙는다",.55,1,"도깨비를 넘겼습니다! 씩씩대며 돈을 던지고 갑니다.","보기 좋게 메다꽂혔습니다. 주머니가 가벼워졌습니다."],["못 본 척한다",1,0,"도깨비가 서운해합니다. 뒤통수가 따갑습니다.",""]],
+["고갯마루에서 길 잃은 선비가 과거 시험장을 묻습니다. 반대 방향입니다.",["데려다준다",.8,.8,"선비가 고맙다며 사례를 합니다.","선비가 시를 지어 줬습니다. 팔 수는 없는 시입니다."],["길만 알려 준다",1,.2,"선비가 엽전 몇 닢을 건넵니다.",""]],
+["호랑이가 길을 막고 앉아 있습니다. 짐 냄새를 맡습니다.",["큰소리로 노래한다",.6,1.1,"호랑이가 귀를 막고 도망갑니다. 자리에 누가 흘린 돈이 있습니다.","호랑이가 앙코르를 청합니다. 목이 쉬어 약값이 들었습니다."],["돌아서 간다",1,0,"무사히 지나갔습니다. 호랑이도 안도한 눈치입니다.",""]],
+["주막 주모가 국밥 많이 먹기 내기를 겁니다.",["도전한다",.5,1.2,"네 그릇째에 주모가 항복합니다.","세 그릇에서 무너졌습니다. 국밥값을 냅니다."],["한 그릇만 먹는다",1,0,"든든합니다. 이것이 행복입니다.",""]],
+["소나기가 쏟아집니다. 원두막에 먼저 온 장사꾼이 윷을 꺼냅니다.",["윷놀이를 한다",.55,1,"모가 세 번 연달아 나왔습니다!","계속 도만 나옵니다. 윷이 수상합니다."],["비 구경을 한다",1,0,"빗소리를 들으며 발을 쉬었습니다.",""]],
+["나루터 뱃사공이 수수께끼를 맞히면 상을 준다고 합니다.",["맞혀 본다",.6,.9,"정답! 뱃사공이 상금을 내놓습니다.","정답은 ‘고구마’였습니다. 이유는 설명해 주지 않습니다."],["뱃삯만 낸다",1,-.2,"조용히 강을 건넜습니다.",""]],
+["길에서 낡은 주머니를 주웠습니다. 짤랑짤랑 소리가 납니다.",["주인을 찾아 준다",.75,1,"주인이 부잣집 어른이었습니다. 후하게 사례합니다.","주인이 원래 더 들어 있었다고 우깁니다. 억울합니다."],["나무에 걸어 둔다",1,0,"마음이 편합니다. 잘한 일입니다.",""]]];
+const nowS=()=>{const d=new Date();return[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")};
+const dn=s=>{const[a,b,c]=s.split("-");return Date.UTC(a,b-1,c)/864e5},ds=n=>new Date(n*864e5).toISOString().slice(0,10),lab=s=>{const[,m,d]=s.split("-");return+m+"월 "+ +d+"일"};
+const rnd=s=>{let h=2166136261;for(const c of s)h=Math.imul(h^c.charCodeAt(0),16777619);h^=h>>>13;h=Math.imul(h,1540483477);return((h^h>>>15)>>>0)/4294967296};
+const week=()=>Math.floor((dn(nowS())+3)/7);
+const fresh=gen=>({gen,id:Math.random().toString(36).slice(2),t:0,goal:0,at:"한양",from:"",to:"",prog:0,pool:0,money:60,pack:{},cap:0,shoe:0,sold:{},bonus:1,days:{},seen:["한양"],ev:-1,profit:0,diary:[],evd:"",prev:null});
+let S=fresh(1),full=false,ask=false,db=null,ready=false,busy=false,dirty=false,pos=null,anim=0;
+const num=(v,d=0)=>Number.isFinite(+v)?+v:d;
+const clean=o=>{const f=fresh(num(o.gen,1)),t=k=>K.includes(k)?k:"";const r={...f,id:String(o.id||""),t:num(o.t),goal:num(o.goal),at:t(o.at),from:t(o.from),to:t(o.to),prog:num(o.prog),pool:num(o.pool),money:num(o.money),cap:Math.min(3,num(o.cap)|0),shoe:Math.min(2,num(o.shoe)|0),bonus:num(o.bonus,1),ev:num(o.ev,-1),profit:num(o.profit),evd:String(o.evd||""),prev:o.prev||null,seen:(o.seen||[]).filter(t),diary:(o.diary||[]).slice(0,40).map(x=>({d:String(x.d),x:String(x.x)}))};
+ for(const g in o.pack||{})if(ORIG[g])r.pack[g]={n:num(o.pack[g].n),c:num(o.pack[g].c)};for(const g in o.sold||{})r.sold[g]=num(o.sold[g]);for(const d in o.days||{})if(/^\d{4}-\d\d-\d\d$/.test(d))r.days[d]=num(o.days[d]);
+ if(!r.at&&!(r.from&&r.to))r.at="한양";return r};
+const total=s=>Object.values(s.days).reduce((a,b)=>a+b,0),better=(a,b)=>a.id===b.id?a.t-b.t:a.gen-b.gen||total(a)-total(b)||a.t-b.t;
+const buyP=k=>Math.max(1,Math.round(T[k][3]*(.9+.2*rnd("b"+k+week()))));
+const raw=(g,k)=>ORIG[g]===k?buyP(k)*.8:T[ORIG[g]][3]*(.9+D[ORIG[g]][k]*.0022)*(.85+.4*rnd(g+k+week()));
+const sellP=(g,k,here)=>Math.max(1,Math.round(raw(g,k)*(here?S.bonus*.96**(S.sold[g]||0):1)));
+const load=()=>Object.values(S.pack).reduce((a,x)=>a+x.n,0),room=()=>CAP[S.cap][1]-load();
+const say=t=>$("msg").textContent=t,note=x=>{S.diary.unshift({d:nowS(),x});S.diary.length=Math.min(40,S.diary.length)};
+const rank=()=>RANK.filter(r=>S.profit>=r[0]).pop()[1];
+const arrive=d=>{const n=S.days[d]||0,k=S.to;S.at=k;S.from=S.to="";S.prog=0;S.sold={};S.bonus=n>=S.goal?1.2:n<S.goal*.5?.9:1;const first=!S.seen.includes(k);if(first)S.seen.push(k);
+ const m=`${k} 장터에 도착했습니다. ${S.bonus>1?"첫 번째로 왔으니 값을 2할 더 받습니다!":S.bonus<1?"늦게 와서 값이 조금 깎입니다.":"장이 한창입니다."}`;note(m);if(first&&S.seen.length===K.length)note("스물두 고을 도장을 모두 모았습니다!");return m};
+const move=d=>{if(!S.to)return"";const u=Math.min(S.pool,LEG(S.from,S.to)-S.prog);S.prog+=u;S.pool-=u;return S.prog>=LEG(S.from,S.to)-.01?arrive(d):""};
+const gossip=()=>{let b=["",0];for(const g of Object.keys(ORIG))for(const k of K)if(ORIG[g]!==k){const q=rnd(g+k+week())+rnd(k+g+nowS())*.3;if(q>b[1])b=[`이번 주 ${k} 장에서 ${g} 값이 좋다는 소문입니다.`,q]}return b[0]};
+const walk=(d,n)=>{const old=S.days[d]||0;if(n===old){say("이미 적은 걸음 수와 같습니다.");return}if(n<old){say(`이미 ${old.toLocaleString()}걸음을 적었습니다. 그날 걸은 전체 걸음 수를 적어 주세요.`);return}
+ const{prev,...c}=S;S.prev=JSON.stringify(c);S.days[d]=n;const li=(n-old)/50*SHOE[S.shoe][1];S.pool+=li;let m=move(d);
+ if(!m)m=S.to?`${Math.round(li)}리를 걸었습니다. ${S.to}까지 ${Math.ceil(LEG(S.from,S.to)-S.prog)}리 남았습니다.`:`${Math.round(li)}리만큼 걸을 힘을 모았습니다. 다음 장터를 골라 주세요.`;
+ if(n<S.goal*.3)m+=" 오늘은 주막에서 쉬어 갑니다. 주모가 귀띔합니다. "+gossip();else if(S.evd!==d&&S.ev<0){S.evd=d;if(Math.random()<.65)S.ev=Math.random()*EV.length|0}
+ say(m)};
+const A={
+setup(){const a=+$("avg").value;if(!(a>=500&&a<=40000)){say("하루 평균 걸음 수를 500에서 40,000 사이로 적어 주세요.");return 1}S.goal=Math.max(2000,Math.round(a*1.1/500)*500);S.prev=null;say(`하루 목표는 ${S.goal.toLocaleString()}걸음입니다. 먼저 한양 물건을 사 볼까요?`)},
+goal(){const a=+$("goalv").value;if(!(a>=1000&&a<=50000)){say("목표는 1,000에서 50,000 사이로 적어 주세요.");return 1}S.goal=Math.round(a);S.prev=null;say("하루 목표를 바꿨습니다.")},
+walk(){const v=+$("steps").value.replace(/[,\s]/g,"");if(!Number.isInteger(v)||v<1||v>80000){say("걸음 수를 1에서 80,000 사이의 숫자로 적어 주세요.");return 1}walk(ds(dn(nowS())-$("day").value),v)},
+undo(){S=clean(JSON.parse(S.prev));say("방금 적은 걸음을 취소했습니다.")},
+buy(v){const k=S.at,g=T[k][2],p=buyP(k),n=Math.min(+v,room(),Math.floor(S.money/p));if(n<1)return;const x=S.pack[g]??={n:0,c:0};x.n+=n;x.c+=n*p;S.money-=n*p;S.prev=null;say(`${g} ${n}짐을 ${n*p}냥에 샀습니다.`)},
+sell(v){const[g,q]=v.split("|"),x=S.pack[g];let n=Math.min(+q,x.n),sum=0;const c=x.c/x.n*n,k=n;while(n--){sum+=sellP(g,S.at,true);S.sold[g]=(S.sold[g]||0)+1}x.n-=k;x.c-=c;if(!x.n)delete S.pack[g];S.money+=sum;const e=Math.round(sum-c);S.profit=Math.max(0,S.profit+e);S.prev=null;const m=`${g} ${k}짐을 ${sum}냥에 팔아 ${e>=0?e+"냥 남겼습니다.":-e+"냥 밑졌습니다."}`;note(m);say(m)},
+go(k){S.from=S.at;S.to=k;S.at="";S.prog=0;S.prev=null;const m=move(Object.keys(S.days).sort().pop()||nowS());say(m||`${k} 쪽으로 길을 떠났습니다. 걸은 만큼 나아갑니다.`)},
+ev(v){const o=EV[S.ev][+v+1],ok=Math.random()<o[1],base=Math.min(80,6+Math.round(S.money*.07)),e=ok?Math.round(base*o[2]):-Math.min(S.money,Math.round(base*.5));S.money=Math.max(0,S.money+e);S.ev=-1;S.prev=null;const m=(ok?o[3]:o[4])+(e?` (${e>0?"+":"−"}${Math.abs(e)}냥)`:"");note(m);say(m)},
+cap(){S.money-=CAP[S.cap+1][2];S.cap++;S.prev=null;say(`${CAP[S.cap][0]}: 이제 ${CAP[S.cap][1]}짐까지 싣습니다.`)},
+shoe(){S.money-=SHOE[S.shoe+1][2];S.shoe++;S.prev=null;say(`${SHOE[S.shoe][0]}: 같은 걸음으로 더 멀리 갑니다.`)},
+loan(){S.money+=20;S.prev=null;note("주모가 밑천 20냥을 쥐여 줬습니다.");say("주모가 “기죽지 말게” 하며 20냥을 쥐여 줬습니다.")},
+ask(){ask=true},noask(){ask=false},reset(){S=fresh(S.gen+1);ask=false;pos=null;say("새로 시작합니다.")}};
+const B=(a,v,t,c="",dis)=>`<button data-a="${a}" data-v="${E(v)}" class="${c}" ${dis?"disabled":""}>${t}</button>`;
+const view=()=>{const td=nowS(),n=S.days[td]||0;
+if(!S.goal)return`<div class="card"><h2>길을 떠나기 전에</h2><p>당신은 이제 막 지게를 진 보부상입니다. 걸은 만큼 옛길을 나아가고, 고을마다 물건을 사고팔아 이름을 알리세요.</p><ul style="margin-bottom:14px"><li>1,000걸음이 20리입니다.</li><li>목표를 채운 날 장터에 닿으면 2할 비싸게 팝니다.</li><li>적게 걸은 날은 주막에서 쉬며 소문을 듣습니다.</li></ul><div class="row"><label for="avg">지난주 하루 평균 걸음 수<input id="avg" inputmode="numeric" value="5000"></label>${B("setup","","보부상 되기","red")}</div></div>`;
+const d=Object.keys(S.days).sort().slice(-7),av=d.length?d.reduce((a,x)=>a+S.days[x],0)/d.length:S.goal,perday=av/50*SHOE[S.shoe][1];let h="";
+if(S.ev>=0&&EV[S.ev])h+=`<div class="card ev"><h3>길에서 생긴 일</h3><p>${EV[S.ev][0]}</p><div class="row">${B("ev",0,EV[S.ev][1][0])}${B("ev",1,EV[S.ev][2][0],"pale")}</div></div>`;
+h+=`<div class="card"><h2>오늘의 걸음</h2><p>${n?`${n.toLocaleString()}걸음 적었습니다. ${n>=S.goal?"목표를 채웠습니다!":`목표까지 ${(S.goal-n).toLocaleString()}걸음입니다.`}`:`오늘 목표는 ${S.goal.toLocaleString()}걸음입니다.`}</p><div class="row"><label for="day">날짜<select id="day"><option value="0">오늘 (${lab(td)})</option><option value="1">어제 (${lab(ds(dn(td)-1))})</option></select></label><label for="steps">그날의 전체 걸음 수<input id="steps" inputmode="numeric" autocomplete="off" placeholder="예: 6500"></label>${B("walk","","걷기","red")}</div>${S.prev?`<div style="margin-top:10px">${B("undo","","방금 적은 걸음 취소","pale")}</div>`:""}</div>`;
+if(S.at){const k=S.at,g=T[k][2],p=buyP(k),mx=Math.min(room(),Math.floor(S.money/p)),pk=Object.keys(S.pack);
+h+=`<div class="card"><h2>${k} 장터</h2><p>${S.bonus>1?"첫 번째 장꾼이라 2할 비싸게 팝니다.":S.bonus<1?"늦게 도착해 1할 싸게 팝니다.":"장이 평소처럼 열렸습니다."} 같은 물건을 많이 팔수록 값이 조금씩 내려갑니다.</p>
+<div class="item"><b>이 고을 물건: ${g}</b> 한 짐 ${p}냥<div class="row">${B("buy",1,"1짐 사기","",mx<1)}${B("buy",99,mx>0?`${mx}짐 사기 (${mx*p}냥)`:room()<1?"지게가 가득합니다":"돈이 모자랍니다","",mx<1)}</div></div>
+${pk.map(x=>{const q=S.pack[x],s=sellP(x,k,true),c=Math.round(q.c/q.n);return`<div class="item"><b>${x} ${q.n}짐</b> ${c}냥에 사서 지금 <span class="${s>c?"up":""}">${s}냥</span>${ORIG[x]===k?" (산지라 쌉니다)":""}<div class="row">${B("sell",x+"|1","1짐 팔기")}${B("sell",x+"|99","모두 팔기","red")}</div></div>`}).join("")}
+${S.money<5&&!pk.length?`<div class="item">밑천이 바닥났습니다.<div class="row">${B("loan","","주모에게 밑천 얻기","red")}</div></div>`:""}</div>
+<div class="card"><h2>어디로 갈까요?</h2>${S.pool>=1?`<p>모아 둔 힘으로 떠나자마자 ${Math.floor(S.pool)}리를 갑니다.</p>`:""}${NEAR[k].map(t=>{const l=LEG(k,t),dd=Math.max(1,Math.ceil((l-S.pool)/perday));return B("go",t,`<b>${t}</b> ${l}리, 약 ${dd}일${S.seen.includes(t)?"":", 처음 가는 곳"}<br>나는 물건: ${T[t][2]}${pk.length?`<br>예상 값: ${pk.map(x=>`${x} ${sellP(x,t)}냥`).join(", ")}`:""}`,"go")}).join("")}</div>
+<div class="card"><h2>장비</h2>${[["cap",CAP,S.cap,x=>x[1]+"짐 싣기"],["shoe",SHOE,S.shoe,x=>"걸음 효과 "+Math.round(x[1]*100)+"%"]].map(([a,l,i,f])=>`<div class="item"><b>${l[i][0]}</b> ${f(l[i])}${l[i+1]?`<div class="row">${B(a,"",`${l[i+1][0]}(으)로 바꾸기, ${l[i+1][2]}냥 (${f(l[i+1])})`,"",S.money<l[i+1][2])}</div>`:" (최고 장비)"}</div>`).join("")}</div>`}
+else{const l=LEG(S.from,S.to),r=l-S.prog;h+=`<div class="card"><h2>${S.to} 가는 길</h2><p>${S.from}에서 떠나 ${l}리 가운데 ${Math.floor(S.prog)}리를 왔습니다. 평소처럼 걸으면 약 ${Math.max(1,Math.ceil(r/perday))}일 남았습니다.</p>${Object.keys(S.pack).length?`<b>지게에 실은 짐</b><ul>${Object.entries(S.pack).map(([g,x])=>`<li>${g} ${x.n}짐, ${S.to}에서 한 짐에 약 ${sellP(g,S.to)}냥</li>`).join("")}</ul>`:"<p style='margin:0'>지게가 비어 있습니다. 발걸음은 가볍습니다.</p>"}</div>`}
+const wk=Array.from({length:7},(_,i)=>ds(dn(td)-6+i)),mxs=Math.max(S.goal,...wk.map(x=>S.days[x]||0));
+h+=`<div class="card"><h2>최근 7일</h2><div class="week">${wk.map(x=>{const v=S.days[x]||0;return`<div class="${v>=S.goal?"ok":""}">${v?(v>=1e4?(v/1e4).toFixed(1)+"만":v>=1e3?(v/1e3).toFixed(1)+"천":v):""}<i style="height:${v/mxs*78}px"></i>${+x.slice(8)}일</div>`}).join("")}</div><p class="small" style="margin:10px 0">붉은 막대는 목표를 채운 날입니다.</p><div class="row"><label for="goalv">하루 목표<input id="goalv" inputmode="numeric" value="${S.goal}"></label>${B("goal","","목표 바꾸기","pale")}</div></div>
+<div class="card"><h2>고을 도장 ${S.seen.length}/${K.length}</h2><div class="seal">${K.map(k=>`<span class="${S.seen.includes(k)?"on":""}">${k}</span>`).join("")}</div></div>
+${S.diary.length?`<div class="card"><h2>장사 일지</h2><ul>${S.diary.slice(0,8).map(x=>`<li>${E(x.x)}</li>`).join("")}</ul></div>`:""}`;return h};
+// 지도
+const poly=[[39.95,124.25],[39.6,125.1],[39.3,125.25],[38.7,125.1],[38.1,124.75],[37.8,125.3],[37.8,126.15],[37.5,126.6],[37.0,126.75],[36.9,126.2],[36.5,126.35],[36.0,126.6],[35.6,126.45],[35.1,126.3],[34.6,126.25],[34.3,126.55],[34.5,127.0],[34.6,127.5],[34.85,128.0],[34.8,128.6],[35.05,129.05],[35.5,129.42],[36.05,129.55],[36.6,129.42],[37.2,129.35],[37.75,128.95],[38.3,128.55],[38.8,128.25],[39.2,127.45],[39.8,127.55],[40.0,128.2],[40.8,129.4],[41.4,129.8],[41.4,126],[40.6,125.2],[40.2,124.45]].map(p=>XY(...p));
+const coast=poly.map((p,i)=>{const n=poly[(i+1)%poly.length];return`${p[0]} ${p[1]} ${(p[0]+n[0])/2} ${(p[1]+n[1])/2}`}),s0=poly[poly.length-1],p0=poly[0],path=`M${(s0[0]+p0[0])/2} ${(s0[1]+p0[1])/2}Q${coast.join("Q")}Z`;
+const mt=[[40.6,127.9,1.5],[40.2,127.1,1.3],[39.6,126.7,1.2],[39.1,126.9,1.1],[38.5,127.5,1],[38.3,128.15,1.2],[37.95,128.35,1.1],[37.5,128.45,1],[37.05,128.75,1.2],[36.95,128.4,.9],[36.15,127.75,.9],[35.75,127.75,1],[35.3,127.6,1.3],[36.3,129.1,.8],[38.35,126.5,.8],[35.3,126.95,.8]].map(([a,b,s])=>{const[x,y]=XY(a,b);return`<g transform="translate(${x} ${y}) scale(${s})"><path d="M-16 8Q-9-8-5-8T4 8Z" fill="#7fb0b8"/><path d="M-9 8Q1-17 5-15T19 8Z" fill="#3f7f92"/><path d="M5-15Q11-8 19 8H8Q9-4 5-15Z" fill="#2c6077"/></g>`}).join("");
+const wave=Array.from({length:46},(_,i)=>{const x=(i*97)%500-10,y=(i*61)%720;return`<path d="M${x} ${y}q5-5 10 0q5-5 10 0" />`}).join("");
+const man=`<g id="man"><ellipse cx="0" cy="1" rx="10" ry="3" fill="#1b1a22" opacity=".25"/><path d="M-4-7l-3 7M3-7l4 7" stroke="#e9e4d5" stroke-width="3.4" stroke-linecap="round"/><path d="M-12-22l-2 17M-5-21l-7 16" stroke="#7d5124" stroke-width="2"/><rect x="-17" y="-26" width="11" height="13" rx="2.5" fill="#d23b2b"/><path d="M-17-20h11M-11-26v13" stroke="#8f2117" stroke-width="1.3"/><path d="M-6-7q-1-12 5-12t6 12z" fill="#fff"/><path d="M1-19q5 1 4 12H1z" fill="#d8d3c4"/><path d="M3-14l7 3" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M11-19V1" stroke="#7d5124" stroke-width="1.8"/><circle cx="1" cy="-23" r="5" fill="#f0bf94"/><circle cx="4" cy="-23" r=".9" fill="#1b1a22"/><path d="M-8-26q9-4 19 0z" fill="#c99a45"/><path d="M-3-27q0-6 4-6t4 6z" fill="#e0b660"/><circle cx="-5" cy="-28" r="2.3" fill="#fff"/><circle cx="7" cy="-28" r="2.3" fill="#fff"/></g>`;
+$("map").innerHTML=`<rect x="-100" y="-100" width="800" height="1000" fill="#2c68a8"/><g fill="none" stroke="#5b92cb" stroke-width="1.3">${wave}</g><path d="${path}" transform="translate(3 5)" fill="#123660"/><path d="${path}" fill="#f6efda" stroke="#fff" stroke-width="3"/><g id="mts">${mt}</g><g stroke="#b59a5d" stroke-width="2" stroke-dasharray="1 4.5" stroke-linecap="round">${ED.map(([a,b])=>`<path d="M${P(a)}L${P(b)}"/>`).join("")}</g><path id="leg" stroke="#d23b2b" stroke-width="3.2" stroke-linecap="round" fill="none"/><g id="tw"></g>${man}`;
+const here=()=>{if(S.at)return P(S.at);const a=P(S.from),b=P(S.to),t=S.prog/LEG(S.from,S.to);return[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]};
+const place=()=>{const[x,y]=pos,w=210,h=185;$("man").setAttribute("transform",`translate(${x} ${y-3}) scale(${full?1.35:1})`);$("map").setAttribute("viewBox",full?"0 40 490 690":`${Math.max(-20,Math.min(310,x-w/2))} ${y-h*.56} ${w} ${h}`)};
+const mapDraw=()=>{const f=full?15:10;$("tw").innerHTML=K.map(k=>{const[x,y]=P(k),on=S.seen.includes(k),s=T[k][4];return`<circle cx="${x}" cy="${y}" r="${full?5:4.5}" fill="${on?"#d23b2b":"#fff"}" stroke="#1b1a22" stroke-width="1.5"/><text x="${x+s*8}" y="${y+f*.36}" text-anchor="${s>0?"start":"end"}" font-size="${f}" font-weight="700" font-family="Noto Sans KR,sans-serif" fill="#1b1a22" stroke="#f6efda" stroke-width="3" paint-order="stroke">${k}</text>`}).join("");
+ $("leg").setAttribute("d",S.to?`M${P(S.from)}L${P(S.to)}`:"");$("map").style.aspectRatio=full?"490/690":"210/185";$("zoom").textContent=full?"가까이 보기":"전체 지도";
+ const to=here(),fr=pos;cancelAnimationFrame(anim);if(!fr||matchMedia("(prefers-reduced-motion:reduce)").matches||Math.hypot(to[0]-fr[0],to[1]-fr[1])<.5){pos=to;place();return}
+ const t0=performance.now(),tick=t=>{const q=Math.min(1,Math.max(0,(t-t0)/1400)),e=q*q*(3-2*q);pos=[fr[0]+(to[0]-fr[0])*e,fr[1]+(to[1]-fr[1])*e-(q<1?Math.abs(Math.sin(q*22))*1.6:0)];place();if(q<1)anim=requestAnimationFrame(tick);else{pos=to;place()}};anim=requestAnimationFrame(tick)};
+const draw=()=>{const keep={};for(const i of["steps","day","avg","goalv"])if($(i))keep[i]=$(i).value;const fo=document.activeElement?.id;
+ $("app").innerHTML=view();$("stat").innerHTML=[["가진 돈",S.money+"냥"],["지게",load()+"/"+CAP[S.cap][1]+"짐"],[E(rank()),"번 돈 "+S.profit+"냥"]].map(([a,b])=>`<div>${a}<b>${b}</b></div>`).join("");
+ $("foot").innerHTML=ask?`<p>지금까지의 기록을 지우고 새로 시작할까요?</p>${B("reset","","네, 지우고 새로 시작")}${B("noask","","아니요")}`:B("ask","","처음부터 다시");
+ for(const i in keep)if($(i)&&!(draw.clear&&(i==="steps"||i==="day"))&&!(i==="day"&&(draw.day!==nowS()||![...$(i).options].some(o=>o.value===keep[i]))))$(i).value=keep[i];draw.clear=false;draw.day=nowS();if(fo&&$(fo)&&fo!=="msg")$(fo).focus({preventScroll:true});mapDraw()};
+const local=()=>{try{localStorage.setItem("bobu1",JSON.stringify(S))}catch{}};
+const push=async()=>{if(!ready)return;if(busy){dirty=true;return}busy=true;dirty=false;try{await db.set(JSON.parse(JSON.stringify(S)));$("sync").textContent="기록이 내 계정에 저장되었습니다."}catch{$("sync").textContent="계정에 저장하지 못했습니다. 지금은 이 브라우저에만 남아 있습니다."}busy=false;if(dirty)push()};
+document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b||b.disabled)return;const a=b.dataset.a,bad=A[a](b.dataset.v);if(a==="walk"&&!bad)draw.clear=true;if(!["ask","noask"].includes(a)&&!bad){S.t=Date.now();local();push()}draw();if(["walk","go","setup"].includes(a)&&!bad)scrollTo({top:0,behavior:"auto"})});
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&["steps","avg","goalv"].includes(e.target.id))e.target.closest(".row").querySelector("button").click()});
+$("zoom").onclick=()=>{full=!full;mapDraw()};
+const take=o=>{if(!o)return;const c=clean(o);if(better(c,S)>0){S=c;local();draw();return true}};
+const start=d=>{let l=null;try{l=JSON.parse(localStorage.getItem("bobu1"))}catch{}if(l)S=clean(l);if(d?.gen){const c=clean(d);if(better(c,S)>=0)S=c}draw();
+ $("sync").textContent=window.claude?.use?"내 계정의 기록을 확인하는 중입니다.":"기록은 이 브라우저에만 남습니다.";
+ if(!window.claude?.use)return;(async()=>{try{const[D2,u]=await Promise.all([claude.use("db"),claude.use("user")]),id=u&&await u.id();if(!D2||!id)throw 0;db=D2.doc("data/users/"+id+"/save");
+  let n=0;db.onSnapshot(s=>{if(s.metadata?.fromCache)return;const o=s.exists?s.data():null;const took=take(o);if(!ready){ready=true;if(took)say("저장된 기록을 불러왔습니다.");$("sync").textContent="기록이 내 계정에 저장됩니다.";if(!took&&S.goal&&(!o||better(S,clean(o))>0))push()}},()=>{$("sync").textContent="계정에 연결하지 못했습니다. 지금은 이 브라우저에만 남습니다."})}catch{$("sync").textContent="기록은 이 브라우저에만 남습니다."}})()};
+const h=window.claude?.hot;h?.snapshot?.(()=>S);h?.ready?h.ready(start):start(h?.data);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&draw.day!==nowS())draw()});draw.day=nowS();setInterval(()=>{if(draw.day!==nowS())draw()},20000);
+}
+</script></body></html>
