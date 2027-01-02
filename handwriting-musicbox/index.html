@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>손글씨 오르골</title>
+<meta name="claude:search" content="종이에 손가락이나 마우스로 글씨나 그림을 그리면 그 선이 오르골 멜로디가 되는 소리 장난감. 높이는 음, 천천히 그은 굵은 선은 큰 소리가 된다. 분위기와 빠르기를 바꾸고, 기기에 보관하고, 소리 파일로 저장한다. 붉은 옻칠 상자와 놋쇠 손잡이, 흰 악보 종이 모습. 그림 악보, 뮤직박스, 드로잉 신시사이저.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&family=Gowun+Dodum&display=swap">
+<style>
+:root{color-scheme:light;--red:#b5232f;--deep:#7c121d;--paper:#fffdf8;--ink:#2a1216;--brass:#f0c45c;--dim:#a8781c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--red);color:#fff;font:17px/1.6 "Gowun Dodum",sans-serif;word-break:keep-all;overflow-x:clip}
+main{max-width:900px;margin:auto;padding:16px 16px 48px}
+h1{font:400 clamp(44px,11vw,68px)/1 "Nanum Pen Script","Gowun Dodum",cursive;margin:0 0 4px}
+h2{font:400 36px/1.1 "Nanum Pen Script","Gowun Dodum",cursive;margin:0 0 10px}
+p{margin:0 0 14px}
+.box{position:relative;background:var(--deep);border-radius:22px;padding:14px 58px 14px 14px;box-shadow:inset 0 3px 0 #d94a55,0 10px 0 #5d0b14;margin:0 0 26px}
+#pad{display:block;width:100%;aspect-ratio:4/3;background:var(--paper);border-radius:10px;touch-action:none;cursor:crosshair}
+@media(min-width:700px){#pad{aspect-ratio:4/3;max-height:62vh}}
+#crank{position:absolute;right:4px;top:50%;width:50px;height:110px;margin-top:-55px;overflow:visible}
+button,select{font:17px/1.2 "Gowun Dodum",sans-serif;min-height:48px;border-radius:14px;border:0;padding:10px 16px;cursor:pointer;background:var(--paper);color:var(--ink)}
+button:disabled{opacity:.5;cursor:default}
+#play{background:var(--brass);font-size:20px;min-height:60px;flex:1 1 100%;font-weight:700}#undo,#clear{flex:1}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;align-items:center}
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px;background:var(--deep);border-radius:18px;padding:16px;margin-bottom:28px}
+.set label{display:block}
+select,input[type=text]{width:100%;margin-top:4px}
+input[type=text]{font:17px "Gowun Dodum",sans-serif;min-height:48px;border:0;border-radius:14px;padding:8px 14px;background:var(--paper);color:var(--ink)}
+input[type=range]{width:100%;height:48px;accent-color:var(--brass);margin-top:4px}
+.set .chk{display:flex;gap:10px;align-items:center;min-height:48px;align-self:end}
+input[type=checkbox]{width:26px;height:26px;accent-color:var(--brass)}
+.shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:14px}
+.shelf>div{background:var(--paper);color:var(--ink);border-radius:16px;padding:10px}
+.shelf canvas{width:100%;aspect-ratio:4/3;display:block}
+.shelf b{display:block;padding:4px 4px 8px;overflow-wrap:anywhere}
+.shelf .row{margin:0;gap:8px}.shelf button{background:var(--deep);color:#fff;flex:1;padding:8px}
+#msg{min-height:1.6em}
+:focus-visible{outline:3px solid #fff;outline-offset:3px}
+ul{margin:0;padding-left:1.2em}
+</style></head><body><main>
+<h1>손글씨 오르골</h1>
+<p>종이에 글씨나 그림을 그려 보세요. 선이 그대로 멜로디가 됩니다.</p>
+<div class="box"><canvas id="pad" aria-label="글씨를 쓰는 악보 종이"></canvas>
+<svg id="crank" viewBox="0 0 50 110" aria-hidden="true"><rect x="0" y="45" width="26" height="20" rx="4" fill="#a8781c"/><rect x="0" y="45" width="26" height="7" rx="3" fill="#f8dc90"/><g id="arm"><rect x="17" y="12" width="14" height="50" rx="7" fill="#f0c45c"/><rect x="17" y="12" width="5" height="50" rx="2.5" fill="#fbe6ab"/><circle cx="24" cy="14" r="13" fill="#2a1216"/><circle cx="20" cy="10" r="4" fill="#7b4a50"/></g></svg></div>
+<div class="row"><button id="play">들어 보기</button><button id="undo">되돌리기</button><button id="clear">새 종이</button></div>
+<p id="msg" role="status"></p>
+<div class="set"><label for="mood">분위기<select id="mood"><option value="warm">포근하게</option><option value="sad">쓸쓸하게</option><option value="dream">신비롭게</option></select></label>
+<label for="speed">빠르기<input id="speed" type="range" min="1" max="10" value="6"></label>
+<label class="chk" for="loop"><input id="loop" type="checkbox" checked>계속 반복하기</label></div>
+<h2>내 보관함</h2>
+<div class="row"><div style="flex:1 1 220px"><input id="name" type="text" maxlength="20" placeholder="곡 이름" aria-label="곡 이름" autocomplete="off"></div><button id="keep">보관하기</button><button id="wav" hidden>소리 파일로 저장</button></div>
+<div class="shelf" id="shelf"></div>
+<section style="margin-top:32px"><h2>이렇게 쓰면 더 예쁜 소리가 나요</h2><ul><li>왼쪽에서 오른쪽으로 연주합니다. 위쪽은 높은 음, 아래쪽은 낮은 음입니다.</li><li>천천히 그으면 선이 굵어지고 소리도 커집니다.</li><li>물결이나 산 모양은 멜로디처럼, 세로획은 ‘차라랑’ 하고 울립니다.</li><li>빈칸을 두면 쉼표가 됩니다.</li></ul></section>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),pad=$("pad"),g=pad.getContext("2d"),N=40,ROWS=15;
+const SC={warm:[0,2,4,7,9],sad:[0,3,5,7,10],dream:[0,2,6,7,11]},BASE={warm:60,sad:57,dream:58};
+const seg=(...p)=>{const o=[];for(let i=1;i<p.length;i++)for(let k=0;k<12;k++){const t=k/12;o.push([p[i-1][0]+(p[i][0]-p[i-1][0])*t,p[i-1][1]+(p[i][1]-p[i-1][1])*t,.6])}o.push([...p[p.length-1],.6]);return o};
+const ring=(x,y,r)=>Array.from({length:41},(_,i)=>{const a=i/40*6.283-1.57;return[x+Math.cos(a)*r*.75,y+Math.sin(a)*r,.6]});
+const DEMO=[ring(.19,.33,.14),seg([.37,.14],[.37,.56]),seg([.37,.34],[.45,.34]),seg([.13,.6],[.13,.82],[.42,.82]),
+ seg([.56,.18],[.56,.46],[.74,.43]),seg([.72,.22],[.84,.22]),seg([.72,.34],[.84,.34]),seg([.84,.1],[.84,.56]),ring(.73,.75,.14)];
+let S={st:DEMO,demo:true},hist=[],notes=[],cur=null,ac=null,run=null,shelf=[];
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}};
+const say=t=>$("msg").textContent=t;
+const toNotes=st=>{const out=new Map();
+ for(const s of st){const col=[];
+  for(let i=0;i<s.length;i++){const a=s[Math.max(0,i-1)],b=s[i],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])*120));
+   for(let k=1;k<=n;k++){const t=k/n,x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t,c=Math.min(N-1,Math.max(0,x*N|0)),r=Math.min(ROWS-1,Math.max(0,(1-y)*ROWS|0));
+    const q=col[c]??={lo:r,hi:r,w:0};q.lo=Math.min(q.lo,r);q.hi=Math.max(q.hi,r);q.w=Math.max(q.w,b[2])}}
+  let last=-9,pl=-1,ph=-1;
+  for(let c=0;c<N;c++){const q=col[c];if(!q)continue;
+   if(q.lo!==pl||q.hi!==ph||c-last>=4){const rs=new Set([q.lo]);if(q.hi-q.lo>=2)rs.add(q.hi);if(q.hi-q.lo>=5)rs.add((q.lo+q.hi)>>1);
+    for(const r of rs){const k=c+"_"+r,o=out.get(k);if(!o||o.w<q.w)out.set(k,{c,r,w:q.w})}last=c}
+   pl=q.lo;ph=q.hi}}
+ const by={};for(const n of out.values())(by[n.c]??=[]).push(n);
+ const res=[];for(const c in by){by[c].sort((a,b)=>a.r-b.r);by[c].filter((n,i,a)=>!i||n.r-a[i-1].r>1||a.length<3).slice(0,5).forEach((n,i)=>res.push({...n,roll:i*.045}))}
+ return res.sort((a,b)=>a.c-b.c)};
+const inkLine=(c,s,W,H,k="#2a1216")=>{c.strokeStyle=c.fillStyle=k;c.lineCap=c.lineJoin="round";
+ if(s.length===1){c.beginPath();c.arc(s[0][0]*W,s[0][1]*H,W*.008,0,7);c.fill();return}
+ for(let i=1;i<s.length;i++){c.lineWidth=W*(.004+.012*s[i][2]);c.beginPath();c.moveTo(s[i-1][0]*W,s[i-1][1]*H);c.lineTo(s[i][0]*W,s[i][1]*H);c.stroke()}};
+const draw=pos=>{const W=pad.width,H=pad.height;g.fillStyle="#fffdf8";g.fillRect(0,0,W,H);g.lineWidth=1;g.strokeStyle="#ecd9cf";
+ for(let r=0;r<ROWS;r++){const y=(r+.5)/ROWS*H;g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke()}
+ g.strokeStyle="#e0bfb4";for(let c=0;c<=N;c+=8){g.beginPath();g.moveTo(c/N*W,0);g.lineTo(c/N*W,H);g.stroke()}
+ for(const s of S.st)inkLine(g,s,W,H,S.demo?"#a58f92":undefined);if(cur)inkLine(g,cur,W,H);
+ for(const n of notes){const x=(n.c+.5)/N*W,y=(ROWS-n.r-.5)/ROWS*H,d=pos==null?-1:pos-n.c,hit=d>=0&&d<2.2;
+  g.beginPath();g.arc(x,y,W*(hit?.016-.003*d:.0065),0,7);g.fillStyle=hit?"#f0a51c":"#b5232f";g.fill()}
+ if(pos!=null){const x=pos/N*W;g.fillStyle="#a8781c";g.fillRect(x-3,0,6,H);g.fillStyle="#f8dc90";g.fillRect(x-3,0,2,H)}};
+const fit=()=>{const r=pad.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);pad.width=Math.round(r.width*d);pad.height=Math.round(r.height*d);draw(run?run.pos:null)};
+const step=()=>.37-.027*$("speed").value;
+const room=ctx=>{const out=ctx.createGain(),wet=ctx.createGain(),cv=ctx.createConvolver(),n=ctx.sampleRate*1.6|0,b=ctx.createBuffer(1,n,ctx.sampleRate),d=b.getChannelData(0);
+ for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n)**3;cv.buffer=b;const lim=ctx.createDynamicsCompressor();lim.threshold.value=-14;out.gain.value=.55;wet.gain.value=.3;
+ out.connect(lim);out.connect(cv);cv.connect(wet);wet.connect(lim);lim.connect(ctx.destination);return out};
+const ping=(ctx,to,n,t,mood)=>{const sc=SC[mood],m=BASE[mood]+12*(n.r/5|0)+sc[n.r%5],f=440*2**((m-69)/12),v=.12+.3*n.w;
+ for(const[k,a,d]of[[1,1,1.9],[2,.22,1],[5.4,.16,.18],[8.9,.05,.07]]){if(f*k>15000)continue;const o=ctx.createOscillator(),e=ctx.createGain();o.frequency.value=f*k;
+  e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(v*a,t+.003);e.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(e);e.connect(to);o.start(t);o.stop(t+d+.02)}};
+const span=()=>[notes[0].c,notes[notes.length-1].c+1];
+const put=(ctx,to,t0)=>{const[a]=span(),q=step(),m=$("mood").value;for(const n of notes)ping(ctx,to,n,t0+(n.c-a)*q+n.roll,m)};
+const stop=()=>{if(!run)return;cancelAnimationFrame(run.id);const o=run.out;o.gain.setTargetAtTime(0,ac.currentTime,.03);setTimeout(()=>o.disconnect(),300);run=null;$("play").textContent="들어 보기";$("arm").removeAttribute("transform");draw(null)};
+const calm=matchMedia("(prefers-reduced-motion:reduce)").matches;
+const play=()=>{if(!notes.length){say("먼저 종이에 선을 하나 그어 주세요.");return}
+ try{ac??=new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch{say("이 브라우저에서는 소리를 낼 수 없습니다.");return}
+ say("");const me=run={out:room(ac),t:ac.currentTime+.12,pos:0};put(ac,me.out,me.t);$("play").textContent="멈추기";
+ const tick=()=>{if(run!==me)return;const[a,b]=span(),q=step(),len=(b-a+2)*q,now=ac.currentTime;
+  if($("loop").checked){if(!me.next&&now>me.t+len-.4){me.next=me.t+len;put(ac,me.out,me.next)}if(me.next&&now>=me.next){me.t=me.next;me.next=0}}
+  else if(!me.next&&now>me.t+len+1.4){stop();return}
+  me.pos=Math.min(b+1,a+Math.max(0,now-me.t)/q);draw(me.pos);if(!calm)$("arm").setAttribute("transform",`rotate(${now*150%360} 24 55)`);me.id=requestAnimationFrame(tick)};tick()};
+const save=()=>store("mb.now",S.demo?null:S.st);
+const upd=()=>{notes=toNotes(S.st);$("undo").disabled=!hist.length;draw(run?run.pos:null);save()};
+const at=e=>{const r=pad.getBoundingClientRect(),c=v=>Math.round(Math.min(1,Math.max(0,v))*1e4)/1e4;return[c((e.clientX-r.left)/r.width),c((e.clientY-r.top)/r.height)]};
+let pid=null,lt=0;
+pad.addEventListener("pointerdown",e=>{if(pid!==null||e.button>0)return;e.preventDefault();stop();say("");pid=e.pointerId;try{pad.setPointerCapture(pid)}catch{}
+ hist.push(S);if(hist.length>60)hist.shift();if(S.demo)S={st:[],demo:false};notes=S.st.length?notes:[];cur=[[...at(e),.6]];lt=e.timeStamp;draw(null)});
+pad.addEventListener("pointermove",e=>{if(e.pointerId!==pid||!cur)return;const p=at(e),l=cur[cur.length-1],d=Math.hypot(p[0]-l[0],p[1]-l[1]);if(d<.004)return;
+ const v=d/Math.max(1,e.timeStamp-lt)*1000,w=Math.min(1,Math.max(.12,1.05-v*.7));lt=e.timeStamp;cur.push([...p,Math.round((l[2]*.7+w*.3)*100)/100]);draw(null)});
+const up=e=>{if(e.pointerId!==pid)return;pid=null;if(cur){S={st:[...S.st,cur],demo:false};cur=null;upd()}};
+pad.addEventListener("pointerup",up);pad.addEventListener("pointercancel",up);
+$("play").onclick=()=>run?stop():play();
+$("undo").onclick=()=>{stop();if(hist.length)S=hist.pop();upd()};
+$("clear").onclick=()=>{stop();hist.push(S);S={st:[],demo:false};upd();say("새 종이입니다. 지운 그림은 되돌리기로 살릴 수 있습니다.")};
+for(const i of["mood","speed","loop"])$(i).addEventListener("change",()=>{store("mb.set",{mood:$("mood").value,speed:$("speed").value,loop:$("loop").checked});if(run&&i!=="loop"){stop();play()}});
+const shelfDraw=()=>{$("shelf").replaceChildren(...(shelf.length?shelf.map(x=>{const d=document.createElement("div"),c=document.createElement("canvas"),b=document.createElement("b"),r=document.createElement("div");
+ c.width=360;c.height=270;for(const s of x.st)inkLine(c.getContext("2d"),s,360,270);b.textContent=x.name;r.className="row";
+ const o=document.createElement("button");o.textContent="듣기";o.onclick=()=>{stop();hist.push(S);S={st:x.st,demo:false};$("mood").value=x.mood;$("speed").value=x.speed;$("name").value=x.name;upd();scrollTo(0,0);play()};
+ const k=document.createElement("button");k.textContent="삭제";k.onclick=()=>{if(k.dataset.y){shelf=shelf.filter(y=>y.id!==x.id);store("mb.shelf",shelf);shelfDraw()}else{k.dataset.y=1;k.textContent="정말 삭제"}};
+ r.append(o,k);d.append(c,b,r);return d}):[Object.assign(document.createElement("p"),{textContent:"아직 비어 있습니다. 마음에 드는 곡을 보관해 보세요. 이 기기의 이 브라우저에만 저장됩니다."})]))};
+$("keep").onclick=()=>{if(!S.st.length){say("먼저 종이에 선을 하나 그어 주세요.");return}const d=new Date(),x={id:Date.now()+"",name:$("name").value.trim()||`${d.getMonth()+1}월 ${d.getDate()}일의 곡`,st:S.st,mood:$("mood").value,speed:$("speed").value};
+ const nx=[x,...shelf];if(store("mb.shelf",nx)){shelf=nx;shelfDraw();say(`“${x.name}” 보관했습니다.`)}else say("이 브라우저에는 저장할 수 없습니다. 소리 파일로 저장해 주세요.")};
+const wav=async()=>{const[a,b]=span(),sr=44100,C=window.OfflineAudioContext||window.webkitOfflineAudioContext,o=new C(1,Math.ceil(((b-a)*step()+3)*sr),sr);put(o,room(o),.05);
+ const d=(await o.startRendering()).getChannelData(0),v=new DataView(new ArrayBuffer(44+d.length*2)),w=(p,s)=>[...s].forEach((c,i)=>v.setUint8(p+i,c.charCodeAt(0)));let pk=.01;for(const s of d)pk=Math.max(pk,Math.abs(s));
+ w(0,"RIFF");v.setUint32(4,36+d.length*2,true);w(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,d.length*2,true);
+ for(let i=0;i<d.length;i++)v.setInt16(44+i*2,d[i]/pk*.9*32767,true);return new Blob([v],{type:"audio/wav"})};
+window.mbWav=wav;
+window.claude?.use?.("downloads").then(dl=>{if(!dl)return;const b=$("wav");b.hidden=false;b.onclick=async()=>{if(!notes.length){say("먼저 종이에 선을 하나 그어 주세요.");return}b.disabled=true;say("소리를 굽는 중입니다.");
+ try{await dl.save({filename:($("name").value.trim().replace(/[\\/:*?"<>|.]/g,"")||"손글씨 오르골")+".wav",data:await wav()});say("소리 파일을 저장했습니다.")}catch{say("저장하지 못했습니다. 저장 확인 창에서 허용했는지 확인해 주세요.")}b.disabled=false}}).catch(()=>{});
+const start=d=>{const now=d?.st?d:{st:load("mb.now",null)};if(Array.isArray(now.st))S={st:now.st,demo:!!now.demo};const o=load("mb.set",null);if(o){$("mood").value=o.mood;$("speed").value=o.speed;$("loop").checked=o.loop}
+ if(d?.name)$("name").value=d.name;shelf=load("mb.shelf",[]);shelfDraw();upd();fit()};
+const h=window.claude?.hot;h?.snapshot?.(()=>({...S,name:$("name").value}));h?.ready?h.ready(start):start(h?.data);
+const ro=new ResizeObserver(fit);ro.observe(pad);document.addEventListener("visibilitychange",()=>{if(document.hidden)stop()});
+}
+</script></body></html>
