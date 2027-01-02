@@ -184,3 +184,10 @@ mark.g2{background:var(--grade);color:#1c0f3d;box-shadow:none}mark.g3{background
 #closeTabs{gap:6px}#closeTabs button{padding:0 8px;font-size:16px}@media(max-width:350px){#closeTabs{gap:4px}#closeTabs button{padding:0 5px;font-size:14px}#closeMake{font-size:18px}}
 #sheet header>*{white-space:nowrap}
 @media(max-width:350px){#sheet header .link{font-size:16px;padding:0 4px}#sheet header .link+.link{margin-left:6px}}
+/* 지난 기록 고르기 */
+.old.pickable{position:relative;padding-left:60px}
+.old.pickable::before{content:'';position:absolute;left:18px;top:50%;width:28px;height:28px;margin-top:-14px;box-sizing:border-box;border:2px solid #8fb0d0;border-radius:50%}
+.old.pickable.on{border-color:var(--main)}
+.old.pickable.on::before{content:'✓';background:var(--main);border-color:var(--main);color:#0a1d33;font-weight:800;font-size:18px;line-height:24px;text-align:center}
+.old:disabled{opacity:.6}
+#openTrash{flex:none}

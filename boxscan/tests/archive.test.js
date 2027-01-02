@@ -27,3 +27,13 @@ test('이름은 이어받아도 이 기록의 중량과 연결은 그대로다',
   b.adopt(o); b.adopt(o);
   assert.deepEqual([b.product(x.id).name, b.group(x.id).sum, b.products.length, b.link(['222222']).row, b.alias['v:1']], ['등심', 1000, 2, 'r1', '2']);
 });
+test('백업을 불러오면 휴지통의 같은 기록은 되살리고, 내용이 다르면 따로 넣는다', () => {
+  const bin = [rec('a', 1, 1000, { gone: 50 }), rec('b', 2, 7000, { gone: 50 })], p = A.plan(bin, [rec('a', 1), rec('b', 2, 8000)]);
+  assert.deepEqual([p.add.map((r) => [r.id, r.gone]), p.same, p.copies], [[['a', undefined], ['b~7', undefined]], 0, 1]);
+  const twice = A.plan([rec('b', 2, 7000), rec('b~7', 2, 8000, { gone: 50 })], [rec('b', 2, 8000)]);
+  assert.deepEqual([twice.add.map((r) => r.id), twice.same], [['b~7'], 0]);
+});
+test('휴지통은 30일 뒤에 비운다', () => {
+  const day = 864e5, r = { gone: 100 * day };
+  assert.deepEqual([0, 1, 29, 29.5, 30, 31, -5].map((n) => A.daysLeft(r, (100 + n) * day)), [30, 29, 1, 1, 0, -1, 30]);
+});

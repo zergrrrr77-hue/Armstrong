@@ -1,5 +1,5 @@
 // 재고조사 기록을 날짜별로 폰 안(IndexedDB)에 쌓아두는 파일. 외부 서버로는 보내지 않는다.
-// records: { id, start(시작 시각), saved(마지막 저장), date(실사일자), sheetId, book }
+// records: { id, start(시작 시각), saved(마지막 저장), date(실사일자), sheetId, book, gone(휴지통에 넣은 시각) }
 // sheets:  { id, date, rows, pdf }  조사표 원본은 크기가 커서 같은 것은 한 번만 저장한다.
 (function (root) {
   'use strict';
@@ -36,13 +36,14 @@
   }
   // 이미 있는 기록은 절대 덮어쓰지 않는다. 같은 기록인데 내용이 다르면 따로 하나 더 넣는다.
   function plan(have, incoming) {
+    // 휴지통에 있는 같은 기록은 되살린다. have에는 휴지통 기록도 들어 있어야 한다.
     const mine = new Map(have.map((r) => [r.id, r])), add = [];
+    const equal = (a, b) => JSON.stringify([a.book, a.sheetId]) === JSON.stringify([b.book, b.sheetId]);
     let same = 0, copies = 0;
     for (const r of incoming) {
-      const old = mine.get(r.id);
-      if (!old) { add.push(r); mine.set(r.id, r); continue; }
-      const copy = r.id + '~' + r.saved;
-      if (mine.has(copy) || JSON.stringify([old.book, old.sheetId]) === JSON.stringify([r.book, r.sheetId])) { same++; continue; }
+      const old = mine.get(r.id), copy = r.id + '~' + r.saved, twin = mine.get(copy);
+      if (!old || (old.gone && equal(old, r))) { add.push(r); mine.set(r.id, r); continue; }
+      if (equal(old, r) || (twin && !twin.gone)) { same++; continue; }
       const c = { ...r, id: copy }; add.push(c); mine.set(copy, c); copies++;
     }
     return { add, same, copies };
@@ -79,10 +80,20 @@
     };
     try { return await once(); } catch (e) { db = null; return once(); }
   }
+  // 어느 기록에서도(휴지통 포함) 안 쓰는 조사표 원본을 정리한다.
+  async function sweep(r, s, liveSheet) {
+    const used = new Set((await ask(r.getAll())).map((x) => x.sheetId).concat(liveSheet || []));
+    for (const k of await ask(s.getAllKeys())) if (!used.has(k)) { s.delete(k); kept.delete(k); }
+  }
+  const change = (ids, work) => run('readwrite', async (r) => { for (const id of ids) { const x = await ask(r.get(id)); if (x) { work(x); r.put(x); } } });
+  const KEEP_DAYS = 30, DAY = 864e5; // 휴지통에 두는 날
+  const daysLeft = (rec, now) => Math.min(KEEP_DAYS, Math.ceil((rec.gone + KEEP_DAYS * DAY - now) / DAY));
   const kept = new Set(); // 이번에 이미 저장한 조사표
   const api = {
-    newId, day, time, sheetId, previous, pack, unpack, plan, byNew,
-    all: () => run('readonly', (r) => ask(r.getAll())).then((x) => x.sort(byNew)),
+    newId, day, time, sheetId, previous, pack, unpack, plan, byNew, daysLeft, KEEP_DAYS,
+    every: () => run('readonly', (r) => ask(r.getAll())).then((x) => x.sort(byNew)), // 휴지통까지 모두
+    all: () => api.every().then((x) => x.filter((r) => !r.gone)),
+    trashed: () => api.every().then((x) => x.filter((r) => r.gone).sort((a, b) => b.gone - a.gone)),
     get: (id) => run('readonly', (r) => ask(r.get(id))),
     sheet: (id) => (id ? run('readonly', (r, s) => ask(s.get(id))) : Promise.resolve(null)),
     sheets: () => run('readonly', (r, s) => ask(s.getAll())),
@@ -90,12 +101,14 @@
       await run('readwrite', (r, s) => { if (sheet && !kept.has(sheet.id)) s.put(sheet); r.put(rec); });
       if (sheet) kept.add(sheet.id);
     },
-    addAll: (records, sheets) => run('readwrite', (r, s) => { sheets.forEach((x) => s.put(x)); records.forEach((x) => r.add(x)); }),
-    // 기록을 지우고, 어느 기록에서도 안 쓰는 조사표 원본도 함께 정리한다.
-    remove: (id, liveSheet) => run('readwrite', async (r, s) => {
-      r.delete(id);
-      const used = new Set((await ask(r.getAll())).map((x) => x.sheetId).concat(liveSheet || []));
-      for (const k of await ask(s.getAllKeys())) if (!used.has(k)) { s.delete(k); kept.delete(k); }
+    addAll: (records, sheets) => run('readwrite', async (r, s) => { sheets.forEach((x) => s.put(x)); 
+      for (const x of records) { const old = await ask(r.get(x.id)); if (old && old.gone) r.put(x); else r.add(x); } }),
+    trash: (ids, now) => change(ids, (x) => { x.gone = now; }),
+    untrash: (ids) => change(ids, (x) => { delete x.gone; }),
+    // 휴지통에 있는 기록만 완전히 지운다.
+    remove: (ids, liveSheet) => run('readwrite', async (r, s) => {
+      for (const id of ids) { const x = await ask(r.get(id)); if (x && x.gone) r.delete(id); }
+      await sweep(r, s, liveSheet);
     }),
   };
   if (typeof module !== 'undefined' && module.exports) { root.Book = root.Book || require('./book.js').Book; module.exports = api; }

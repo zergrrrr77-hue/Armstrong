@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '새버전 22 목소리 (2027-01-01)';
+const VERSION = '새버전 23 기록 지우기 (2027-01-02)';
 const { format, plain, calc, inRange, toSpeech, Tracker } = BoxWeight;
 const $ = (id) => document.getElementById(id);
 
@@ -83,7 +83,7 @@ async function keep() {
   if (had && had.sheetId === rec.sheetId && JSON.stringify(had.book) === JSON.stringify(rec.book)) rec.saved = had.saved; // 바뀐 것이 없으면 저장 시각도 그대로
   else await Archive.put(rec, s);
   keptAt = rec.saved;
-  if (!$('past').hidden) $('pastInfo').textContent = keptText();
+  if (!$('past').hidden && !pastMode) $('pastInfo').textContent = keptText();
 }
 const keptText = () => (keptAt ? `자동 저장됨 ${Archive.time(keptAt)}` : '적는 대로 자동 저장돼요');
 function keepFailed(e) {
@@ -1389,31 +1389,79 @@ function lastTime(r, p = prev) {
   return c && (c.shop !== null || c.back !== null) ? `지난번 ${p.date.slice(5)} · 매장 ${show(r, c.shop)} · 후방 ${show(r, c.back)}` : '';
 }
 const counted = (b) => Object.values(b.counts).length;
-$('openPast').onclick = () => { renderPast(); $('past').hidden = false; };
+// pastMode: '' 목록, 'pick' 지울 기록 고르기, 'trash' 휴지통
+let pastMode = '', chosen = new Set(), pastList = [];
+function setPast(mode) { pastMode = mode; chosen = new Set(); pastList = []; $('pasts').scrollTop = 0; return renderPast(); }
+$('openPast').onclick = () => { setPast(''); $('past').hidden = false; };
+$('pastPick').onclick = () => setPast(pastMode ? '' : 'pick');
+const sumText = (b) => `${countText(b.items)} · ${format(b.total())} kg`;
 async function renderPast() {
-  $('pastInfo').textContent = keptText();
-  $('pastHint').hidden = navigator.standalone !== false;
-  let list;
-  try { await keep(); list = await Archive.all(); }
-  catch (e) { stat.err = String(e); $('pasts').replaceChildren(el('p', '', '기록을 불러오지 못했어요. 앱을 닫았다가 다시 열어주세요.')); return; }
-  const top = $('pasts').scrollTop;
+  let list, bin;
+  try {
+    await keep();
+    const every = await Archive.every(), now = Date.now(), late = every.filter((r) => r.gone && Archive.daysLeft(r, now) <= 0).map((r) => r.id);
+    if (late.length) await Archive.remove(late, sheet && sheet.id); // 30일이 지난 휴지통 기록
+    list = every.filter((r) => !r.gone); bin = every.filter((r) => r.gone && !late.includes(r.id)).sort((x, y) => y.gone - x.gone);
+  } catch (e) { stat.err = String(e); $('pasts').replaceChildren(el('p', '', '기록을 불러오지 못했어요. 앱을 닫았다가 다시 열어주세요.')); return; }
+  const mode = pastMode, trash = mode === 'trash', top = $('pasts').scrollTop, shown = trash ? bin : list, others = list.filter((r) => r.id !== run.id);
+  pastList = (trash ? bin : others).map((r) => r.id);
+  chosen = new Set([...chosen].filter((id) => pastList.includes(id)));
+  $('pastTitle').textContent = { '': '지난 기록', pick: '지울 기록 고르기', trash: '휴지통' }[mode];
+  $('pastPick').textContent = { '': '지우기', pick: '취소', trash: '지난 기록' }[mode];
+  $('pastPick').hidden = !mode && !others.length;
+  $('pastHint').hidden = !!mode || navigator.standalone !== false;
+  $('pastKeep').hidden = !!mode; $('pastActs').hidden = !mode || !pastList.length;
   $('pasts').textContent = '';
-  if (!list.length) $('pasts').append(el('p', '', '아직 쌓인 기록이 없어요.'));
-  for (const r of list) {
-    const b = new Book(r.book), live = r.id === run.id, n = counted(b), card = el('button', 'glass old' + (live ? ' live' : ''));
+  if (!shown.length) $('pasts').append(el('p', '', trash ? '휴지통이 비어 있어요.' : '아직 쌓인 기록이 없어요.'));
+  for (const r of shown) {
+    const b = new Book(r.book), live = r.id === run.id, n = counted(b), card = el('button', 'glass old' + (live ? ' live' : mode ? ' pickable' : ''));
     card.append(el('b', '', r.date + (live ? ' · 지금 하는 중' : '')),
-      el('span', '', b.empty() ? '아직 적은 것이 없어요' : `${countText(b.items)} · ${format(b.total())} kg${n ? ` · 직접 적은 상품 ${n}` : ''}`),
-      el('span', '', `시작 ${Archive.day(r.start).slice(5)} ${Archive.time(r.start)} · 저장 ${Archive.day(r.saved).slice(5)} ${Archive.time(r.saved)}${r.sheetId ? '' : ' · 조사표 없음'}`));
-    card.onclick = () => {
+      el('span', '', b.empty() ? '아직 적은 것이 없어요' : `${sumText(b)}${n ? ` · 직접 적은 상품 ${n}` : ''}`),
+      el('span', '', trash ? `${Archive.daysLeft(r, Date.now())}일 뒤 완전히 지워져요` : live && mode ? '지금 하는 재고조사는 지울 수 없어요' : `시작 ${Archive.day(r.start).slice(5)} ${Archive.time(r.start)}${mode ? '' : ` · 저장 ${Archive.day(r.saved).slice(5)} ${Archive.time(r.saved)}`}${r.sheetId ? '' : ' · 조사표 없음'}`));
+    if (mode) {
+      card.disabled = live; card.dataset.id = r.id;
+      card.onclick = () => { if (!chosen.delete(r.id)) chosen.add(r.id); drawPicked(); };
+    } else card.onclick = () => {
       if (!live) return openOld(r);
       closePage($('past'));
       if ($('sheet').hidden) $('openSheet').onclick();
     };
     $('pasts').append(card);
   }
+  if (!mode && bin.length) { const t = el('button', 'btn glass', `휴지통 ${bin.length}건`); t.id = 'openTrash'; t.onclick = () => setPast('trash'); $('pasts').append(t); }
   $('pasts').scrollTop = top;
   $('backup').disabled = !list.length;
+  drawPicked();
 }
+function drawPicked() {
+  const n = chosen.size, trash = pastMode === 'trash', all = n > 0 && n === pastList.length;
+  for (const c of document.querySelectorAll('#pasts [data-id]')) { const on = chosen.has(c.dataset.id); c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); }
+  $('pastInfo').textContent = !pastMode ? keptText() : trash ? '지운 기록은 30일 동안 여기 있어요. 눌러서 골라주세요.' : '지울 기록을 눌러서 골라주세요.';
+  $('pastLeft').textContent = trash ? '완전히 지우기' : all ? '모두 풀기' : '모두 고르기';
+  $('pastLeft').className = 'btn glass' + (trash ? ' del' : ''); $('pastLeft').disabled = trash && !n;
+  $('pastRight').textContent = trash ? (n ? `${n}건 되살리기` : '되살리기') : n ? `${n}건 지우기` : '지우기';
+  $('pastRight').className = 'btn ' + (trash ? 'primary' : 'glass del'); $('pastRight').disabled = !n;
+}
+// 고른 기록의 날짜와 합계를 보여줘서 무엇을 지우는지 알게 한다.
+async function pickedText() {
+  const list = (await Archive.every()).filter((r) => chosen.has(r.id)), line = (r) => { const b = new Book(r.book); return `${r.date} · ${b.empty() ? '적은 것 없음' : sumText(b)}`; };
+  return list.slice(0, 5).map(line).join('\n') + (list.length > 5 ? `\n그 밖에 ${list.length - 5}건` : '');
+}
+async function changePast(work, done, mode) {
+  try { await work(); } catch (e) { stat.err = String(e); return toast('바꾸지 못했어요. 다시 눌러주세요'); }
+  await setPast(mode); loadPrev(); toast(done);
+}
+const TRASH_NOTE = `${Archive.KEEP_DAYS}일 동안 휴지통에 있고, 그 안에는 되살릴 수 있어요.`;
+$('pastRight').onclick = async () => {
+  const ids = [...chosen];
+  if (pastMode === 'trash') return changePast(() => Archive.untrash(ids), `기록 ${ids.length}건을 되살렸어요`, (await Archive.trashed()).length > ids.length ? 'trash' : '');
+  popup(`기록 ${ids.length}건을 지울까요?`, `${await pickedText()}\n\n${TRASH_NOTE}`, [['그대로 두기'], ['지우기', () => changePast(() => Archive.trash(ids, Date.now()), `기록 ${ids.length}건을 휴지통에 넣었어요`, '')]]);
+};
+$('pastLeft').onclick = async () => {
+  if (pastMode !== 'trash') { chosen = new Set(chosen.size === pastList.length ? [] : pastList); return drawPicked(); }
+  const ids = [...chosen];
+  popup(`기록 ${ids.length}건을 완전히 지울까요?`, `${await pickedText()}\n\n이 기록은 되돌릴 수 없어요. 백업 파일을 보내뒀는지 먼저 살펴봐 주세요.`, [['그대로 두기'], ['완전히 지우기', () => changePast(() => Archive.remove(ids, sheet && sheet.id), `기록 ${ids.length}건을 완전히 지웠어요`, 'trash')]]);
+};
 let old = null, oldCat = '', oldSub = ALL;
 async function openOld(rec) {
   try {
@@ -1479,11 +1527,11 @@ function resume() {
   $('openSheet').onclick();
   toast(`${old.date} 기록을 열었어요`);
 }
-$('oldDel').onclick = () => popup(`${old.date} 기록을 지울까요?`, `${countText(old.book.items)}, ${format(old.book.total())} kg이 사라지고 되돌릴 수 없어요.`, [
+$('oldDel').onclick = () => popup(`${old.date} 기록을 지울까요?`, `${countText(old.book.items)}, ${format(old.book.total())} kg\n\n${TRASH_NOTE}`, [
   ['그대로 두기'],
   ['지우기', async () => {
-    try { await Archive.remove(old.rec.id, sheet && sheet.id); } catch (e) { stat.err = String(e); return toast('지우지 못했어요'); }
-    $('old').hidden = true; renderPast(); loadPrev(); toast('기록을 지웠어요');
+    try { await Archive.trash([old.rec.id], Date.now()); } catch (e) { stat.err = String(e); return toast('지우지 못했어요'); }
+    $('old').hidden = true; renderPast(); loadPrev(); toast('기록을 휴지통에 넣었어요');
   }],
 ]);
 
@@ -1641,7 +1689,7 @@ $('backupFile').onchange = async () => {
   try {
     const d = Archive.unpack(await f.text());
     await keep();
-    const { add, same, copies } = Archive.plan(await Archive.all(), d.records), need = new Set(add.map((r) => r.sheetId));
+    const { add, same, copies } = Archive.plan(await Archive.every(), d.records), need = new Set(add.map((r) => r.sheetId));
     popup('이 백업을 불러올까요?', `새로 넣을 기록 ${add.length}건${copies ? ` (그중 ${copies}건은 내용이 달라 따로 넣어요)` : ''}\n이미 있는 기록 ${same}건\n\n지금 있는 기록은 바뀌지 않아요.`, [
       ...(add.length ? [['불러오기', async () => {
         try { await Archive.addAll(add, d.sheets.filter((s) => need.has(s.id))); }

@@ -53,11 +53,12 @@
 </section>
 
 <section id="past" class="page" hidden>
-  <header><h2>지난 기록</h2><button class="link" data-close>닫기</button></header>
+  <header><h2 id="pastTitle">지난 기록</h2><button id="pastPick" class="link"></button><button class="link" data-close>닫기</button></header>
   <p id="pastInfo" class="hint"></p>
   <div id="pasts"></div>
   <p id="pastHint" class="hint">기록은 이 폰에만 있어요. 가끔 백업 파일을 메일이나 ‘파일’ 앱에 남겨주세요.</p>
-  <div class="row"><button id="restore" class="btn glass">백업 불러오기</button><button id="backup" class="btn primary">백업 만들기</button></div>
+  <div id="pastKeep" class="row"><button id="restore" class="btn glass">백업 불러오기</button><button id="backup" class="btn primary">백업 만들기</button></div>
+  <div id="pastActs" class="row" hidden><button id="pastLeft" class="btn glass"></button><button id="pastRight" class="btn"></button></div>
   <input id="backupFile" type="file" hidden>
 </section>
 
